@@ -16,7 +16,7 @@ public class UnitData : ScriptableObject
 
 
     [Header("Stats")]
-    public int Level = 1;
+    public int Level = 01;
     public int MaxHP = 20;
     public int MaxSP = 10;
     public int MovementRange = 5;

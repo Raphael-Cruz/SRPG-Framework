@@ -12,6 +12,9 @@ public class AmbientConversationTrigger : MonoBehaviour
     [Tooltip("Pausa de silêncio (em segundos) entre um balão apagar e o próximo NPC responder.")]
     public float pauseBetweenLines = 0.5f;
 
+    [Tooltip("Se marcado, a conversa principal (firstTimeLines) vai repetir SEMPRE que o player entrar no radius. As falas random só serão usadas se isso estiver desmarcado.")]
+    public bool loopMainConversation = false;
+
     // Rastreia se a conversa principal (firstTimeLines) já foi completada ATÉ O FIM
     private bool firstTimeCompleted = false;
     private Coroutine conversationCoroutine;
@@ -25,9 +28,19 @@ public class AmbientConversationTrigger : MonoBehaviour
         if (conversationCoroutine != null) return;
         if (conversationData == null) return;
 
+        // Se o loop está ativo, SEMPRE toca a conversa principal
+        if (loopMainConversation)
+        {
+            if (conversationData.firstTimeLines != null && conversationData.firstTimeLines.Count > 0)
+            {
+                conversationCoroutine = StartCoroutine(PlaySequence(conversationData.firstTimeLines, false));
+            }
+            return;
+        }
+
+        // Fluxo normal: primeira vez = sequência principal, depois = random
         if (!firstTimeCompleted)
         {
-            // Primeira vez: toca a sequência inteira
             if (conversationData.firstTimeLines != null && conversationData.firstTimeLines.Count > 0)
             {
                 conversationCoroutine = StartCoroutine(PlaySequence(conversationData.firstTimeLines, true));
@@ -35,13 +48,11 @@ public class AmbientConversationTrigger : MonoBehaviour
         }
         else
         {
-            // Vezes seguintes: sorteia UMA fala aleatória do randomRepeatedLines
             if (conversationData.randomRepeatedLines != null && conversationData.randomRepeatedLines.Count > 0)
             {
                 int randomIndex = Random.Range(0, conversationData.randomRepeatedLines.Count);
                 DialogueLine randomLine = conversationData.randomRepeatedLines[randomIndex];
                 
-                // Cria uma lista temporária com essa única fala
                 List<DialogueLine> singleLine = new List<DialogueLine> { randomLine };
                 conversationCoroutine = StartCoroutine(PlaySequence(singleLine, false));
             }

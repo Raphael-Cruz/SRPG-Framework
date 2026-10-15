@@ -48,8 +48,11 @@ public CombatPrediction PreviewAttack(
     Unit target
 )
 {
+    Debug.Log($"[CombatPreviewController] PreviewAttack called with attacker={attacker?.Data?.UnitName}, target={target?.Data?.UnitName}");
+
     if(attacker == null || target == null)
     {
+        Debug.LogWarning("[CombatPreviewController] PreviewAttack aborted: attacker or target is NULL!");
         return null;
     }
 
@@ -70,10 +73,20 @@ public CombatPrediction PreviewAttack(
         simulator.Simulate(
             context
         );
+
+    if (previewUI != null)
+    {
+        Debug.Log("[CombatPreviewController] Calling previewUI.Show()");
         previewUI.Show(
-    attacker,
-    target,
-    CurrentPrediction);
+            attacker,
+            target,
+            CurrentPrediction
+        );
+    }
+    else
+    {
+        Debug.LogError("[CombatPreviewController] previewUI field is NULL in Inspector!");
+    }
 
 
     Debug.Log(
@@ -87,9 +100,10 @@ public CombatPrediction PreviewAttack(
 
     public void ClearPreview()
     {
+        Debug.Log("[CombatPreviewController] ClearPreview called!");
         CurrentPrediction = null;
 
-        previewUI.Hide();
+        previewUI?.Hide();
     }
 
 

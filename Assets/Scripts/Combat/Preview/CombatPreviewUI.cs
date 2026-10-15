@@ -42,26 +42,47 @@ public class CombatPreviewUI : MonoBehaviour
     [Header("Prefabs")]
     [SerializeField] private GameObject modifierIconPrefab; // Prefab contendo apenas uma Image (Image componente)
 
+    private bool isShowing = false;
+
     private void Awake()
     {
-        Hide();
+        // Se o painel estiver aberto na cena ao dar Play e não estiver em processo de Show, esconde.
+        if (!isShowing && previewPanel != null && previewPanel.activeSelf)
+        {
+            previewPanel.SetActive(false);
+        }
     }
 
     public void Show(Unit attacker, Unit target, CombatPrediction prediction)
     {
+        Debug.Log($"[CombatPreviewUI] Show called! attacker={(attacker != null ? attacker.name : "NULL")}, target={(target != null ? target.name : "NULL")}, prediction={(prediction != null ? "Valid" : "NULL")}, previewPanel={(previewPanel != null ? "Assigned" : "NULL")}");
+
         if (attacker == null || target == null || prediction == null)
         {
+            Debug.LogWarning("[CombatPreviewUI] Show aborted due to null arguments!");
             Hide();
             return;
         }
 
-        previewPanel.SetActive(true);
+        isShowing = true;
+
+        if (previewPanel != null)
+        {
+            previewPanel.SetActive(true);
+            Debug.Log($"[CombatPreviewUI] previewPanel.SetActive(true) executed. activeSelf is now: {previewPanel.activeSelf}, activeInHierarchy: {previewPanel.activeInHierarchy}");
+        }
+        else
+        {
+            Debug.LogError("[CombatPreviewUI] previewPanel is NULL in Inspector!");
+        }
 
         // Preenche Atacante
         FillCombatant(attackerStats, attacker, prediction.AttackerGauge, prediction.AttackerSPGauge, prediction.MinDamage, prediction.MaxDamage, prediction.HitChance, prediction.CritChance, prediction.Modifiers);
         
         // Preenche Defensor
         FillCombatant(defenderStats, target, prediction.DefenderGauge, prediction.DefenderSPGauge, prediction.MinDamage, prediction.MaxDamage, prediction.Avoid, prediction.CritChance, prediction.Modifiers);
+
+        isShowing = false;
     }
 
     private void FillCombatant(CombatantUIStats stats, Unit unit, HPGaugeState hpGauge, SPGaugeState spGauge, int minDmg, int maxDmg, float hitOrAvo, float crit, IReadOnlyList<CombatModifier> modifiers)
@@ -140,6 +161,10 @@ public class CombatPreviewUI : MonoBehaviour
 
     public void Hide()
     {
-        previewPanel.SetActive(false);
+        Debug.Log($"[CombatPreviewUI] Hide called! StackTrace: {System.Environment.StackTrace}");
+        if (previewPanel != null)
+        {
+            previewPanel.SetActive(false);
+        }
     }
 }

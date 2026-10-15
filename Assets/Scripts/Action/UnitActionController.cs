@@ -136,76 +136,61 @@ public void StartMove()
 public void CancelAction()
 {
     // Cancel attack targeting
-    if(State == UnitActionState.SelectingAttackTarget)
+    if (State == UnitActionState.SelectingAttackTarget)
     {
-        bool cancelled = false;
-
-        if(attackController != null)
-        {
-            cancelled |= attackController.CancelAttack();
-        }
-
-
-        if(!cancelled)
-            return;
-
+        bool cancelled = attackController != null && attackController.CancelAttack();
+        if (!cancelled) return;
 
         State = UnitActionState.SelectingAction;
-
-
-        if(actionMenu != null)
-        {
-            actionMenu.Show(selectedUnit);
-        }
-
-
+        actionMenu?.Show(selectedUnit);
         Debug.Log("Attack cancelled. Returning to action menu.");
-
         return;
     }
 
-
-
-    bool actionCancelled = false;
-
-
-    if(movementController != null)
+    // Cancel skill selection (placeholder for future)
+    if (State == UnitActionState.SelectingSkill)
     {
-        actionCancelled |= movementController.CancelMove();
-    }
-
-
-    if(attackController != null)
-    {
-        actionCancelled |= attackController.CancelAttack();
-    }
-
-
-    // Action menu cancellation
-    if(State == UnitActionState.SelectingAction)
-    {
-        actionCancelled = true;
-    }
-
-
-    if(!actionCancelled)
+        State = UnitActionState.SelectingAction;
+        actionMenu?.Show(selectedUnit);
+        Debug.Log("Skill cancelled. Returning to action menu.");
         return;
-
-
-
-    if(actionMenu != null)
-    {
-        actionMenu.Hide();
     }
 
+    // Cancel from action menu → go back to movement selection
+    if (State == UnitActionState.SelectingAction)
+    {
+        actionMenu?.Hide();
 
-    State = UnitActionState.Moving;
+        // Só volta para seleção de movimento se a unidade AINDA pode mover
+        if (selectedUnit != null && selectedUnit.CanMove)
+        {
+            State = UnitActionState.Moving;
+            movementController.ResumeMovement();
+            Debug.Log("Action menu cancelled. Returning to movement.");
+        }
+        else
+        {
+            // Não pode mais mover. Não tem pra onde voltar.
+            Debug.Log("Action menu cancelled but unit can't move. Staying idle.");
+            State = UnitActionState.Selected;
+        }
+        return;
+    }
 
+    // Cancel from movement selection
+    if (State == UnitActionState.Moving)
+    {
+        bool cancelled = movementController != null && movementController.CancelMove();
+        if (!cancelled) return;
 
-    movementController.ResumeMovement();
-
-
-    Debug.Log("Action cancelled");
+        // Se o movimento foi cancelado em preview, o CancelMove já volta para SelectingDestination.
+        // Se foi cancelado completamente, volta para Selected.
+        if (movementController.State == MovementState.None)
+        {
+            State = UnitActionState.Selected;
+        }
+        Debug.Log("Movement cancelled.");
+    }
 }
 
    public void FinishTurn()

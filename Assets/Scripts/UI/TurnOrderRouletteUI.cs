@@ -1,0 +1,343 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Controla a esteira horizontal de 5 slots da ordem de turnos (Direita -> Esquerda).
+/// O 3º objeto (Slot Central) é SEMPRE o personagem da vez, com escala 1.0.
+/// Os 4 objetos laterais (2 à esquerda, 2 à direita) possuem escala 0.75.
+/// O container permanece 100% fixo no seu lugar na UI.
+/// </summary>
+public class TurnOrderRouletteUI : MonoBehaviour
+{
+    [Header("Configuração de Prefab e Container")]
+    [Tooltip("Prefab do cartão com o componente TurnOrderCardUI.")]
+    [SerializeField] private GameObject cardPrefab;
+
+    [Tooltip("Transform onde os cartões serão instanciados.")]
+    [SerializeField] private RectTransform container;
+
+    [Header("Layout Horizontal")]
+    [Tooltip("Espaçamento em pixels entre cada um dos 5 cartões.")]
+    [SerializeField] private float slotSpacing = 95f;
+
+    [Header("Animação da Esteira")]
+    [Tooltip("Duração da transição da esteira deslizando para a esquerda.")]
+    [SerializeField] private float slideDuration = 0.35f;
+
+    [Header("Destaque e Escalas")]
+    [SerializeField] private float centerScale = 1.0f;
+    [SerializeField] private float sideScale = 0.75f;
+    [SerializeField] private float sideAlpha = 0.75f;
+
+    // 5 slots visuais fixos
+    // Índice 0 = Passado -2 (Esquerda extrema)
+    // Índice 1 = Passado -1 (Esquerda imediata)
+    // Índice 2 = CENTRO (Vez Atual)
+    // Índice 3 = Futuro +1 (Direita imediata)
+    // Índice 4 = Futuro +2 (Direita extrema)
+    private TurnOrderCardUI[] activeCards = new TurnOrderCardUI[5];
+    private Vector2[] slotAnchoredPositions = new Vector2[5];
+
+    // Histórico de turnos passados
+    private List<Unit> recentHistory = new List<Unit>();
+
+    private Coroutine slideCoroutine;
+
+    private void Awake()
+    {
+        if (container == null)
+            container = GetComponent<RectTransform>();
+
+        // Desativa HorizontalLayoutGroup se existir para evitar conflitos de posição/escala
+        HorizontalLayoutGroup hlg = container.GetComponent<HorizontalLayoutGroup>();
+        if (hlg != null)
+        {
+            hlg.enabled = false;
+        }
+
+        // Garante que o container tenha RectMask2D para nada vazar para fora do painel
+        if (container.GetComponent<RectMask2D>() == null && container.GetComponent<Mask>() == null)
+        {
+            container.gameObject.AddComponent<RectMask2D>();
+        }
+
+        CalculateSlotPositions();
+        InitializeCards();
+    }
+
+    private void Start()
+    {
+        if (TurnManager.Instance != null)
+        {
+            TurnManager.Instance.OnUnitTurnStarted += HandleUnitTurnStarted;
+            RefreshRouletteImmediate();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (TurnManager.Instance != null)
+        {
+            TurnManager.Instance.OnUnitTurnStarted -= HandleUnitTurnStarted;
+        }
+    }
+
+    private void CalculateSlotPositions()
+    {
+        // Centro (índice 2) fica exatamente no (0, 0) local do container
+        // Slots da esquerda: -2 * spacing e -1 * spacing
+        // Slots da direita: +1 * spacing e +2 * spacing
+        for (int i = 0; i < 5; i++)
+        {
+            float xOffset = (i - 2) * slotSpacing;
+            slotAnchoredPositions[i] = new Vector2(xOffset, 0f);
+        }
+    }
+
+    private void InitializeCards()
+    {
+        if (cardPrefab == null || container == null) return;
+
+        for (int i = 0; i < 5; i++)
+        {
+            GameObject obj = Instantiate(cardPrefab, container);
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                // Trava âncoras e pivot no centro para controle matemático exato
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = slotAnchoredPositions[i];
+            }
+
+            TurnOrderCardUI card = obj.GetComponent<TurnOrderCardUI>();
+            activeCards[i] = card;
+
+            ApplySlotStyling(card, i);
+            card.SetUnit(null);
+        }
+    }
+
+    private void ApplySlotStyling(TurnOrderCardUI card, int slotIndex)
+    {
+        if (card == null) return;
+
+        if (slotIndex == 2) // Centro (Vez Atual)
+        {
+            card.SetScale(centerScale);
+            card.SetAlpha(1.0f);
+            card.transform.SetAsLastSibling(); // renderiza sobreposto se encostar
+        }
+        else // Laterais (2 à esquerda e 2 à direita)
+        {
+            card.SetScale(sideScale);
+            card.SetAlpha(sideAlpha);
+        }
+    }
+
+    private void HandleUnitTurnStarted(Unit currentUnit)
+    {
+        if (currentUnit == null) return;
+
+        if (slideCoroutine != null)
+        {
+            StopCoroutine(slideCoroutine);
+            slideCoroutine = null;
+        }
+
+        slideCoroutine = StartCoroutine(SlideRoutine(currentUnit));
+    }
+
+    private IEnumerator SlideRoutine(Unit newCurrentUnit)
+    {
+        Unit[] targetUnits = Calculate5Units(newCurrentUnit);
+
+        // Se for o primeiro turno da partida, já nasce diretamente no centro com 2 para cada lado
+        if (recentHistory.Count == 0 || slideDuration <= 0f)
+        {
+            ApplyUnitsToCards(targetUnits);
+            UpdateHistory(newCurrentUnit);
+            yield break;
+        }
+
+        // Animação da esteira: desliza suavemente para a esquerda (-slotSpacing)
+        float elapsed = 0f;
+        Vector2[] startPos = new Vector2[5];
+        for (int i = 0; i < 5; i++)
+        {
+            RectTransform rt = activeCards[i].GetComponent<RectTransform>();
+            startPos[i] = rt.anchoredPosition;
+        }
+
+        while (elapsed < slideDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / slideDuration);
+            t = Mathf.SmoothStep(0f, 1f, t);
+
+            for (int i = 0; i < 5; i++)
+            {
+                RectTransform rt = activeCards[i].GetComponent<RectTransform>();
+                rt.anchoredPosition = Vector2.Lerp(startPos[i], startPos[i] - new Vector2(slotSpacing, 0f), t);
+            }
+            yield return null;
+        }
+
+        // Retorna as posições das âncoras para os slots cravados
+        for (int i = 0; i < 5; i++)
+        {
+            RectTransform rt = activeCards[i].GetComponent<RectTransform>();
+            rt.anchoredPosition = slotAnchoredPositions[i];
+        }
+
+        // Atualiza os portraits e escalas para a nova rodada
+        ApplyUnitsToCards(targetUnits);
+        UpdateHistory(newCurrentUnit);
+        slideCoroutine = null;
+    }
+
+    private void UpdateHistory(Unit currentUnit)
+    {
+        recentHistory.Add(currentUnit);
+        if (recentHistory.Count > 10)
+        {
+            recentHistory.RemoveAt(0);
+        }
+    }
+
+    /// <summary>
+    /// Calcula os 5 combatentes garantindo que o Slot 2 seja o centro,
+    /// preenchendo circularmente caso o histórico ainda não tenha 2 turnos passados.
+    /// </summary>
+    private Unit[] Calculate5Units(Unit currentUnit)
+    {
+        Unit[] result = new Unit[5];
+
+        // Slot 2 = CENTRO (Vez Atual)
+        result[2] = currentUnit;
+
+        // Se já temos histórico real de jogadas passadas
+        if (recentHistory.Count >= 2)
+        {
+            result[1] = recentHistory[recentHistory.Count - 1];
+            result[0] = recentHistory[recentHistory.Count - 2];
+        }
+        else if (recentHistory.Count == 1)
+        {
+            result[1] = recentHistory[0];
+            // Para o slot 0, busca quem viria antes no ciclo
+            List<Unit> previous = GetPreviousAliveUnits(currentUnit, 2);
+            if (previous.Count >= 2) result[0] = previous[1];
+            else if (previous.Count >= 1) result[0] = previous[0];
+        }
+        else
+        {
+            // Início da partida: preenche os 2 slots da esquerda com os anteriores do ciclo
+            List<Unit> previous = GetPreviousAliveUnits(currentUnit, 2);
+            if (previous.Count >= 1) result[1] = previous[0];
+            if (previous.Count >= 2) result[0] = previous[1];
+        }
+
+        // Futuro (+1 e +2) a partir da lista viva do TurnManager
+        List<Unit> upcoming = GetUpcomingAliveUnits(currentUnit, 2);
+        if (upcoming.Count >= 1) result[3] = upcoming[0];
+        if (upcoming.Count >= 2) result[4] = upcoming[1];
+
+        return result;
+    }
+
+    private List<Unit> GetPreviousAliveUnits(Unit currentUnit, int countNeeded)
+    {
+        List<Unit> list = new List<Unit>();
+        if (TurnManager.Instance == null) return list;
+
+        IReadOnlyList<Unit> turnOrder = TurnManager.Instance.TurnOrder;
+        if (turnOrder == null || turnOrder.Count == 0) return list;
+
+        int currentIdx = GetCurrentUnitIndex(currentUnit, turnOrder);
+        int searchIdx = currentIdx - 1;
+        int maxLoop = turnOrder.Count * 2;
+        int loops = 0;
+
+        while (list.Count < countNeeded && loops < maxLoop)
+        {
+            if (searchIdx < 0)
+                searchIdx = turnOrder.Count - 1;
+
+            Unit candidate = turnOrder[searchIdx];
+            if (candidate != null && candidate.IsAlive && candidate != currentUnit && !list.Contains(candidate))
+            {
+                list.Add(candidate);
+            }
+
+            searchIdx--;
+            loops++;
+        }
+
+        return list;
+    }
+
+    private List<Unit> GetUpcomingAliveUnits(Unit currentUnit, int countNeeded)
+    {
+        List<Unit> list = new List<Unit>();
+        if (TurnManager.Instance == null) return list;
+
+        IReadOnlyList<Unit> turnOrder = TurnManager.Instance.TurnOrder;
+        if (turnOrder == null || turnOrder.Count == 0) return list;
+
+        int currentIdx = GetCurrentUnitIndex(currentUnit, turnOrder);
+        int searchIdx = currentIdx + 1;
+        int maxLoop = turnOrder.Count * 2;
+        int loops = 0;
+
+        while (list.Count < countNeeded && loops < maxLoop)
+        {
+            if (searchIdx >= turnOrder.Count)
+                searchIdx = 0;
+
+            Unit candidate = turnOrder[searchIdx];
+            if (candidate != null && candidate.IsAlive && candidate != currentUnit && !list.Contains(candidate))
+            {
+                list.Add(candidate);
+            }
+
+            searchIdx++;
+            loops++;
+        }
+
+        return list;
+    }
+
+    private int GetCurrentUnitIndex(Unit currentUnit, IReadOnlyList<Unit> turnOrder)
+    {
+        for (int i = 0; i < turnOrder.Count; i++)
+        {
+            if (turnOrder[i] == currentUnit) return i;
+        }
+        return 0;
+    }
+
+    private void ApplyUnitsToCards(Unit[] units)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            if (activeCards[i] != null)
+            {
+                activeCards[i].SetUnit(units[i]);
+                ApplySlotStyling(activeCards[i], i);
+            }
+        }
+    }
+
+    public void RefreshRouletteImmediate()
+    {
+        if (TurnManager.Instance != null && TurnManager.Instance.CurrentUnit != null)
+        {
+            Unit[] targetUnits = Calculate5Units(TurnManager.Instance.CurrentUnit);
+            ApplyUnitsToCards(targetUnits);
+        }
+    }
+}

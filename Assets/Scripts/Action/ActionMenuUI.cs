@@ -2,125 +2,162 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-// Owns the actual Move/Attack/Wait/confirm buttons. ActionMenuController stays the
-// single entry point everything else already talks to (Show/Hide/
-// SelectMove/SelectAttack/SelectWait) - this class only knows about UI:
-// button interactable state and keyboard/controller focus. Nothing outside
-// ActionMenuController should reference this directly.
 public class ActionMenuUI : MonoBehaviour
 {
-    [Tooltip("The panel that gets shown/hidden as a whole. Defaults to this GameObject if left empty.")]
-    [SerializeField] private GameObject panelRoot;
-      [SerializeField] public GameObject cogPanelRoot;
-   
+    public static ActionMenuUI Instance { get; private set; }
+
+    [Header("Frames Visuais")]
+    [Tooltip("O frame visual próprio do Side Action Menu.")]
+    [SerializeField] private GameObject sideMenuPanel;
+
+    [Tooltip("O frame visual próprio exclusivo do botão de Confirmar Movimento.")]
+    [SerializeField] private GameObject confirmPanel;
+
+    [Header("Modo de Ação (Move/Attack/Skill/Wait)")]
+    [Tooltip("O grupo que contém os botões de ação.")]
+    [SerializeField] private GameObject actionButtonsGroup;
     [SerializeField] private Button moveButton;
     [SerializeField] private Button attackButton;
+    [SerializeField] private Button skillButton;
     [SerializeField] private Button waitButton;
+
+    [Header("Modo de Confirmação (Confirm Movement)")]
+    [Tooltip("O grupo que contém o botão de confirmar movimento.")]
+    [SerializeField] private GameObject confirmButtonGroup;
+    [SerializeField] private Button confirmButton;
 
     private Unit currentUnit;
 
+    public bool IsOpen => (actionButtonsGroup != null && actionButtonsGroup.activeSelf) ||
+                          (confirmButtonGroup != null && confirmButtonGroup.activeSelf) ||
+                          (sideMenuPanel != null && sideMenuPanel.activeSelf) ||
+                          (confirmPanel != null && confirmPanel.activeSelf);
 
     private void Awake()
     {
-        if (panelRoot == null)
+        if (Instance != null && Instance != this)
         {
-            panelRoot = gameObject;
+            Destroy(gameObject);
+            return;
         }
-         if (cogPanelRoot == null)
-        {
-            cogPanelRoot = gameObject;
-        }
+        Instance = this;
 
-        panelRoot.SetActive(false);
-        cogPanelRoot.SetActive(false);
+        // Garante que tudo começa desligado
+        if (sideMenuPanel != null) sideMenuPanel.SetActive(false);
+        if (confirmPanel != null) confirmPanel.SetActive(false);
+        if (actionButtonsGroup != null) actionButtonsGroup.SetActive(false);
+        if (confirmButtonGroup != null) confirmButtonGroup.SetActive(false);
 
-        // Buttons call back into ActionMenuController rather than
-        // UnitActionController directly, so ActionMenuController remains
-        // the one place other systems integrate with.
+        // Botões de Ação → chamam o ActionMenuController
         moveButton.onClick.AddListener(() => ActionMenuController.Instance.SelectMove());
         attackButton.onClick.AddListener(() => ActionMenuController.Instance.SelectAttack());
+        if (skillButton != null)
+            skillButton.onClick.AddListener(() => ActionMenuController.Instance.SelectSkill());
         waitButton.onClick.AddListener(() => ActionMenuController.Instance.SelectWait());
-     
-    }
 
+        // Botão de Confirmar Movimento → chama o ActionMenuController
+        if (confirmButton != null)
+            confirmButton.onClick.AddListener(() => ActionMenuController.Instance.ConfirmMovement());
+    }
 
     private void OnDestroy()
     {
         moveButton.onClick.RemoveAllListeners();
         attackButton.onClick.RemoveAllListeners();
+        if (skillButton != null) skillButton.onClick.RemoveAllListeners();
         waitButton.onClick.RemoveAllListeners();
+        if (confirmButton != null) confirmButton.onClick.RemoveAllListeners();
     }
 
-
-    public void Show(Unit unit)
+    // =========================================================
+    // MODO AÇÃO: Mostra Move / Attack / Skill / Wait + Frame do Side Menu
+    // =========================================================
+    public void ShowActions(Unit unit)
     {
-        Debug.Log("ActionMenuUI -> Show");
         currentUnit = unit;
 
-        panelRoot.SetActive(true);
-        cogPanelRoot.SetActive(true);
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
+
+        // Desliga o modo de confirmação
+        if (confirmPanel != null) confirmPanel.SetActive(false);
+        if (confirmButtonGroup != null) confirmButtonGroup.SetActive(false);
+
+        // Liga o Side Menu e seus botões
+        if (sideMenuPanel != null) sideMenuPanel.SetActive(true);
+        if (actionButtonsGroup != null) actionButtonsGroup.SetActive(true);
 
         RefreshAvailability();
         FocusFirstAvailableButton();
     }
 
+    // =========================================================
+    // MODO CONFIRMAÇÃO: Mostra apenas o botão de Confirm + Frame Próprio de Confirmação
+    // =========================================================
+    public void ShowConfirm()
+    {
+        if (!gameObject.activeSelf) gameObject.SetActive(true);
 
+        // Desliga o Side Menu e seus botões
+        if (sideMenuPanel != null) sideMenuPanel.SetActive(false);
+        if (actionButtonsGroup != null) actionButtonsGroup.SetActive(false);
+
+        // Liga o painel exclusivo de confirmação e seu botão
+        if (confirmPanel != null) confirmPanel.SetActive(true);
+        if (confirmButtonGroup != null) confirmButtonGroup.SetActive(true);
+
+        if (confirmButton != null && EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(confirmButton.gameObject);
+    }
+
+    // =========================================================
+    // ESCONDE TUDO
+    // =========================================================
     public void Hide()
     {
         currentUnit = null;
 
-        panelRoot.SetActive(false);
-        cogPanelRoot.SetActive(false);
+        if (actionButtonsGroup != null) actionButtonsGroup.SetActive(false);
+        if (confirmButtonGroup != null) confirmButtonGroup.SetActive(false);
+        if (sideMenuPanel != null) sideMenuPanel.SetActive(false);
+        if (confirmPanel != null) confirmPanel.SetActive(false);
 
         ClearFocusIfOwnedByThisMenu();
     }
 
-
-    // Re-evaluates which buttons should be interactable. Called every time
-    // the menu opens - including when ActionMenuController.Show() is
-    // called again mid-turn (e.g. after a move is confirmed but the unit
-    // can still attack) - so button state never goes stale.
+    // =========================================================
+    // Helpers internos
+    // =========================================================
     private void RefreshAvailability()
     {
-        if (currentUnit == null)
-            return;
+        if (currentUnit == null) return;
 
         moveButton.interactable = currentUnit.CanMove;
         attackButton.interactable = currentUnit.CanAct;
 
-        // Waiting/ending the turn is always available while the menu is
-        // open at all.
+        if (skillButton != null)
+            skillButton.interactable = false; // Placeholder até o sistema de skills
+
         waitButton.interactable = true;
     }
 
-
-    // Keyboard/controller Navigate input needs something already selected
-    // to move focus from. Picks the first interactable button so a
-    // disabled Move (already moved this turn) doesn't eat initial focus.
     private void FocusFirstAvailableButton()
     {
-        if (EventSystem.current == null)
-            return;
+        if (EventSystem.current == null) return;
 
         Button target =
-            moveButton.interactable ? moveButton :
-            attackButton.interactable ? attackButton :
+            moveButton.interactable   ? moveButton   :
+            attackButton.interactable ? attackButton  :
             waitButton;
 
         EventSystem.current.SetSelectedGameObject(target.gameObject);
     }
 
-
     private void ClearFocusIfOwnedByThisMenu()
     {
-        if (EventSystem.current == null)
-            return;
+        if (EventSystem.current == null) return;
 
         GameObject selected = EventSystem.current.currentSelectedGameObject;
-
         if (selected != null && selected.transform.IsChildOf(transform))
-        {
             EventSystem.current.SetSelectedGameObject(null);
-        }
     }
 }

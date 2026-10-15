@@ -29,17 +29,56 @@ private AttackTargetSelector targetSelector;
 
         State = AttackState.SelectingTarget;
 
-   attackRange.ShowAttackRange(unit);
+        attackRange.ShowAttackRange(unit);
 
         targetSelector.BuildTargetList(
             unit,
             attackRange.CurrentRange
         );
 
-
         Debug.Log(
-            $"{unit.name} choosing attack target"
+            $"[UnitAttackController] BeginAttack for {unit.name}. Valid targets count: {targetSelector.ValidTargets.Count}"
         );
+
+        // Se houver algum alvo válido ao alcance, seleciona ele IMEDIATAMENTE e força a exibição do Combat Preview
+        if (targetSelector.CurrentTarget != null)
+        {
+            Debug.Log($"[UnitAttackController] targetSelector.CurrentTarget is {targetSelector.CurrentTarget.name}. Calling SetTargetExplicit.");
+            SetTargetExplicit(targetSelector.CurrentTarget);
+        }
+        else
+        {
+            Debug.LogWarning("[UnitAttackController] targetSelector.CurrentTarget is NULL! No valid target found in attack range.");
+        }
+    }
+
+    private void SetTargetExplicit(Unit target)
+    {
+        if (target == null) return;
+
+        Debug.Log($"[UnitAttackController] SetTargetExplicit called for {target.name}");
+
+        ClearTargetPreview();
+
+        targetUnit = target;
+        targetUnit.Visual?.SetHoveredTarget(true);
+
+        if (CombatPreviewController.Instance != null)
+        {
+            Debug.Log("[UnitAttackController] Calling CombatPreviewController.Instance.PreviewAttack");
+            currentPrediction = CombatPreviewController.Instance.PreviewAttack(
+                attackingUnit,
+                targetUnit
+            );
+        }
+        else
+        {
+            Debug.LogError("[UnitAttackController] CombatPreviewController.Instance is NULL!");
+        }
+
+        ArrowController.Instance?.ForceTarget(targetUnit);
+
+        Debug.Log($"[UnitAttackController] Target locked on attack start: {target.Data.UnitName}");
     }
 
 
@@ -50,6 +89,9 @@ private void ExecuteAttack()
 {
     if (targetUnit == null)
         return;
+
+    // Desliga imediatamente o Side Action Menu e o frame visual assim que o ataque for acionado
+    ActionMenuController.Instance?.Hide();
 
     attackRange.ClearAttackRange();
 

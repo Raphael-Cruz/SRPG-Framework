@@ -4,92 +4,122 @@ public class ActionMenuController : MonoBehaviour
 {
     public static ActionMenuController Instance { get; private set; }
 
-
     [SerializeField] private ActionMenuUI menuUI;
 
     private Unit currentUnit;
 
-
     private void Awake()
     {
-        if(Instance != null && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
+        if (Instance != null && Instance != this) 
+        { 
+            Destroy(gameObject); 
+            return; 
         }
-
         Instance = this;
     }
 
-
-
-    public void Show(Unit unit)
+    private void Start()
     {
-        Debug.Log("ActionMenuController -> Show");
-        currentUnit = unit;
-
-
-        Debug.Log(
-            $"Action menu opened for {unit.Data.UnitName}"
-        );
-
-
-        menuUI?.Show(unit);
+        SubscribeMovementEvents();
     }
 
+    private void SubscribeMovementEvents()
+    {
+        UnitMovementController moveCtrl = UnitMovementController.Instance;
+        if (moveCtrl == null)
+            moveCtrl = FindObjectOfType<UnitMovementController>();
 
+        if (moveCtrl != null)
+        {
+            moveCtrl.OnPreviewStarted -= HandlePreviewStarted;
+            moveCtrl.OnPreviewStarted += HandlePreviewStarted;
+
+            moveCtrl.OnPreviewEnded -= HandlePreviewEnded;
+            moveCtrl.OnPreviewEnded += HandlePreviewEnded;
+            Debug.Log("[ActionMenuController] Subscribed to UnitMovementController preview events successfully.");
+        }
+        else
+        {
+            Debug.LogWarning("[ActionMenuController] UnitMovementController not found during Start!");
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (UnitMovementController.Instance != null)
+        {
+            UnitMovementController.Instance.OnPreviewStarted -= HandlePreviewStarted;
+            UnitMovementController.Instance.OnPreviewEnded -= HandlePreviewEnded;
+        }
+    }
+
+    // Mostra os botões de ação normais (Move, Attack, Skill, Wait)
+    public void Show(Unit unit)
+    {
+        currentUnit = unit;
+        menuUI?.ShowActions(unit);
+    }
+
+    // Mostra apenas o botão de confirmar o movimento dentro da mesma moldura com as engrenagens
+    public void ShowConfirm()
+    {
+        Debug.Log("[ActionMenuController] ShowConfirm requested.");
+        if (menuUI == null)
+        {
+            Debug.LogError("[ActionMenuController] menuUI is NULL! Assign it in Inspector.");
+            return;
+        }
+        menuUI.ShowConfirm();
+    }
 
     public void Hide()
     {
         currentUnit = null;
-
-
-        Debug.Log("Action menu closed");
-
-
         menuUI?.Hide();
     }
 
-
-
-public void SelectMove()
-{
-   
-
-    if(currentUnit == null)
+    private void HandlePreviewStarted(Unit unit)
     {
-        Debug.LogError("CurrentUnit is NULL");
-        return;
+        Debug.Log($"[ActionMenuController] HandlePreviewStarted received for unit: {unit?.name}");
+        currentUnit = unit;
+        ShowConfirm();
     }
 
-    UnitActionController.Instance.StartMove();
-}
+    private void HandlePreviewEnded()
+    {
+        // Se a preview acabou por cancelamento ou confirmação, fecha o modo de confirmação
+        Hide();
+    }
 
+    public void ConfirmMovement()
+    {
+        if (UnitMovementController.Instance != null)
+        {
+            UnitMovementController.Instance.ConfirmMove();
+        }
+    }
 
+    public void SelectMove()
+    {
+        if (currentUnit == null) return;
+        UnitActionController.Instance.StartMove();
+    }
 
     public void SelectAttack()
     {
-        if(currentUnit == null)
-            return;
-
-
+        if (currentUnit == null) return;
         UnitActionController.Instance.StartAttack();
-
-
-        
     }
 
-
+    public void SelectSkill()
+    {
+        if (currentUnit == null) return;
+        Debug.Log("Skill system not yet implemented.");
+    }
 
     public void SelectWait()
     {
-        if(currentUnit == null)
-            return;
-
-
+        if (currentUnit == null) return;
         UnitActionController.Instance.FinishTurn();
-
-
-       
     }
 }

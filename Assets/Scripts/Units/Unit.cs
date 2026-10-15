@@ -378,6 +378,19 @@ public class Unit : MonoBehaviour
             currentTile.ClearOccupant();
         }
 
+        // Se a unidade que morreu era a selecionada ou a do turno atual,
+        // fecha o menu de ação imediatamente e encerra o turno para o jogo não travar
+        if (UnitActionController.Instance != null && UnitActionController.Instance.SelectedUnit == this)
+        {
+            ActionMenuController.Instance?.Hide();
+        }
+
+        if (TurnManager.Instance != null && TurnManager.Instance.CurrentUnit == this)
+        {
+            ActionMenuController.Instance?.Hide();
+            TurnManager.Instance.EndTurn(this);
+        }
+
         // Fire the event immediately so AI and turn managers know it's dead
         OnDied?.Invoke(this);
         

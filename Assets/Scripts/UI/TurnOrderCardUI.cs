@@ -1,0 +1,66 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Representa um cartão individual na esteira de turnos (Portrait + Frame/Overlay).
+/// </summary>
+public class TurnOrderCardUI : MonoBehaviour
+{
+    [Header("Componentes Visuais")]
+    [Tooltip("Imagem do Portrait do personagem.")]
+    [SerializeField] private Image portraitImage;
+
+    [Tooltip("Imagem do Overlay / Frame do cartão.")]
+    [SerializeField] private Image overlayImage;
+
+    [Tooltip("CanvasGroup opcional para controlar transparência (ex: esmaecer turnos passados).")]
+    [SerializeField] private CanvasGroup canvasGroup;
+
+    public Unit BoundUnit { get; private set; }
+
+    /// <summary>
+    /// Configura o cartão com a unidade informada. Se unit for null, o cartão se oculta.
+    /// </summary>
+    public void SetUnit(Unit unit)
+    {
+        BoundUnit = unit;
+
+        if (unit == null || unit.Data == null)
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+
+        gameObject.SetActive(true);
+
+        if (portraitImage != null)
+        {
+            portraitImage.sprite = unit.Data.Portrait;
+            portraitImage.enabled = (unit.Data.Portrait != null);
+        }
+
+        if (canvasGroup != null)
+        {
+            canvasGroup.alpha = 1f;
+        }
+    }
+
+    /// <summary>
+    /// Ajusta a opacidade ou destaque do cartão (ex: centro com alpha 1.0, laterais com alpha 0.6).
+    /// </summary>
+    public void SetAlpha(float alpha)
+    {
+        if (canvasGroup != null)
+        {
+            canvasGroup.alpha = alpha;
+        }
+    }
+
+    /// <summary>
+    /// Ajusta a escala do cartão (ex: centro maior 1.15x, laterais 0.85x).
+    /// </summary>
+    public void SetScale(float scale)
+    {
+        transform.localScale = Vector3.one * scale;
+    }
+}

@@ -5,6 +5,8 @@ using UnityEngine.UI;
 
 public class CombatPresentationController : MonoBehaviour
 {
+    public static CombatPresentationController Instance { get; private set; }
+
     [Header("Setups")]
     [SerializeField] private GameObject tacticalSetup;
     [SerializeField] private GameObject combatSetup;
@@ -18,6 +20,7 @@ public class CombatPresentationController : MonoBehaviour
     [SerializeField] private float fadeDuration = 0.25f;
 
     private bool isInCombatView;
+    public bool IsInCombatView => isInCombatView;
 
     [Header("Combat Stage Points")]
     [SerializeField] private Transform attackerSpawn;
@@ -33,6 +36,13 @@ public class CombatPresentationController : MonoBehaviour
 
     private void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+
         Debug.Log("[CombatPresentationController] Awake -> Iniciando SetTacticalViewImmediate");
         SetTacticalViewImmediate();
     }
