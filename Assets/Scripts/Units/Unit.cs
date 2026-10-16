@@ -341,9 +341,9 @@ public class Unit : MonoBehaviour
 
     public bool Threatens(Unit enemy, GridTile tile)
     {
-        if (enemy.CurrentTile == null || tile == null) return false;
+        if (enemy.CurrentTile == null || tile == null || enemy.Data == null) return false;
         int dist = Mathf.Abs(enemy.CurrentTile.X - tile.X) + Mathf.Abs(enemy.CurrentTile.Y - tile.Y);
-        return dist <= enemy.Data.AttackRange;
+        return dist >= enemy.Data.MinAttackRange && dist <= enemy.Data.MaxAttackRange;
     }
 
     public void SetPreviewTile(GridTile tile)

@@ -1,0 +1,64 @@
+{
+  "classes": [
+    {
+      "className": "Archer",
+      "levels": [
+        { "level": 1, "hp": 18, "str": 5, "dex": 8, "def": 2, "res": 3, "mov": 5, "minRange": 2, "maxRange": 3, "crit": 5 },
+        { "level": 2, "hp": 21, "str": 6, "dex": 9, "def": 2, "res": 3, "mov": 5, "minRange": 2, "maxRange": 3, "crit": 7 },
+        { "level": 3, "hp": 24, "str": 7, "dex": 10, "def": 3, "res": 4, "mov": 5, "minRange": 2, "maxRange": 3, "crit": 9 },
+        { "level": 4, "hp": 27, "str": 8, "dex": 11, "def": 3, "res": 4, "mov": 6, "minRange": 2, "maxRange": 4, "crit": 11 },
+        { "level": 5, "hp": 30, "str": 9, "dex": 13, "def": 4, "res": 5, "mov": 6, "minRange": 2, "maxRange": 4, "crit": 15 }
+      ]
+    },
+    {
+      "className": "Rogue",
+      "levels": [
+        { "level": 1, "hp": 17, "str": 6, "dex": 9, "def": 2, "res": 4, "mov": 6, "minRange": 1, "maxRange": 1, "crit": 10 },
+        { "level": 2, "hp": 20, "str": 7, "dex": 10, "def": 2, "res": 4, "mov": 6, "minRange": 1, "maxRange": 1, "crit": 12 },
+        { "level": 3, "hp": 23, "str": 8, "dex": 11, "def": 3, "res": 5, "mov": 7, "minRange": 1, "maxRange": 1, "crit": 15 },
+        { "level": 4, "hp": 26, "str": 9, "dex": 13, "def": 3, "res": 5, "mov": 7, "minRange": 1, "maxRange": 1, "crit": 18 },
+        { "level": 5, "hp": 30, "str": 11, "dex": 15, "def": 4, "res": 6, "mov": 7, "minRange": 1, "maxRange": 1, "crit": 22 }
+      ]
+    },
+    {
+      "className": "Trickster",
+      "levels": [
+        { "level": 1, "hp": 17, "str": 6, "dex": 9, "def": 2, "res": 4, "mov": 6, "minRange": 1, "maxRange": 1, "crit": 10 },
+        { "level": 2, "hp": 20, "str": 7, "dex": 10, "def": 2, "res": 4, "mov": 6, "minRange": 1, "maxRange": 1, "crit": 12 },
+        { "level": 3, "hp": 23, "str": 8, "dex": 11, "def": 3, "res": 5, "mov": 7, "minRange": 1, "maxRange": 1, "crit": 15 },
+        { "level": 4, "hp": 26, "str": 9, "dex": 13, "def": 3, "res": 5, "mov": 7, "minRange": 1, "maxRange": 1, "crit": 18 },
+        { "level": 5, "hp": 30, "str": 11, "dex": 15, "def": 4, "res": 6, "mov": 7, "minRange": 1, "maxRange": 1, "crit": 22 }
+      ]
+    },
+    {
+      "className": "Squire",
+      "levels": [
+        { "level": 1, "hp": 22, "str": 6, "dex": 5, "def": 4, "res": 3, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 3 },
+        { "level": 2, "hp": 25, "str": 7, "dex": 6, "def": 5, "res": 3, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 4 },
+        { "level": 3, "hp": 28, "str": 8, "dex": 7, "def": 6, "res": 4, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 5 },
+        { "level": 4, "hp": 32, "str": 9, "dex": 8, "def": 7, "res": 4, "mov": 6, "minRange": 1, "maxRange": 1, "crit": 6 },
+        { "level": 5, "hp": 36, "str": 11, "dex": 9, "def": 8, "res": 5, "mov": 6, "minRange": 1, "maxRange": 1, "crit": 8 }
+      ]
+    },
+    {
+      "className": "Warrior",
+      "levels": [
+        { "level": 1, "hp": 25, "str": 8, "dex": 5, "def": 3, "res": 2, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 5 },
+        { "level": 2, "hp": 29, "str": 9, "dex": 6, "def": 4, "res": 2, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 6 },
+        { "level": 3, "hp": 33, "str": 11, "dex": 7, "def": 4, "res": 3, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 7 },
+        { "level": 4, "hp": 37, "str": 12, "dex": 8, "def": 5, "res": 3, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 9 },
+        { "level": 5, "hp": 42, "str": 14, "dex": 9, "def": 6, "res": 4, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 10 }
+      ]
+    },
+    {
+      "className": "Mercenary",
+      "levels": [
+        { "level": 1, "hp": 25, "str": 8, "dex": 5, "def": 3, "res": 2, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 5 },
+        { "level": 2, "hp": 29, "str": 9, "dex": 6, "def": 4, "res": 2, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 6 },
+        { "level": 3, "hp": 33, "str": 11, "dex": 7, "def": 4, "res": 3, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 7 },
+        { "level": 4, "hp": 37, "str": 12, "dex": 8, "def": 5, "res": 3, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 9 },
+        { "level": 5, "hp": 42, "str": 14, "dex": 9, "def": 6, "res": 4, "mov": 5, "minRange": 1, "maxRange": 1, "crit": 10 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Representa a linha de atributos de uma classe em determinado nível.
+/// </summary>
+[Serializable]
+public struct ClassLevelStats
+{
+    [Tooltip("Nível correspondente (1, 2, 3, etc.)")]
+    public int Level;
+
+    public int HP;
+    public int Strength;   // STR (mapeado para Attack)
+    public int Dexterity;  // DEX
+    public int Defense;    // DEF
+    public int Resistance; // RES
+    public int Movement;   // MOV
+    public int MinRange;   // Alcance Mínimo de Ataque
+    public int MaxRange;   // Alcance Máximo de Ataque
+    public int Crit;       // Chance de Crítico em % (ex: 5 para 5%)
+
+    public ClassLevelStats(int level, int hp, int str, int dex, int def, int res, int mov, int minRange, int maxRange, int crit)
+    {
+        Level = level;
+        HP = hp;
+        Strength = str;
+        Dexterity = dex;
+        Defense = def;
+        Resistance = res;
+        Movement = mov;
+        MinRange = minRange;
+        MaxRange = maxRange;
+        Crit = crit;
+    }
+}
+
+public enum ClassTier
+{
+    Base = 1,
+    Specialization = 10,
+    Evolution = 25
+}
+
+public enum MoralityAlignment
+{
+    None,
+    Good,
+    Neutral,
+    Evil
+}
+
+public enum WeaponType
+{
+    Sword,
+    Greatsword,
+    SwordAndShield,
+    Axe,
+    DualAxes,
+    AxeAndShield,
+    Dagger,
+    DualDaggers,
+    Bow,
+    Mace,
+    MaceAndShield,
+    Staff,
+    Tome,
+    Relic
+}
+
+public enum ArmorType
+{
+    Cloth,
+    Light,
+    Medium,
+    Heavy
+}
+
+/// <summary>
+/// ScriptableObject que define uma Classe no universo STIGMATA com suporte a progressão por nível.
+/// </summary>
+[CreateAssetMenu(fileName = "NewCharacterClass", menuName = "SRPG/Classes/Character Class")]
+public class CharacterClassData : ScriptableObject
+{
+    [Header("Identidade da Classe")]
+    public string ClassName;
+    public ClassTier Tier = ClassTier.Base;
+    public MoralityAlignment Alignment = MoralityAlignment.None;
+    [TextArea(2, 5)] public string Description;
+    public Sprite ClassIcon;
+
+    [Header("Equipamento")]
+    public WeaponType Weapon = WeaponType.Sword;
+    public ArmorType Armor = ArmorType.Medium;
+
+    [Header("Tabela de Progressão de Stats por Nível")]
+    [Tooltip("Valores exatos de stats para cada nível desta classe.")]
+    public List<ClassLevelStats> LevelProgression = new List<ClassLevelStats>();
+
+    [Header("Árvore de Progressão")]
+    public CharacterClassData RequiredPreviousClass;
+    public int RequiredLevel = 1;
+    public List<CharacterClassData> NextClassBranches = new List<CharacterClassData>();
+
+    /// <summary>
+    /// Retorna os stats configurados para o nível informado (ou o mais próximo/último se o nível ultrapassar).
+    /// </summary>
+    public ClassLevelStats GetStatsForLevel(int level)
+    {
+        if (LevelProgression == null || LevelProgression.Count == 0)
+        {
+            // Tenta carregar automaticamente do JSON caso a lista ainda não tenha sido preenchida
+            LoadProgressionFromJson();
+        }
+
+        if (LevelProgression == null || LevelProgression.Count == 0)
+        {
+            // Fallback genérico de segurança caso a tabela e o JSON ainda não tenham sido preenchidos
+            return new ClassLevelStats(level, 20, 5, 5, 2, 2, 4, 1, 1, 5);
+        }
+
+        // Tenta encontrar o nível exato
+        for (int i = 0; i < LevelProgression.Count; i++)
+        {
+            if (LevelProgression[i].Level == level)
+                return LevelProgression[i];
+        }
+
+        // Se o nível for menor que o primeiro elemento
+        if (level < LevelProgression[0].Level)
+            return LevelProgression[0];
+
+        // Se o nível for maior, retorna o último nível cadastrado na tabela
+        return LevelProgression[LevelProgression.Count - 1];
+    }
+
+    /// <summary>
+    /// Carrega a tabela de progressão desta classe diretamente do arquivo ClassesProgression.json.
+    /// </summary>
+    [ContextMenu("Carregar Progressão do JSON")]
+    public void LoadProgressionFromJson()
+    {
+        string path = System.IO.Path.Combine(Application.dataPath, "Data/Units/ClassesProgression.json");
+        if (!System.IO.File.Exists(path))
+        {
+            Debug.LogWarning($"[CharacterClassData] Arquivo JSON não encontrado em: {path}");
+            return;
+        }
+
+        string json = System.IO.File.ReadAllText(path);
+        ClassProgressionDatabaseJson db = JsonUtility.FromJson<ClassProgressionDatabaseJson>(json);
+        if (db == null || db.classes == null) return;
+
+        string targetName = !string.IsNullOrEmpty(ClassName) ? ClassName : name;
+        var entry = db.classes.Find(c => string.Equals(c.className, targetName, StringComparison.OrdinalIgnoreCase));
+        if (entry != null && entry.levels != null)
+        {
+            LevelProgression.Clear();
+            foreach (var lvl in entry.levels)
+            {
+                LevelProgression.Add(new ClassLevelStats(
+                    lvl.level, lvl.hp, lvl.str, lvl.dex, lvl.def, lvl.res, lvl.mov, lvl.minRange, lvl.maxRange, lvl.crit
+                ));
+            }
+            Debug.Log($"[CharacterClassData] {targetName} carregou {LevelProgression.Count} níveis com sucesso do JSON!");
+#if UNITY_EDITOR
+            UnityEditor.EditorUtility.SetDirty(this);
+#endif
+        }
+        else
+        {
+            Debug.LogWarning($"[CharacterClassData] Nenhuma entrada encontrada no JSON para a classe '{targetName}'.");
+        }
+    }
+
+#if UNITY_EDITOR
+    [UnityEditor.MenuItem("SRPG/Classes/Importar Todas as Classes do JSON")]
+    public static void ImportAllClassesFromJson()
+    {
+        string[] guids = UnityEditor.AssetDatabase.FindAssets("t:CharacterClassData");
+        int count = 0;
+        foreach (string guid in guids)
+        {
+            string assetPath = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            CharacterClassData classData = UnityEditor.AssetDatabase.LoadAssetAtPath<CharacterClassData>(assetPath);
+            if (classData != null)
+            {
+                classData.LoadProgressionFromJson();
+                UnityEditor.EditorUtility.SetDirty(classData);
+                count++;
+            }
+        }
+        UnityEditor.AssetDatabase.SaveAssets();
+        Debug.Log($"[SRPG] Importação concluída! {count} classes foram atualizadas do JSON.");
+    }
+#endif
+}
+
+// --- DTOs PARA SERIALIZAÇÃO JSON ---
+[Serializable]
+public class ClassProgressionDatabaseJson
+{
+    public List<ClassProgressionEntryJson> classes;
+}
+
+[Serializable]
+public class ClassProgressionEntryJson
+{
+    public string className;
+    public List<ClassLevelStatJson> levels;
+}
+
+[Serializable]
+public class ClassLevelStatJson
+{
+    public int level;
+    public int hp;
+    public int str;
+    public int dex;
+    public int def;
+    public int res;
+    public int mov;
+    public int minRange;
+    public int maxRange;
+    public int crit;
+}

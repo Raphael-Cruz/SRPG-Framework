@@ -45,50 +45,33 @@ public class AttackRangeCalculator : MonoBehaviour
     {
         List<GridTile> tiles = new List<GridTile>();
 
+        if (unit == null || unit.EffectiveTile == null)
+            return tiles;
+
         GridTile start = unit.EffectiveTile;
 
-        int range = unit.Data.AttackRange;
+        int minRange = unit.Data != null ? unit.Data.MinAttackRange : 1;
+        int maxRange = unit.Data != null ? unit.Data.MaxAttackRange : 1;
 
-        // Right
-        CheckDirection(start, 1, 0, range, tiles);
+        int startX = start.X;
+        int startY = start.Y;
 
-        // Left
-        CheckDirection(start, -1, 0, range, tiles);
-
-        // Up
-        CheckDirection(start, 0, 1, range, tiles);
-
-        // Down
-        CheckDirection(start, 0, -1, range, tiles);
+        for (int dx = -maxRange; dx <= maxRange; dx++)
+        {
+            for (int dy = -maxRange; dy <= maxRange; dy++)
+            {
+                int dist = Mathf.Abs(dx) + Mathf.Abs(dy);
+                if (dist >= minRange && dist <= maxRange)
+                {
+                    GridTile tile = GridManager.Instance != null ? GridManager.Instance.GetTile(startX + dx, startY + dy) : null;
+                    if (tile != null)
+                    {
+                        tiles.Add(tile);
+                    }
+                }
+            }
+        }
 
         return tiles;
-    }
-
-
-    private void CheckDirection(
-        GridTile start,
-        int xDirection,
-        int yDirection,
-        int range,
-        List<GridTile> tiles)
-    {
-        int x = start.X;
-        int y = start.Y;
-
-        for (int i = 1; i <= range; i++)
-        {
-            x += xDirection;
-            y += yDirection;
-
-            GridTile tile = GridManager.Instance.GetTile(x, y);
-
-            if (tile == null)
-                break;
-
-            tiles.Add(tile);
-
-            // Future:
-            // Stop here if line-of-sight is blocked.
-        }
     }
 }

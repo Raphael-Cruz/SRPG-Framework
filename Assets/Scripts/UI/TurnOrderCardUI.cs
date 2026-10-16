@@ -35,8 +35,12 @@ public class TurnOrderCardUI : MonoBehaviour
 
         if (portraitImage != null)
         {
-            portraitImage.sprite = unit.Data.Portrait;
-            portraitImage.enabled = (unit.Data.Portrait != null);
+            Sprite spriteToUse = unit.Data.TurnOrderRoulettePortrait != null 
+                ? unit.Data.TurnOrderRoulettePortrait 
+                : unit.Data.Portrait;
+
+            portraitImage.sprite = spriteToUse;
+            portraitImage.enabled = (spriteToUse != null);
         }
 
         if (canvasGroup != null)
