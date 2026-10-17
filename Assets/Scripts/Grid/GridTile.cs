@@ -16,6 +16,9 @@ public class GridTile : MonoBehaviour
 
     public bool IsWalkable => !isBlocked && occupant == null;
 
+    // True for tiles under an obstacle (rock, wall...). Units can't enter them.
+    public bool IsBlocked => isBlocked;
+
 
     // Highlight states
     private bool isSelected;
@@ -104,6 +107,29 @@ public class GridTile : MonoBehaviour
     }
 
 
+    private const float SelectedPulseSpeed = 6f;
+    private const float SelectedMinAlpha = 0.35f;
+    private const float SelectedMaxAlpha = 0.95f;
+
+    // Pulsing yellow glow for the tile picked as the move destination,
+    // kept until the move is confirmed or cancelled.
+    private Color GetSelectedPulseColor()
+    {
+        float pulse = (Mathf.Sin(Time.time * SelectedPulseSpeed) + 1f) * 0.5f;
+        float alpha = Mathf.Lerp(SelectedMinAlpha, SelectedMaxAlpha, pulse);
+        Color c = Color.Lerp(new Color(1f, 0.85f, 0f), Color.white, pulse * 0.35f);
+        c.a = alpha;
+        return c;
+    }
+
+    private void Update()
+    {
+        if (isSelected && tileRenderer != null)
+        {
+            tileRenderer.material.color = GetSelectedPulseColor();
+        }
+    }
+
     private void UpdateColor()
     {
         if (tileRenderer == null)
@@ -117,7 +143,7 @@ public class GridTile : MonoBehaviour
         if (isSelected)
         {
             tileRenderer.enabled = true;
-            tileRenderer.material.color = new Color(1f, 1f, 0f, 0.6f); // Yellow with alpha
+            tileRenderer.material.color = GetSelectedPulseColor();
             return;
         }
 

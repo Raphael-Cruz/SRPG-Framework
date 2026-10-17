@@ -15,6 +15,9 @@ public class Unit : MonoBehaviour
     private UnitVisual visual;
     public UnitVisual Visual => visual;
 
+    private UnitStatusController statusController;
+    public UnitStatusController Status => statusController;
+
     private GridTile currentTile;
     private GridTile previewTile;
 
@@ -35,15 +38,29 @@ public class Unit : MonoBehaviour
     public int CurrentSP => currentSP;
     public GridTile CurrentTile => currentTile;
     public GridTile EffectiveTile => previewTile != null ? previewTile : currentTile;
+    public bool IsPreviewingMove => previewTile != null;
 
     public bool HasMoved => hasMoved;
     public bool HasActed => hasActed;
-    public bool CanMove => !hasMoved;
-    public bool CanAct => !hasActed;
+    public bool CanMove => !hasMoved && (statusController == null || (!statusController.IsRooted && !statusController.IsStunned));
+    public bool CanAct => !hasActed && (statusController == null || !statusController.IsStunned);
     public bool IsAlive => currentHP > 0;
     public bool TurnFinished => hasMoved && hasActed;
     public bool CanBeSelected => !TurnFinished;
     public bool IsPlayerControlled => team == UnitTeam.Player;
+
+    // Player and Ally fight together against Enemy.
+    public bool IsAlliedWith(Unit other)
+    {
+        if (other == null) return false;
+        if (team == other.team) return true;
+        return team != UnitTeam.Enemy && other.team != UnitTeam.Enemy;
+    }
+
+    public bool IsHostileTo(Unit other)
+    {
+        return other != null && !IsAlliedWith(other);
+    }
     public bool IsMainCharacter => data != null && data.IsMainCharacter;
 
     public event Action<Unit> OnTurnStateChanged;
@@ -58,7 +75,18 @@ public class Unit : MonoBehaviour
             currentSP = data.MaxSP;
         }
         
+        // Auto-added so enemy prefabs don't need UnitVisual attached by hand;
+        // it auto-detects the renderers and animator on its own.
         visual = GetComponent<UnitVisual>();
+        if (visual == null)
+        {
+            visual = gameObject.AddComponent<UnitVisual>();
+        }
+        statusController = GetComponent<UnitStatusController>();
+        if (statusController == null)
+        {
+            statusController = gameObject.AddComponent<UnitStatusController>();
+        }
 
         InitiativeOrderSystem.Instance?.Register(this);
     }
@@ -114,7 +142,34 @@ public class Unit : MonoBehaviour
         hasMoved = false;
         hasActed = false;
 
+        // Regeneração de SP a cada início de turno (+2 SP até o MaxSP)
+        if (data != null)
+        {
+            currentSP = Mathf.Min(currentSP + 2, data.MaxSP);
+        }
+
+        // Processa efeitos contínuos de status (DoTs, Stun, expiração de buffs/debuffs)
+        statusController?.ProcessTurnStart();
+
         RefreshVisualState();
+    }
+
+    public bool ConsumeSP(int amount)
+    {
+        if (currentSP >= amount)
+        {
+            currentSP -= amount;
+            return true;
+        }
+        return false;
+    }
+
+    public void RestoreSP(int amount)
+    {
+        if (data != null)
+        {
+            currentSP = Mathf.Min(currentSP + amount, data.MaxSP);
+        }
     }
 
     public void MoveUsed()
@@ -224,6 +279,8 @@ public class Unit : MonoBehaviour
     [SerializeField] private float moveSpeed = 3f;
     [SerializeField] private float rotateSpeed = 10f;
 
+    public float MoveSpeed => moveSpeed;
+
     private IEnumerator AnimateMovementRoutine(List<GridTile> path, GridTile finalTile, Action onCompleted)
     {
         visual?.SetWalking(true);
@@ -302,7 +359,7 @@ public class Unit : MonoBehaviour
         
         foreach (Unit u in UnitManager.Instance.Units)
         {
-            if (u.IsAlive && u.Team != this.Team)
+            if (u.IsAlive && IsHostileTo(u))
             {
                 float dist = Vector3.Distance(transform.position, u.transform.position);
                 if (dist < minDistance)
@@ -331,7 +388,7 @@ public class Unit : MonoBehaviour
 
         foreach (Unit u in UnitManager.Instance.Units)
         {
-            if (u.IsAlive && u.Team != this.Team && Threatens(u, tile))
+            if (u.IsAlive && IsHostileTo(u) && Threatens(u, tile))
             {
                 enemies.Add(u);
             }
@@ -415,5 +472,7 @@ public class Unit : MonoBehaviour
 public enum UnitTeam
 {
     Player,
-    Enemy
+    Enemy,
+    // AI-controlled unit fighting on the player's side.
+    Ally
 }

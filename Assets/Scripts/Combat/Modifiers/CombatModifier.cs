@@ -5,6 +5,7 @@ public class CombatModifier
     public CombatModifierType Type { get; private set; }
     public float Value { get; private set; }
     public string Source { get; private set; }
+    public string Name => Source;
     public string DisplayTag { get; private set; }
 
     public CombatModifier(

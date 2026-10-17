@@ -63,6 +63,10 @@ public class CombatPresentationController : MonoBehaviour
         yield return Fade(1f);
         Debug.Log("[CombatPresentationController] Fade Out concluído!");
 
+        // Turn off glow/tint effects BEFORE cloning, so the clones copy the
+        // plain materials instead of a frozen mid-pulse tint.
+        SetUnitEffectsSuppressed(true);
+
         // 2. Setup the Clones in the dark
         Debug.Log("[CombatPresentationController] Spawnando Clones...");
         try { SpawnClones(); } catch (System.Exception e) { Debug.LogError("Erro no SpawnClones: " + e); }
@@ -95,8 +99,9 @@ public class CombatPresentationController : MonoBehaviour
         if (combatCamera != null) combatCamera.gameObject.SetActive(false);
         if (tacticalCamera != null) tacticalCamera.gameObject.SetActive(true);
 
-        // 3. Destroy clones and clear data
+        // 3. Destroy clones, bring the tactical glow/tint effects back and clear data
         DestroyClones();
+        SetUnitEffectsSuppressed(false);
         ActiveAttacker = null;
         ActiveDefender = null;
 
@@ -117,6 +122,12 @@ public class CombatPresentationController : MonoBehaviour
     {
         if (clonedDefenderVisual != null)
             clonedDefenderVisual.TriggerDeath();
+    }
+
+    private void SetUnitEffectsSuppressed(bool value)
+    {
+        ActiveAttacker?.Visual?.SetEffectsSuppressed(value);
+        ActiveDefender?.Visual?.SetEffectsSuppressed(value);
     }
 
     private void SpawnClones()

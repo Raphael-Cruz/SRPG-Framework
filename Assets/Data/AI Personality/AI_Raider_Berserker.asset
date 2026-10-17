@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f9b2282096249746b00ebf023bd32bf, type: 3}
+  m_Name: AI_Raider_Berserker
+  m_EditorClassIdentifier: 
+  DamageWeight: 2
+  KillBonus: 80
+  MoveOpportunityDiscount: 0.7
+  ThreatWeight: 0
+  AttackPriority: 1200
+  OpportunityMoveBonus: 700
+  PursuitWeight: 6
+  WoundedTargetBonus: 0.5
+  MainCharacterBonus: 0
+  RetreatHpPercent: 0
+  RetreatThreatMultiplier: 1
+  CohesionWeight: 0
+  ScoreNoise: 0
+  MistakeChance: 0
+  AggroRange: 0

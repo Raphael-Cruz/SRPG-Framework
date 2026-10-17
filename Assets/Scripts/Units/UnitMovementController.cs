@@ -10,9 +10,6 @@ public class UnitMovementController : MonoBehaviour
     [SerializeField] private MovementRangeCalculator movementRange;
     [SerializeField] private PathRenderer pathRenderer;
 
-    [Tooltip("Tiles per second the unit walks.")]
-    [SerializeField] private float moveSpeed = 6f;
-
     private Unit movingUnit;
     private GridTile originalTile;
     private GridTile selectedTile;
@@ -95,6 +92,8 @@ public class UnitMovementController : MonoBehaviour
             return;
         }
 
+        destination?.SetSelected(false);
+
         // Clear state BEFORE the coroutine
         movingUnit   = null;
         selectedTile = null;
@@ -116,6 +115,7 @@ public class UnitMovementController : MonoBehaviour
         if (State == MovementState.Previewing)
         {
             movingUnit.ClearPreviewTile();
+            selectedTile?.SetSelected(false);
             selectedTile = null;
             cachedPath   = null;
 
@@ -192,6 +192,7 @@ public class UnitMovementController : MonoBehaviour
 
         movingUnit.SetPreviewTile(tile);
         movementRange.ClearMovementRange();
+        tile.SetSelected(true);
         State = MovementState.Previewing;
 
         Debug.Log($"Destination selected ({tile.X},{tile.Y}), walk steps = {cachedPath.Count}");
@@ -255,7 +256,7 @@ public class UnitMovementController : MonoBehaviour
                 while (Vector3.Distance(unit.transform.position, targetPos) > 0.01f)
                 {
                     unit.transform.position = Vector3.MoveTowards(
-                        unit.transform.position, targetPos, moveSpeed * Time.deltaTime);
+                        unit.transform.position, targetPos, unit.MoveSpeed * Time.deltaTime);
                     yield return null;
                 }
                 unit.transform.position = targetPos;

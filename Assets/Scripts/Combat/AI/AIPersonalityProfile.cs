@@ -19,4 +19,49 @@ public class AIPersonalityProfile : ScriptableObject
              "Higher values make the AI prioritize retreating over " +
              "repositioning for offense.")]
     public float ThreatWeight = 10f;
+
+    [Header("Aggression")]
+    [Tooltip("Flat score for any attack. Keep high so attacking beats " +
+             "repositioning; lower it for cowards who prefer not to fight.")]
+    public float AttackPriority = 1000f;
+
+    [Tooltip("Flat score for a move that opens an attack next to a target.")]
+    public float OpportunityMoveBonus = 500f;
+
+    [Tooltip("Score per tile of closeness when pursuing a target " +
+             "without being able to attack yet.")]
+    public float PursuitWeight = 2f;
+
+    [Tooltip("Only pursues hostile units within this many tiles. Beyond it " +
+             "the unit stays put or drifts randomly (dumb/short-sighted). 0 = sees everything.")]
+    public int AggroRange = 0;
+
+    [Header("Target Selection")]
+    [Tooltip("Bonus per 1% of HP the target is missing. " +
+             "0 = ignores wounds, high = focus-fires the weakest.")]
+    public float WoundedTargetBonus = 0f;
+
+    [Tooltip("Flat bonus for attacking the main character (assassin/commander behaviour).")]
+    public float MainCharacterBonus = 0f;
+
+    [Header("Self Preservation")]
+    [Tooltip("Below this HP% the unit gets cautious (0 = never retreats).")]
+    [Range(0f, 100f)]
+    public float RetreatHpPercent = 0f;
+
+    [Tooltip("ThreatWeight multiplier applied while below the retreat HP%.")]
+    public float RetreatThreatMultiplier = 3f;
+
+    [Header("Teamwork")]
+    [Tooltip("Score per tile of closeness to the nearest friendly unit " +
+             "when moving. Makes trained troops keep formation.")]
+    public float CohesionWeight = 0f;
+
+    [Header("Mistakes (lower = smarter)")]
+    [Tooltip("Random noise (in score points) added to each action's score.")]
+    public float ScoreNoise = 0f;
+
+    [Tooltip("Chance (0-1) to ignore scoring and pick any action at random.")]
+    [Range(0f, 1f)]
+    public float MistakeChance = 0f;
 }

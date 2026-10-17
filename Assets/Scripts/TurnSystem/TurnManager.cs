@@ -24,6 +24,42 @@ public class TurnManager : MonoBehaviour
 
     public int RoundNumber => roundNumber;
 
+    // --- Pause gate -------------------------------------------------------
+    // Scenario scripts (dialogue, banners) call PushPause() while they play.
+    // The turn flow stops right after the "started" events fire and resumes
+    // when every pause has been popped. Reference counted so overlapping
+    // scenarios don't resume each other early.
+    private int pauseCount;
+    private Action pendingResume;
+
+    public bool IsPaused => pauseCount > 0;
+
+    public void PushPause()
+    {
+        pauseCount++;
+    }
+
+    public void PopPause()
+    {
+        pauseCount = Mathf.Max(0, pauseCount - 1);
+
+        if (pauseCount == 0 && pendingResume != null)
+        {
+            Action resume = pendingResume;
+            pendingResume = null;
+            resume();
+        }
+    }
+
+    private void RunWhenResumed(Action next)
+    {
+        if (IsPaused)
+            pendingResume = next;
+        else
+            next();
+    }
+    // ----------------------------------------------------------------------
+
     public event Action<int> OnRoundStarted;
     public event Action<Unit> OnUnitTurnStarted;
     public event Action<Unit> OnUnitTurnEnded;
@@ -64,7 +100,7 @@ public class TurnManager : MonoBehaviour
 
         OnRoundStarted?.Invoke(roundNumber);
 
-        AdvanceTurn();
+        RunWhenResumed(AdvanceTurn);
     }
 
     public void AdvanceTurn()
@@ -94,14 +130,17 @@ public class TurnManager : MonoBehaviour
         OnUnitTurnStarted?.Invoke(unit);
         Debug.Log("TurnManager -> StartUnitTurn");
 
-        if (unit.IsPlayerControlled)
+        RunWhenResumed(() =>
         {
-           // selectionManager.SelectUnit(unit);
-        }
-        else
-        {
-            RunAITurn(unit);
-        }
+            if (unit.IsPlayerControlled)
+            {
+                // selectionManager.SelectUnit(unit);
+            }
+            else
+            {
+                RunAITurn(unit);
+            }
+        });
     }
 
 

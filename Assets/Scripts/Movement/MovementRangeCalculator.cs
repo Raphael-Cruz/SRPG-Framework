@@ -163,6 +163,19 @@ public class MovementRangeCalculator : MonoBehaviour
                 if (neighbor.Occupant != null)
                     continue;
 
+                // Obstacles (rocks, walls) can't be entered...
+                if (neighbor.IsBlocked)
+                    continue;
+
+                // ...and diagonals can't cut across the corner of one.
+                if (current.X != neighbor.X && current.Y != neighbor.Y)
+                {
+                    GridTile sideA = GridManager.Instance.GetTile(current.X, neighbor.Y);
+                    GridTile sideB = GridManager.Instance.GetTile(neighbor.X, current.Y);
+                    if ((sideA != null && sideA.IsBlocked) || (sideB != null && sideB.IsBlocked))
+                        continue;
+                }
+
                 int moveCost = costProvider.GetCost(unit, current, neighbor);
 
                 if (moveCost <= 0)

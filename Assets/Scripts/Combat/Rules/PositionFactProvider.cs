@@ -32,7 +32,7 @@ public class PositionFactProvider : ICombatFactProvider
         foreach (GridTile neighbor in defenderNeighbors)
         {
             Unit occupant = neighbor.Occupant;
-            if (occupant != null && occupant.IsAlive && occupant.Team == attacker.Team)
+            if (occupant != null && occupant.IsAlive && attacker.IsAlliedWith(occupant))
             {
                 adjacentAlliesOfAttacker++;
                 flankingUnits.Add(occupant);

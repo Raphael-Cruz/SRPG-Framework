@@ -9,7 +9,7 @@ public class DefeatAllEnemiesCondition : BattleCondition
         foreach (Unit unit in InitiativeOrderSystem.Instance.AllUnits)
         {
             // Se for um inimigo, não for nulo e estiver vivo, a condição AINDA NÃO foi atingida.
-            if (unit != null && !unit.IsPlayerControlled && unit.IsAlive)
+            if (unit != null && unit.Team == UnitTeam.Enemy && unit.IsAlive)
             {
                 return false; 
             }

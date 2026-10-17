@@ -6,8 +6,8 @@ public class ArrowController : MonoBehaviour
     [SerializeField] private float moveSpeed = 20f;
 
     [Header("Height")]
-    [SerializeField] private float defaultHeight = 1.0f;
-    [SerializeField] private float unitOffset = 0.25f;
+    [Tooltip("Height of the arrow above the grid tile's surface.")]
+    [SerializeField] private float heightAboveTile = 2.0f;
 
     [Header("Float")]
     [SerializeField] private float floatAmplitude = 0.15f;
@@ -54,22 +54,18 @@ public class ArrowController : MonoBehaviour
 
     private void UpdateTargetPosition(Unit unit)
     {
-        // Se a unidade está fazendo preview de movimento, pegamos a posição de onde ela vai parar
         GridTile tile = unit.EffectiveTile;
         if (tile == null)
             return;
 
-        targetPosition = tile.WorldPosition;
+        // Preview de movimento (jogador): vai para o tile de destino escolhido.
+        // Caso contrário (inclusive inimigos, que não escolhem tile), segue a
+        // posição real da unidade, assim a seta acompanha o inimigo andando em
+        // vez de ficar parada no tile inicial.
+        Vector3 pos = unit.IsPreviewingMove ? tile.WorldPosition : unit.transform.position;
 
-        float y = defaultHeight;
-
-        Renderer renderer = unit.GetComponentInChildren<Renderer>();
-        if (renderer != null)
-        {
-            y = renderer.bounds.max.y + unitOffset;
-        }
-
-        targetPosition.y = y;
+        // Altura baseada no tile do grid, não no tamanho do personagem.
+        targetPosition = new Vector3(pos.x, tile.WorldPosition.y + heightAboveTile, pos.z);
     }
 
     private void Move()

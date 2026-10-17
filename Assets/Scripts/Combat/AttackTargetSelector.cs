@@ -34,7 +34,7 @@ public class AttackTargetSelector : MonoBehaviour
                 continue;
 
 
-            if(target.Team == attacker.Team)
+            if(attacker.IsAlliedWith(target))
                 continue;
 
 

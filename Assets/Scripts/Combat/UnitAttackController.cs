@@ -61,7 +61,7 @@ private AttackTargetSelector targetSelector;
         ClearTargetPreview();
 
         targetUnit = target;
-        targetUnit.Visual?.SetHoveredTarget(true);
+        targetUnit.Visual?.SetHoveredTarget(true, attackingUnit.IsAlliedWith(targetUnit));
 
         if (CombatPreviewController.Instance != null)
         {
@@ -204,7 +204,7 @@ public void ChangeTarget(GridTile tile)
         return;
 
 
-    if(target.Team == attackingUnit.Team)
+    if(attackingUnit.IsAlliedWith(target))
         return;
 
 
@@ -225,7 +225,7 @@ public void ChangeTarget(GridTile tile)
     targetUnit = target;
 
 
-    targetUnit.Visual.SetHoveredTarget(true);
+    targetUnit.Visual?.SetHoveredTarget(true, attackingUnit.IsAlliedWith(targetUnit));
 
 
 
@@ -254,7 +254,7 @@ public bool IsValidAttackTile(GridTile tile)
         return false;
 
 
-    if(target.Team == attackingUnit.Team)
+    if(attackingUnit.IsAlliedWith(target))
         return false;
 
 

@@ -9,6 +9,12 @@ public class UnitVisual : MonoBehaviour
     [Header("Rendering")]
     [SerializeField] private Renderer targetRenderer;
 
+    [Tooltip("Optional extra renderers (e.g. weapon, cape, second mesh). Empty or null entries are ignored.")]
+    [SerializeField] private Renderer[] additionalRenderers;
+
+    private readonly System.Collections.Generic.List<Renderer> renderers = new System.Collections.Generic.List<Renderer>();
+    private readonly System.Collections.Generic.List<Color> baseColors = new System.Collections.Generic.List<Color>();
+
     [Header("Exhausted Look")]
     [Tooltip("0 = no change, 1 = fully grayscale and darkened.")]
     [Range(0f, 1f)]
@@ -21,24 +27,50 @@ public class UnitVisual : MonoBehaviour
     [Header("Selected Look")]
     [SerializeField] private Color selectionColor = Color.yellow;
 
+    [Tooltip("Pulses between these two tint strengths while selected.")]
     [Range(0f, 1f)]
-    [SerializeField] private float selectionStrength = 0.5f;
-
-    [Header("Active Turn Look")]
-    [Tooltip("Subtle tint so the player can always tell whose turn it is, even before they select the unit.")]
-    [SerializeField] private Color activeTurnColor = Color.cyan;
+    [SerializeField] private float selectionMinStrength = 0.1f;
 
     [Range(0f, 1f)]
-    [SerializeField] private float activeTurnStrength = 0.3f;
-    private bool isHoveredTarget;
+    [SerializeField] private float selectionMaxStrength = 0.6f;
 
+    [Tooltip("Pulses per second-ish (radians/sec of the sine wave).")]
+    [SerializeField] private float selectionPulseSpeed = 7f;
 
+    [Tooltip("Emission intensity at the peak of the pulse (needs a material with _EmissionColor).")]
+    [SerializeField] private float selectionEmissionPeak = 0.25f;
+
+    [Header("Hovered Target Look")]
+    [Tooltip("Pulse color when this unit is hovered as an enemy target.")]
     [SerializeField]
     private Color hoverTargetColor = Color.red;
 
-
+    [Tooltip("Pulse color when this unit is hovered as an ally target (e.g. healing).")]
     [SerializeField]
-    private float hoverTargetStrength = 0.5f;
+    private Color hoverAllyColor = Color.green;
+
+    private bool isHoveredTarget;
+    private bool hoverIsAlly;
+
+
+    [Tooltip("Pulses between min and max tint strength while hovered as a target.")]
+    [Range(0f, 1f)]
+    [SerializeField]
+    private float hoverTargetMinStrength = 0.1f;
+
+    [Range(0f, 1f)]
+    [SerializeField]
+    private float hoverTargetStrength = 0.6f;
+
+    [Tooltip("Pulse speed while hovered as a target (radians/sec of the sine wave).")]
+    [SerializeField]
+    private float hoverPulseSpeed = 7f;
+
+    [Tooltip("Emission intensity at the peak of the hover pulse (needs a material with _EmissionColor).")]
+    [SerializeField]
+    private float hoverEmissionPeak = 0.25f;
+
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     private Color baseColor;
     private bool isSelected;
@@ -53,16 +85,33 @@ public class UnitVisual : MonoBehaviour
 
     private void Awake()
     {
-        if (targetRenderer == null)
-        {
-            targetRenderer = GetComponentInChildren<Renderer>();
-        }
-
         if (targetRenderer != null)
         {
             baseColor = targetRenderer.material.color;
+            AddRenderer(targetRenderer);
         }
-        
+        else
+        {
+            // No explicit renderer assigned: tint every mesh on the unit
+            // (body, weapon, etc.) instead of only the first one found,
+            // which was often just a held item.
+            foreach (Renderer r in GetComponentsInChildren<Renderer>())
+            {
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer)
+                    continue;
+                AddRenderer(r);
+            }
+        }
+
+        if (additionalRenderers != null)
+        {
+            foreach (Renderer r in additionalRenderers)
+            {
+                if (r != null && !renderers.Contains(r))
+                    AddRenderer(r);
+            }
+        }
+
         if (animator == null)
         {
             animator = GetComponentInChildren<Animator>();
@@ -178,10 +227,41 @@ public class UnitVisual : MonoBehaviour
     // lets exhausted + selected (and future states like hovered/poisoned/
     // buffed) combine instead of clobbering each other as more states get
     // added later.
+    private void AddRenderer(Renderer r)
+    {
+        renderers.Add(r);
+        baseColors.Add(r.material.color);
+    }
+
     private void UpdateVisual()
     {
-        if (targetRenderer == null)
+        for (int i = 0; i < renderers.Count; i++)
+        {
+            if (renderers[i] != null)
+                ApplyVisual(renderers[i], baseColors[i]);
+        }
+    }
+
+    // True while the combat stage (Battlefloor) is showing: all tint/glow
+    // effects are turned off so they don't break the scene's composition.
+    private bool effectsSuppressed;
+
+    public void SetEffectsSuppressed(bool value)
+    {
+        effectsSuppressed = value;
+        UpdateVisual();
+    }
+
+    private void ApplyVisual(Renderer rend, Color baseColor)
+    {
+        if (effectsSuppressed)
+        {
+            Material plain = rend.material;
+            plain.color = baseColor;
+            if (plain.HasProperty(EmissionColorId))
+                plain.SetColor(EmissionColorId, Color.black);
             return;
+        }
 
         Color color = baseColor;
 
@@ -190,25 +270,53 @@ public class UnitVisual : MonoBehaviour
             color = GetExhaustedColor(color);
         }
 
-        if (isActiveTurn)
-        {
-            color = Color.Lerp(color, activeTurnColor, activeTurnStrength);
-        }
-
         if (isSelected)
         {
-            color = Color.Lerp(color, selectionColor, selectionStrength);
+            color = Color.Lerp(color, selectionColor, Mathf.Lerp(selectionMinStrength, selectionMaxStrength, GetPulse(selectionPulseSpeed)));
         }
         
         if(isHoveredTarget)
         {
             color = Color.Lerp(
                 color,
-                hoverTargetColor,
-                hoverTargetStrength
+                HoverColor,
+                Mathf.Lerp(hoverTargetMinStrength, hoverTargetStrength, GetPulse(hoverPulseSpeed))
             );
 }
-        targetRenderer.material.color = color;
+        Material mat = rend.material;
+        mat.color = color;
+
+        if (mat.HasProperty(EmissionColorId))
+        {
+            if (isHoveredTarget)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor(EmissionColorId, HoverColor * (hoverEmissionPeak * GetPulse(hoverPulseSpeed)));
+            }
+            else if (isSelected)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor(EmissionColorId, selectionColor * (selectionEmissionPeak * GetPulse(selectionPulseSpeed)));
+            }
+            else
+            {
+                mat.SetColor(EmissionColorId, Color.black);
+            }
+        }
+    }
+
+    // 0..1 sine wave driving the selection glow.
+    private float GetPulse(float speed)
+    {
+        return (Mathf.Sin(Time.time * speed) + 1f) * 0.5f;
+    }
+
+    private void Update()
+    {
+        if (!effectsSuppressed && (isSelected || isHoveredTarget))
+        {
+            UpdateVisual();
+        }
     }
 
 
@@ -224,9 +332,16 @@ public class UnitVisual : MonoBehaviour
         return blended;
     }
 
-    public void SetHoveredTarget(bool value)
+    private Color HoverColor => hoverIsAlly ? hoverAllyColor : hoverTargetColor;
+
+    // isAlly: true when the hovering unit is on the same team (heal/buff
+    // target -> green), false for an enemy target (red).
+    public void SetHoveredTarget(bool value, bool isAlly = false)
 {
     isHoveredTarget = value;
+    hoverIsAlly = isAlly;
+    if (value)
+        Debug.Log($"[UnitVisual] Hover on '{name}' - {renderers.Count} renderer(s) tinted.", this);
     UpdateVisual();
 }
 }

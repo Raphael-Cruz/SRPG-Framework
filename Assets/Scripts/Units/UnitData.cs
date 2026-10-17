@@ -16,6 +16,14 @@ public class UnitData : ScriptableObject
     [Tooltip("Marca se esta unidade é o personagem principal da história.")]
     public bool IsMainCharacter;
 
+    [Header("AI")]
+    [Tooltip("Personalidade da IA (Enemy e Ally). Se vazio, usa o perfil padrão do AITurnController.")]
+    public AIPersonalityProfile AIProfile;
+
+    [Tooltip("Marca este inimigo como líder (alvo de regras como 'Chase Enemy Leader').")]
+    public bool IsLeader;
+
+
     [Header("Classe e Nível (STIGMATA System)")]
     [Tooltip("Classe ativa da unidade (Archer, Rogue, Squire, Warrior, etc.).")]
     public CharacterClassData CharacterClass;
@@ -33,6 +41,11 @@ public class UnitData : ScriptableObject
     public int BonusRES = 0;
     public int BonusMOV = 0;
 
+    [Header("Regras de Comportamento (IA) - cada regra mostra uma explicação ao ser aberta")]
+    [Tooltip("Regras 'se condição então ação', checadas de cima para baixo. A primeira que valer " +
+             "substitui o comportamento normal. Ex.: esperar até o round 5, perseguir o líder inimigo.")]
+    public System.Collections.Generic.List<AllyBehaviorRule> BehaviorRules;
+
     // --- OBTENÇÃO DA LINHA DE STATS DA CLASSE NO NÍVEL ATUAL ---
     public ClassLevelStats CurrentClassStats
     {
@@ -49,7 +62,22 @@ public class UnitData : ScriptableObject
     // --- STATS FINAIS MAPEIADOS PARA O SISTEMA DE COMBATE EXISTENTE ---
     public int MaxHP => CurrentClassStats.HP + BonusHP;
 
-    public int MaxSP => 10; // Mantém compatibilidade com SPGauge / barras de SP existentes
+    public int MaxSP
+    {
+        get
+        {
+            if (CharacterClass != null)
+            {
+                switch (CharacterClass.Tier)
+                {
+                    case ClassTier.Specialization: return 15;
+                    case ClassTier.Evolution: return 20;
+                    default: return 10;
+                }
+            }
+            return 10;
+        }
+    }
 
     // STR mapeado diretamente para Attack
     public int Attack => CurrentClassStats.Strength + BonusSTR;

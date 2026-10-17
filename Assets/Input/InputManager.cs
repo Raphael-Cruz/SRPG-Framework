@@ -31,6 +31,10 @@ public class InputManager : MonoBehaviour
 
     public event Action LeftClick;
 
+    // While true (cutscene, dialogue, phase banner) clicks and confirm/cancel
+    // are swallowed so the player can't act behind the scenes.
+    public bool GameplayBlocked { get; set; }
+
     // Confirm/Cancel for gameplay flows that sit outside the UI button
     // menu (e.g. confirming a movement preview, cancelling mid-action).
     // Polled directly against Keyboard/Gamepad rather than added to the
@@ -73,6 +77,9 @@ public class InputManager : MonoBehaviour
 
     private void Update()
     {
+        if (GameplayBlocked)
+            return;
+
         if (WasConfirmPressedThisFrame())
         {
             ConfirmPressed?.Invoke();
@@ -109,6 +116,9 @@ public class InputManager : MonoBehaviour
 
     private void OnLeftClick(InputAction.CallbackContext context)
     {
+        if (GameplayBlocked)
+            return;
+
         LeftClick?.Invoke();
     }
 }

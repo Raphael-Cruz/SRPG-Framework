@@ -23,7 +23,7 @@ public class AIPerception
             if (unit == null || !unit.IsAlive || unit == self)
                 continue;
 
-            if (unit.Team == self.Team)
+            if (self.IsAlliedWith(unit))
             {
                 allies.Add(unit);
             }

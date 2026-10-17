@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 public class CombatPrediction
 {
@@ -9,6 +10,7 @@ public class CombatPrediction
 
     public int MinDamage { get; }
     public int MaxDamage { get; }
+    public int CritDamage => Mathf.RoundToInt(MaxDamage * 1.5f);
 
     public int Accuracy { get; }
     public int Avoid { get; }

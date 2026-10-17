@@ -13,12 +13,22 @@ public class CameraController : MonoBehaviour
     [SerializeField] private float minHeight = 5f;
     [SerializeField] private float maxHeight = 25f;
 
+    [Header("Battlefield Bounds")]
+    [Tooltip("Collider (ex.: o 'Battlefield bounds') usado só como medida do mapa. A câmera nunca sai da área dele.")]
+    [SerializeField] private Collider battlefieldBounds;
+
+    [Tooltip("Folga extra (em unidades) para dentro da borda do bounds.")]
+    [SerializeField] private float boundsPadding = 0f;
+
     [Header("Team Turn Transition")]
     [Tooltip("Duração da transição suave da câmera ao mudar de time.")]
     [SerializeField] private float transitionDuration = 1.0f;
 
     private Coroutine focusCoroutine;
     private bool isFocusing = false;
+
+    // True while a smooth focus transition is still running.
+    public bool IsFocusing => isFocusing;
 
     // Guarda qual foi o último time que jogou para só mover quando o time MUDAR
     private UnitTeam? lastActiveTeam = null;
@@ -76,6 +86,21 @@ public class CameraController : MonoBehaviour
         }
 
         ZoomCamera();
+    }
+
+    // Runs after every other move (manual, zoom, focus transition) so nothing
+    // can push the camera outside the battlefield.
+    private void LateUpdate()
+    {
+        if (battlefieldBounds == null) return;
+
+        Bounds b = battlefieldBounds.bounds;
+        Vector3 p = transform.position;
+
+        p.x = Mathf.Clamp(p.x, b.min.x + boundsPadding, b.max.x - boundsPadding);
+        p.z = Mathf.Clamp(p.z, b.min.z + boundsPadding, b.max.z - boundsPadding);
+
+        transform.position = p;
     }
 
     private void MoveCamera(Vector2 movement)
