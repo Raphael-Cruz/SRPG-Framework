@@ -108,6 +108,22 @@ public class CharacterClassData : ScriptableObject
         return !string.IsNullOrEmpty(localized) ? localized : Description;
     }
 
+    // Magic classes pay SP for all their skills: staff/tome users and the Priest and
+    // Apostate lines (found by following the class tree up to its first class).
+    public bool UsesMagic
+    {
+        get
+        {
+            if (Weapon == WeaponType.Staff || Weapon == WeaponType.Tome) return true;
+
+            CharacterClassData root = this;
+            for (int depth = 0; depth < 10 && root.RequiredPreviousClass != null; depth++)
+                root = root.RequiredPreviousClass;
+
+            return root.ClassName == "Priest" || root.ClassName == "Apostate";
+        }
+    }
+
     [Header("Equipamento")]
     public WeaponType Weapon = WeaponType.Sword;
     public ArmorType Armor = ArmorType.Medium;

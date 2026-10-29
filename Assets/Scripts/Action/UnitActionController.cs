@@ -150,6 +150,9 @@ public void CancelAction()
     // Cancel skill selection (placeholder for future)
     if (State == UnitActionState.SelectingSkill)
     {
+        SkillWindowUI.Find()?.Close();
+        ItemWindowUI.Find()?.Close();
+
         State = UnitActionState.SelectingAction;
         actionMenu?.Show(selectedUnit);
         Debug.Log("Skill cancelled. Returning to action menu.");
@@ -258,6 +261,75 @@ public void StartAttack()
     attackController.BeginAttack(selectedUnit);
 }
 
+
+// ---- Skill and Item windows ----
+
+public void OpenSkills()
+{
+    if (selectedUnit == null) return;
+
+    if (movementController.State == MovementState.Previewing)
+    {
+        Debug.Log("Confirm movement first.");
+        return;
+    }
+
+    if (!selectedUnit.CanAct)
+    {
+        Debug.Log("Unit already acted.");
+        return;
+    }
+
+    SkillWindowUI window = SkillWindowUI.Find();
+    if (window == null)
+    {
+        Debug.LogWarning("[UnitActionController] No SkillWindowUI in the scene.");
+        return;
+    }
+
+    State = UnitActionState.SelectingSkill;
+    window.Open(selectedUnit, StartSkill);
+}
+
+public void OpenItems()
+{
+    if (selectedUnit == null) return;
+
+    if (movementController.State == MovementState.Previewing)
+    {
+        Debug.Log("Confirm movement first.");
+        return;
+    }
+
+    if (!selectedUnit.CanAct)
+    {
+        Debug.Log("Unit already acted.");
+        return;
+    }
+
+    ItemWindowUI window = ItemWindowUI.Find();
+    if (window == null)
+    {
+        Debug.LogWarning("[UnitActionController] No ItemWindowUI in the scene.");
+        return;
+    }
+
+    State = UnitActionState.SelectingSkill; // same "sub-menu" state: Esc closes it
+    window.Open(selectedUnit);
+}
+
+// A skill was picked in the window: choose its target like a normal attack.
+public void StartSkill(AbilityData ability)
+{
+    if (selectedUnit == null || ability == null)
+        return;
+
+    State = UnitActionState.SelectingAttackTarget;
+
+    actionMenu.Hide();
+
+    attackController.BeginAttack(selectedUnit, ability);
+}
 
 public void TryAttack(GridTile tile)
 {

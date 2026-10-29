@@ -11,6 +11,10 @@ public class UnitData : ScriptableObject
     [Tooltip("Portrait específico para a esteira da ordem de turnos (Turn Order Roulette).")]
     public Sprite TurnOrderRoulettePortrait;
 
+    [Tooltip("ID do portrait da esteira de turnos = nome do arquivo em Art/Portraits/TurnOrder, sem .png " +
+             "(ex.: Knight_with_Mace2). Vazio = tenta usar o Unit Name.")]
+    public string PortraitId;
+
     public GameObject Prefab;
     
     [Tooltip("Marca se esta unidade é o personagem principal da história.")]
@@ -60,6 +64,27 @@ public class UnitData : ScriptableObject
     }
 
     // --- STATS FINAIS MAPEIADOS PARA O SISTEMA DE COMBATE EXISTENTE ---
+    // --- PONTOS DE AÇÃO (AP) ---
+    // Skills físicas gastam AP. O AP NÃO recarrega durante a batalha, só ao fim dela (a unidade "descansa").
+    // O máximo cresce com o nível numa curva quadrática: devagar no começo, rápido no fim.
+    //   AP = 1 + floor(44 * ((nível - 1) / 98) ^ 2)      ->  1 no nível 1, 45 no nível 99.
+    private const int ApAtLevel1 = 1;
+    private const int ApAtLevel99 = 45;
+    private const float ApCurvePower = 2f;
+
+    [Header("Pontos de Ação (AP)")]
+    [Tooltip("AP extra deste personagem, somado ao AP do nível (use só para casos especiais).")]
+    public int BonusAP = 0;
+
+    public int MaxAP => ApForLevel(Level) + BonusAP;
+
+    public static int ApForLevel(int level)
+    {
+        float t = Mathf.Clamp01((level - 1) / 98f);
+        int ap = ApAtLevel1 + Mathf.FloorToInt((ApAtLevel99 - ApAtLevel1) * Mathf.Pow(t, ApCurvePower));
+        return Mathf.Max(1, ap);
+    }
+
     public int MaxHP => CurrentClassStats.HP + BonusHP;
 
     public int MaxSP
@@ -109,13 +134,60 @@ public class UnitData : ScriptableObject
     public int Crit => CurrentClassStats.Crit;
 
     // Alcance Mínimo e Máximo (suporta 2-3, 2-4, 1-1, etc.)
-    public int MinAttackRange => Mathf.Max(1, CurrentClassStats.MinRange);
+    // Close-quarter fighter: can only hit adjacent tiles. Only these units
+    // trigger opportunity attacks.
+    public bool IsMelee => MaxAttackRange <= 1;
+
+    public int MinAttackRange =>Mathf.Max(1, CurrentClassStats.MinRange);
     public int MaxAttackRange => Mathf.Max(MinAttackRange, CurrentClassStats.MaxRange);
 
     // Mantém compatibilidade com código legado que consulta apenas AttackRange
     public int AttackRange => MaxAttackRange;
 
-    public int CounterChance => 100;
+    [Header("Combate")]
+    [Tooltip("Como os golpes DESTA unidade parecem no Battlefloor (recuo do alvo, brilho, tremor de tela). " +
+             "Vazio = usa o perfil padrao do CombatPresentationController.")]
+    public ImpactProfile ImpactProfile;
+
+    [Tooltip("Como o ATAQUE PADRAO desta unidade aparece no Battlefloor (trigger de animacao, correr ate o inimigo, voltar). " +
+             "Unidades a distancia nunca avancam. Vazio = comportamento antigo (ImpactProfile).")]
+    public AttackPresentation StandardAttack;
+
+    [Tooltip("Chance (0-100) de contra-atacar quando atacado corpo a corpo, sem precisar da skill. 0 = só contra-ataca com a skill Counter Attack.")]
+    [Range(0, 100)]
+    public int CounterChance = 0;
+
+    [Tooltip("Skills extras só deste personagem (somadas às da classe). Ex.: arraste 'Counter Attack' aqui.")]
+    public System.Collections.Generic.List<AbilityData> BonusAbilities;
+
+    // Efeito de skill que dá contra-ataque garantido (ver asset 'Counter Attack').
+    public const string CounterAttackEffect = "CounterAttack";
+
+    // True se o personagem tem, por classe/nível ou por BonusAbilities,
+    // uma skill com a tag de efeito indicada.
+    public bool HasAbilityEffect(string effectTag)
+    {
+        if (BonusAbilities != null)
+        {
+            foreach (AbilityData a in BonusAbilities)
+            {
+                if (a != null && a.HasEffect(effectTag)) return true;
+            }
+        }
+
+        if (CharacterClass != null)
+        {
+            foreach (AbilityData a in CharacterClass.GetAbilitiesForLevel(Level))
+            {
+                if (a != null && a.HasEffect(effectTag)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Chance final de contra-atacar: 100% com a skill, senão o valor fixo.
+    public int EffectiveCounterChance => HasAbilityEffect(CounterAttackEffect) ? 100 : CounterChance;
 
     /// <summary>
     /// Retorna uma string formatada para debug/inspeção com todos os stats finais da unidade.

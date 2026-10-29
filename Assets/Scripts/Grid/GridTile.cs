@@ -20,6 +20,33 @@ public class GridTile : MonoBehaviour
     public bool IsBlocked => isBlocked;
 
 
+    // While true, NO tile highlight is drawn (move range, attack range, selected tile).
+    // The highlight state is kept, so everything comes back when it turns false.
+    // Used by the BattleScenarioDirector during cutscenes.
+    private static bool highlightsSuppressed;
+    private static event System.Action SuppressionChanged;
+
+    public static bool HighlightsSuppressed
+    {
+        get => highlightsSuppressed;
+        set
+        {
+            if (highlightsSuppressed == value) return;
+            highlightsSuppressed = value;
+            SuppressionChanged?.Invoke();
+        }
+    }
+
+    private void OnEnable()
+    {
+        SuppressionChanged += UpdateColor;
+    }
+
+    private void OnDisable()
+    {
+        SuppressionChanged -= UpdateColor;
+    }
+
     // Highlight states
     private bool isSelected;
     private bool isMovementRange;
@@ -124,7 +151,7 @@ public class GridTile : MonoBehaviour
 
     private void Update()
     {
-        if (isSelected && tileRenderer != null)
+        if (isSelected && tileRenderer != null && !highlightsSuppressed)
         {
             tileRenderer.material.color = GetSelectedPulseColor();
         }
@@ -137,6 +164,9 @@ public class GridTile : MonoBehaviour
 
         // Por padrão, esconde a malha para não cobrir o terreno
         tileRenderer.enabled = false;
+
+        if (highlightsSuppressed)
+            return;
 
         // Priority order
         

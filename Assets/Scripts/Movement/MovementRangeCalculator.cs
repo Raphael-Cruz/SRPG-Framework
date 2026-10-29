@@ -131,6 +131,8 @@ public class MovementRangeCalculator : MonoBehaviour
     public (Dictionary<GridTile, int> costs, Dictionary<GridTile, GridTile> cameFrom) CalculateRange(Unit unit)
     {
         int movement = unit.Data.MovementRange;
+        if (unit.Status != null)
+            movement = Mathf.Max(0, movement + unit.Status.MovementBonus); // MovDown etc.
 
         GridTile start = unit.CurrentTile;
 

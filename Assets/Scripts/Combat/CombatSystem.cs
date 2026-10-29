@@ -26,7 +26,7 @@ public class CombatSystem : MonoBehaviour
 
     }
 
-    public void Attack(Unit attacker, Unit target, System.Action onComplete = null, bool isSecondary = false)
+    public void Attack(Unit attacker, Unit target, System.Action onComplete = null, bool isSecondary = false, AbilityData ability = null)
 
     {
 
@@ -60,6 +60,20 @@ public class CombatSystem : MonoBehaviour
 
         int damage = CalculateDamage(attacker, target, out isCrit);
 
+        // A skill: the attacker pays AP/SP (and starts the cooldown) and the damage is scaled by the skill.
+        if (ability != null && !isSecondary)
+        {
+            if (!attacker.Pay(ability))
+            {
+                Debug.LogWarning($"[CombatSystem] {attacker.name} can't pay for '{ability.GetDisplayName()}'.");
+                onComplete?.Invoke();
+                return;
+            }
+
+            if (ability.DamageMultiplier > 0f)
+                damage = Mathf.Max(1, Mathf.RoundToInt(damage * ability.DamageMultiplier));
+        }
+
         
 
         if (!isSecondary)
@@ -70,11 +84,11 @@ public class CombatSystem : MonoBehaviour
 
         }
 
-        StartCoroutine(AttackRoutine(attacker, target, damage, isCrit, onComplete, isSecondary));
+        StartCoroutine(AttackRoutine(attacker, target, damage, isCrit, onComplete, isSecondary, ability));
 
     }
 
-    private IEnumerator AttackRoutine(Unit attacker, Unit target, int damage, bool isCrit, System.Action onComplete, bool isSecondary)
+    private IEnumerator AttackRoutine(Unit attacker, Unit target, int damage, bool isCrit, System.Action onComplete, bool isSecondary, AbilityData ability = null)
 
     {
 
@@ -94,13 +108,22 @@ public class CombatSystem : MonoBehaviour
 
             // 2. Animação no palco de batalha
 
+            presentation.PrepareImpact(isCrit, ability);
+
+            // Corre ate o inimigo antes de atacar (se o ImpactProfile pedir).
+            yield return presentation.ApproachRoutine();
+
             presentation.TriggerAttackerAnimation();
 
-            yield return new WaitForSeconds(0.5f);
+            // Se a animacao tem eventos OnHit, espera o PRIMEIRO golpe (o dano cai nele).
+            // Se nao tem nenhum, espera 0.5s como antes.
+            yield return presentation.WaitForFirstHitRoutine(0.5f);
 
             // 3. Aplica dano
+            // (so cria um impacto padrao se a animacao NAO tem eventos OnHit)
+            presentation.EnsureImpactPlayed();
 
-            target.TakeDamage(damage);
+            target.TakeDamage(damage, isCrit);
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Palco de Batalha!");
 
@@ -112,7 +135,9 @@ public class CombatSystem : MonoBehaviour
 
             }
 
-            yield return new WaitForSeconds(1.5f);
+            // Espera a ultima animacao terminar de verdade (+ pausa configurada no
+            // CombatPresentationController) antes de voltar ao grid tatico.
+            yield return presentation.WaitForAnimationsRoutine();
 
             // 4. Retorna para o Grid
 
@@ -144,13 +169,16 @@ public class CombatSystem : MonoBehaviour
 
             if (isSecondary) attacker.Visual?.ForceAnimatorBool("isActiveTurn", true);
 
+            if (attacker.Visual != null && target != null)
+                attacker.Visual.AttackTarget = target.transform;
+
             attacker.Visual?.TriggerAttack();
 
             
 
             yield return new WaitForSeconds(0.5f);
 
-            target.TakeDamage(damage);
+            target.TakeDamage(damage, isCrit);
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Grid! (Secondary: {isSecondary})");
 
@@ -196,7 +224,7 @@ public class CombatSystem : MonoBehaviour
 
                     int roll = Random.Range(0, 100);
 
-                    if (roll < target.Data.CounterChance)
+                    if (roll < target.Data.EffectiveCounterChance)
 
                     {
 

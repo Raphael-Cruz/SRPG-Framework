@@ -13,6 +13,9 @@ public class TurnOrderCardUI : MonoBehaviour
     [Tooltip("Imagem do Overlay / Frame do cartão.")]
     [SerializeField] private Image overlayImage;
 
+    [Tooltip("Biblioteca com os portraits de Art/Portraits/TurnOrder (gerada em Assets/Data/TurnOrderPortraitLibrary).")]
+    [SerializeField] private TurnOrderPortraitLibrary portraitLibrary;
+
     [Tooltip("CanvasGroup opcional para controlar transparência (ex: esmaecer turnos passados).")]
     [SerializeField] private CanvasGroup canvasGroup;
 
@@ -35,9 +38,24 @@ public class TurnOrderCardUI : MonoBehaviour
 
         if (portraitImage != null)
         {
-            Sprite spriteToUse = unit.Data.TurnOrderRoulettePortrait != null 
-                ? unit.Data.TurnOrderRoulettePortrait 
-                : unit.Data.Portrait;
+            // 1) library by Portrait Id, 2) library by Unit Name,
+            // 3) sprite assigned on the UnitData, 4) the normal portrait.
+            Sprite spriteToUse = null;
+            if (portraitLibrary != null)
+            {
+                spriteToUse = portraitLibrary.Get(unit.Data.PortraitId);
+                if (spriteToUse == null)
+                    spriteToUse = portraitLibrary.Get(unit.Data.UnitName);
+                if (spriteToUse == null)
+                    spriteToUse = portraitLibrary.GetByObjectName(unit.name);
+            }
+
+            if (spriteToUse == null)
+            {
+                spriteToUse = unit.Data.TurnOrderRoulettePortrait != null
+                    ? unit.Data.TurnOrderRoulettePortrait
+                    : unit.Data.Portrait;
+            }
 
             portraitImage.sprite = spriteToUse;
             portraitImage.enabled = (spriteToUse != null);

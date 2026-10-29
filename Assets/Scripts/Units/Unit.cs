@@ -36,6 +36,86 @@ public class Unit : MonoBehaviour
     public UnitData Data => data;
     public int CurrentHP => currentHP;
     public int CurrentSP => currentSP;
+
+    // ---- Action Points (AP) and skill cooldowns ----
+    private int currentAP;
+    private bool apInitialized;
+    private readonly Dictionary<AbilityData, int> cooldowns = new Dictionary<AbilityData, int>();
+
+    public int MaxAP => data != null ? data.MaxAP : 0;
+
+    public int CurrentAP
+    {
+        get
+        {
+            if (!apInitialized) { currentAP = MaxAP; apInitialized = true; }
+            return currentAP;
+        }
+    }
+
+    // After a battle the unit rests: AP (and cooldowns) are back to full.
+    public void RestoreAP()
+    {
+        currentAP = MaxAP;
+        apInitialized = true;
+        cooldowns.Clear();
+    }
+
+    public int GetCooldown(AbilityData ability)
+    {
+        return ability != null && cooldowns.TryGetValue(ability, out int turns) ? turns : 0;
+    }
+
+    // Which pool pays for a skill: physical skills use AP (physical effort), magic uses SP.
+    // Magic = magical damage, healing, or any skill of a class that uses magic.
+    public AbilityCostType GetCostType(AbilityData ability)
+    {
+        if (ability == null) return AbilityCostType.AP;
+
+        if (ability.CostOverride == AbilityCostOverride.AP) return AbilityCostType.AP;
+        if (ability.CostOverride == AbilityCostOverride.SP) return AbilityCostType.SP;
+
+        bool magic = ability.DamageType == AbilityDamageType.Magical ||
+                     ability.HealMultiplier > 0f ||
+                     (data != null && data.CharacterClass != null && data.CharacterClass.UsesMagic);
+
+        return magic ? AbilityCostType.SP : AbilityCostType.AP;
+    }
+
+    public bool CanPay(AbilityData ability)
+    {
+        if (ability == null) return false;
+        if (GetCooldown(ability) > 0) return false;
+
+        return GetCostType(ability) == AbilityCostType.AP
+            ? CurrentAP >= ability.SpCost
+            : currentSP >= ability.SpCost;
+    }
+
+    // Spends the cost and starts the cooldown. Returns false if it can't be paid.
+    public bool Pay(AbilityData ability)
+    {
+        if (!CanPay(ability)) return false;
+
+        if (GetCostType(ability) == AbilityCostType.AP) currentAP -= ability.SpCost;
+        else currentSP -= ability.SpCost;
+
+        if (ability.Cooldown > 0)
+            cooldowns[ability] = ability.Cooldown;
+
+        return true;
+    }
+
+    private void TickCooldowns()
+    {
+        if (cooldowns.Count == 0) return;
+
+        foreach (AbilityData key in new List<AbilityData>(cooldowns.Keys))
+        {
+            cooldowns[key]--;
+            if (cooldowns[key] <= 0) cooldowns.Remove(key);
+        }
+    }
     public GridTile CurrentTile => currentTile;
     public GridTile EffectiveTile => previewTile != null ? previewTile : currentTile;
     public bool IsPreviewingMove => previewTile != null;
@@ -87,6 +167,10 @@ public class Unit : MonoBehaviour
         {
             statusController = gameObject.AddComponent<UnitStatusController>();
         }
+
+        // Row of buff/debuff icons over the unit (nothing to set up).
+        if (GetComponent<UnitStatusIcons>() == null)
+            gameObject.AddComponent<UnitStatusIcons>();
 
         InitiativeOrderSystem.Instance?.Register(this);
     }
@@ -147,6 +231,8 @@ public class Unit : MonoBehaviour
         {
             currentSP = Mathf.Min(currentSP + 2, data.MaxSP);
         }
+
+        TickCooldowns();
 
         // Processa efeitos contínuos de status (DoTs, Stun, expiração de buffs/debuffs)
         statusController?.ProcessTurnStart();
@@ -399,8 +485,12 @@ public class Unit : MonoBehaviour
     public bool Threatens(Unit enemy, GridTile tile)
     {
         if (enemy.CurrentTile == null || tile == null || enemy.Data == null) return false;
+        // Opportunity attacks are close-quarter only: ranged units (archers,
+        // mages...) never threaten a tile for this purpose.
+        if (!enemy.Data.IsMelee) return false;
+
         int dist = Mathf.Abs(enemy.CurrentTile.X - tile.X) + Mathf.Abs(enemy.CurrentTile.Y - tile.Y);
-        return dist >= enemy.Data.MinAttackRange && dist <= enemy.Data.MaxAttackRange;
+        return dist == 1;
     }
 
     public void SetPreviewTile(GridTile tile)
@@ -413,10 +503,15 @@ public class Unit : MonoBehaviour
         previewTile = null;
     }
 
-    public void TakeDamage(int amount)
+    // Raised whenever any unit takes damage (used by the floating damage numbers).
+    public static event Action<Unit, int, bool> AnyDamaged;
+
+    public void TakeDamage(int amount, bool isCrit = false)
     {
         currentHP -= amount;
         currentHP = Mathf.Max(currentHP, 0);
+
+        AnyDamaged?.Invoke(this, amount, isCrit);
 
         Debug.Log($"{name} HP: {currentHP}/{data.MaxHP}");
 

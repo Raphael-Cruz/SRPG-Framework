@@ -38,10 +38,11 @@ public class ScenarioActionDrawer : PropertyDrawer
         switch (t)
         {
             case ScenarioActionType.PlayDialogue:      return new[] { "type", "dialogue" };
-            case ScenarioActionType.ShowPhaseBanner:   return new[] { "type", "useCurrentPhase", "bannerText", "bannerColor", "bannerDuration" };
+            case ScenarioActionType.ShowPhaseBanner:   return new[] { "type", "useCurrentPhase", "bannerPhase", "bannerDuration" };
             case ScenarioActionType.PlayBGM:           return new[] { "type", "music" };
             case ScenarioActionType.TriggerUnityEvent: return new[] { "type", "unityEvent" };
             case ScenarioActionType.FocusCamera:       return new[] { "type", "cameraTarget", "cameraInstant" };
+            case ScenarioActionType.PlaySFX:           return new[] { "type", "sfx", "sfxVolume", "duckMusic", "duckLevel" };
             default:                                   return new[] { "type", "delaySeconds" };
         }
     }
@@ -51,11 +52,17 @@ public class ScenarioActionDrawer : PropertyDrawer
         var type = (ScenarioActionType)p.FindPropertyRelative("type").enumValueIndex;
         string[] f = Fields(type);
 
-        // With "Use Current Phase" the custom text/color are ignored.
+        // With "Use Current Phase" the Banner Phase choice is ignored.
         if (type == ScenarioActionType.ShowPhaseBanner && p.FindPropertyRelative("useCurrentPhase").boolValue)
-            return new[] { "type", "useCurrentPhase", "bannerDuration" };
+            f = new[] { "type", "useCurrentPhase", "bannerDuration" };
+        else if (type == ScenarioActionType.ShowPhaseBanner)
+            f = new[] { "type", "useCurrentPhase", "bannerPhase", "bannerDuration" };
 
-        return f;
+        // "Run With Next" is available on every action, right under the type.
+        var withFlag = new System.Collections.Generic.List<string>(f);
+        withFlag.Insert(1, "runWithNext");
+        withFlag.Insert(2, "runOnce");
+        return withFlag.ToArray();
     }
 
     public override float GetPropertyHeight(SerializedProperty property, GUIContent label)

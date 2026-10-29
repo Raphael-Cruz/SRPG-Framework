@@ -50,6 +50,55 @@ private Coroutine fadeCoroutine;
         }
     }
 
+    // ---- Ducking: lower the current soundtrack while a sound effect plays ----
+    private int duckRequests;
+    private float volumeBeforeDuck;
+    private Coroutine duckCoroutine;
+
+    // Lowers the music to `percentOfNormal` (0-1) of its current volume.
+    // Calls stack: the music comes back only after every DuckEnd.
+    public void DuckStart(float percentOfNormal, float fadeTime = 0.25f)
+    {
+        if (audioSource == null) return;
+
+        if (duckRequests == 0)
+            volumeBeforeDuck = audioSource.volume;
+
+        duckRequests++;
+        FadeVolumeTo(volumeBeforeDuck * Mathf.Clamp01(percentOfNormal), fadeTime);
+    }
+
+    // Brings the music back to its volume from before DuckStart.
+    public void DuckEnd(float fadeTime = 0.5f)
+    {
+        if (audioSource == null || duckRequests == 0) return;
+
+        duckRequests--;
+        if (duckRequests == 0)
+            FadeVolumeTo(volumeBeforeDuck, fadeTime);
+    }
+
+    private void FadeVolumeTo(float target, float fadeTime)
+    {
+        if (duckCoroutine != null)
+            StopCoroutine(duckCoroutine);
+
+        duckCoroutine = StartCoroutine(FadeVolumeRoutine(target, fadeTime));
+    }
+
+    private IEnumerator FadeVolumeRoutine(float target, float fadeTime)
+    {
+        float start = audioSource.volume;
+        for (float t = 0f; t < fadeTime; t += Time.unscaledDeltaTime)
+        {
+            audioSource.volume = Mathf.Lerp(start, target, t / fadeTime);
+            yield return null;
+        }
+
+        audioSource.volume = target;
+        duckCoroutine = null;
+    }
+
 public void PlayTrack(AudioClip newTrack)
 {
     if (audioSource.clip == newTrack)

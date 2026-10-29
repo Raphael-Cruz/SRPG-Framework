@@ -8,6 +8,22 @@ public enum AbilityType
     Passive
 }
 
+// Skills that do not use magic cost AP (Action Points, do not refill during a battle);
+// magic skills cost SP (Spirit Points, regenerate a little each turn).
+public enum AbilityCostType
+{
+    SP,
+    AP
+}
+
+// Force a cost type on one skill. Auto (default) lets the game decide: magic -> SP, physical -> AP.
+public enum AbilityCostOverride
+{
+    Auto,
+    AP,
+    SP
+}
+
 public enum AbilityTargetType
 {
     Enemy,
@@ -50,12 +66,21 @@ public class AbilityData : ScriptableObject
         return !string.IsNullOrEmpty(localized) ? localized : Description;
     }
 
+    [Header("Apresentação no Battlefloor")]
+    [Tooltip("Como esta skill aparece no palco de combate (animação, avanço, volta, impacto). " +
+             "Vazio = usa o ataque padrão da unidade.")]
+    public AttackPresentation Presentation;
+
     [Header("Tipo e Alvo")]
     public AbilityType SkillType = AbilityType.Active;
     public AbilityTargetType TargetType = AbilityTargetType.Enemy;
     public AbilityDamageType DamageType = AbilityDamageType.Physical;
 
     [Header("Custos e Restrições")]
+    [Tooltip("Auto (padrão): skills físicas gastam AP e magias gastam SP (qualquer skill de uma classe que usa magia, " +
+             "ou com dano mágico/cura). Só mude se uma skill específica fugir da regra.")]
+    public AbilityCostOverride CostOverride = AbilityCostOverride.Auto;
+    [Tooltip("Valor do custo, pago em AP ou SP conforme a regra acima.")]
     public int SpCost = 2;
     public int Cooldown = 1;
     public int UnlockedAtLevel = 1;

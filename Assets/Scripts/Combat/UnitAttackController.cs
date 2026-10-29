@@ -11,6 +11,7 @@ private AttackTargetSelector targetSelector;
 
 
     private Unit attackingUnit;
+    private AbilityData currentAbility; // null = normal attack
     private CombatPrediction currentPrediction;
     private Unit targetUnit;
     public AttackState State { get; private set; } = AttackState.None;
@@ -23,13 +24,17 @@ private AttackTargetSelector targetSelector;
     public Unit CurrentTarget => targetUnit;
 
 
-    public void BeginAttack(Unit unit)
+    public void BeginAttack(Unit unit, AbilityData ability = null)
     {
         attackingUnit = unit;
+        currentAbility = ability;
 
         State = AttackState.SelectingTarget;
 
-        attackRange.ShowAttackRange(unit);
+        if (ability != null && ability.MaxRange > 0)
+            attackRange.ShowAttackRange(unit, ability.MinRange, ability.MaxRange);
+        else
+            attackRange.ShowAttackRange(unit);
 
         targetSelector.BuildTargetList(
             unit,
@@ -109,6 +114,8 @@ private void ExecuteAttack()
     // Oculta o preview imediatamente antes do ataque começar a ser animado
     CombatPreviewController.Instance?.ClearPreview();
 
+    AbilityData ability = currentAbility;
+
     CombatSystem.Instance.Attack(
         attackingUnit,
         targetUnit,
@@ -117,10 +124,13 @@ private void ExecuteAttack()
             ClearTargetPreview();
 
             attackingUnit = null;
+            currentAbility = null;
             State = AttackState.None;
 
             OnAttackConfirmed?.Invoke(attacker);
-        }
+        },
+        false,
+        ability
     );
 }
 
@@ -180,6 +190,7 @@ public bool CancelAttack()
     attackRange.ClearAttackRange();
 
     attackingUnit = null;
+    currentAbility = null;
     State = AttackState.None;
 
     Debug.Log("Attack cancelled");

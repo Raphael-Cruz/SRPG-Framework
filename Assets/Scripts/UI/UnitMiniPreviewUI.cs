@@ -16,6 +16,9 @@ public class UnitMiniPreviewUI : MonoBehaviour
     [Tooltip("Imagem do Portrait do personagem.")]
     [SerializeField] private Image portraitImage;
 
+    [Tooltip("Biblioteca com os portraits de Art/Portraits/MiniPreview (Assets/Data/MiniPreviewPortraitLibrary).")]
+    [SerializeField] private TurnOrderPortraitLibrary portraitLibrary;
+
     [Tooltip("Texto opcional para exibir o Level (ex: 'Lv. 5' ou '5').")]
     [SerializeField] private TextMeshProUGUI levelText;
 
@@ -29,8 +32,17 @@ public class UnitMiniPreviewUI : MonoBehaviour
     [Tooltip("Container opcional do SP para ocultar caso a unidade não use SP.")]
     [SerializeField] private GameObject spContainer;
 
-    private Unit currentTargetUnit;
+    [Header("Modifiers ativos (icones abaixo do portrait)")]
+    [Tooltip("Um Image modelo (DESLIGADO) dentro de um container abaixo do portrait. Para cada modifier ativo da unidade " +
+             "(terreno, buffs, debuffs) uma copia aparece com o icone do modifier. Sem modifier ativo, nada aparece.")]
+    [SerializeField] private Image modifierIconTemplate;
+    [Tooltip("Quantidade maxima de icones mostrados.")]
+    [SerializeField] private int maxModifierIcons = 6;
 
+    private readonly System.Collections.Generic.List<GameObject> modifierIcons = new System.Collections.Generic.List<GameObject>();
+    private float nextModifierRefresh;
+
+    private Unit currentTargetUnit;
     private void Awake()
     {
         if (panelRoot == null) panelRoot = gameObject;
@@ -57,6 +69,13 @@ public class UnitMiniPreviewUI : MonoBehaviour
 
     private void Update()
     {
+        // Modifiers change while the preview is open (a move, a buff expiring).
+        if (currentTargetUnit != null && Time.unscaledTime >= nextModifierRefresh)
+        {
+            nextModifierRefresh = Time.unscaledTime + 0.25f;
+            RefreshModifierIcons(currentTargetUnit);
+        }
+
         // Se a qualquer momento o battle preview, palco de combate ou side menu abrirem,
         // força o fechamento imediato do mini-preview.
         if (panelRoot != null && panelRoot.activeSelf)
@@ -126,8 +145,21 @@ public class UnitMiniPreviewUI : MonoBehaviour
         // 1. Portrait
         if (portraitImage != null)
         {
-            portraitImage.sprite = unit.Data.Portrait;
-            portraitImage.enabled = (unit.Data.Portrait != null);
+            // Library by Portrait Id, then by Unit Name, then the UnitData portrait.
+            Sprite portrait = null;
+            if (portraitLibrary != null)
+            {
+                portrait = portraitLibrary.Get(unit.Data.PortraitId);
+                if (portrait == null)
+                    portrait = portraitLibrary.Get(unit.Data.UnitName);
+                if (portrait == null)
+                    portrait = portraitLibrary.GetByObjectName(unit.name);
+            }
+            if (portrait == null)
+                portrait = unit.Data.Portrait;
+
+            portraitImage.sprite = portrait;
+            portraitImage.enabled = (portrait != null);
         }
 
         // 2. Level
@@ -180,15 +212,53 @@ public class UnitMiniPreviewUI : MonoBehaviour
             else if (spSlider != null) spSlider.gameObject.SetActive(false);
         }
 
+        RefreshModifierIcons(unit);
+
         if (panelRoot != null && !panelRoot.activeSelf)
         {
             panelRoot.SetActive(true);
         }
     }
 
+    // One icon per kind of active modifier, below the portrait. None active = no icons.
+    private void RefreshModifierIcons(Unit unit)
+    {
+        foreach (GameObject go in modifierIcons)
+            if (go != null) Destroy(go);
+        modifierIcons.Clear();
+
+        if (modifierIconTemplate == null || unit == null) return;
+        modifierIconTemplate.gameObject.SetActive(false); // the template itself is never shown
+
+        GameIconLibrary icons = GameIconLibrary.Instance;
+        if (icons == null || unit.ActiveModifiers == null) return;
+
+        var shown = new System.Collections.Generic.HashSet<CombatModifierType>();
+
+        foreach (CombatModifier m in unit.ActiveModifiers)
+        {
+            if (m == null || m.Value == 0f || shown.Contains(m.Type)) continue;
+            if (modifierIcons.Count >= maxModifierIcons) break;
+
+            Sprite sprite = icons.Get(m.Type);
+            if (sprite == null) continue;
+
+            shown.Add(m.Type);
+
+            Image copy = Instantiate(modifierIconTemplate, modifierIconTemplate.transform.parent);
+            copy.gameObject.SetActive(true);
+            copy.sprite = sprite;
+            copy.enabled = true;
+            modifierIcons.Add(copy.gameObject);
+        }
+    }
+
     public void Hide()
     {
         currentTargetUnit = null;
+        foreach (GameObject go in modifierIcons)
+            if (go != null) Destroy(go);
+        modifierIcons.Clear();
         if (panelRoot != null && panelRoot.activeSelf)
         {
             panelRoot.SetActive(false);

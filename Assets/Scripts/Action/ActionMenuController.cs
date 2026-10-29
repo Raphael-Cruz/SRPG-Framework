@@ -114,7 +114,13 @@ public class ActionMenuController : MonoBehaviour
     public void SelectSkill()
     {
         if (currentUnit == null) return;
-        Debug.Log("Skill system not yet implemented.");
+        UnitActionController.Instance.OpenSkills();
+    }
+
+    public void SelectItem()
+    {
+        if (currentUnit == null) return;
+        UnitActionController.Instance.OpenItems();
     }
 
     public void SelectWait()

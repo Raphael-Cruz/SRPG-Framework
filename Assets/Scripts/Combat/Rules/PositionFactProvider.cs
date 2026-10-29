@@ -21,7 +21,11 @@ public class PositionFactProvider : ICombatFactProvider
             facts.Set("IsBackstabbed", true);
         }
 
-        // 2. FLANKING CHECK
+        // 2. FLANKING CHECK - close-quarter only: the attack must be melee, and
+        // only melee allies count as flankers (a ranged unit next to the target
+        // doesn't pin it down).
+        if (attacker.Data == null || !attacker.Data.IsMelee) return;
+
         int adjacentAlliesOfAttacker = 0;
         List<Unit> flankingUnits = new List<Unit>();
 
@@ -32,7 +36,8 @@ public class PositionFactProvider : ICombatFactProvider
         foreach (GridTile neighbor in defenderNeighbors)
         {
             Unit occupant = neighbor.Occupant;
-            if (occupant != null && occupant.IsAlive && attacker.IsAlliedWith(occupant))
+            if (occupant != null && occupant.IsAlive && attacker.IsAlliedWith(occupant)
+                && occupant.Data != null && occupant.Data.IsMelee)
             {
                 adjacentAlliesOfAttacker++;
                 flankingUnits.Add(occupant);

@@ -18,7 +18,7 @@ public class DialogueBoxUI
 
     public void SetUpLine(DialogueLine line)
     {
-        if (nameText != null) nameText.text = line.speakerName;
+        if (nameText != null) nameText.text = line.GetSpeakerName();
         if (dialogueText != null) dialogueText.text = ""; // Limpa para o efeito de digitação
         if (nextIcon != null) nextIcon.SetActive(false); // Esconde o ícone no início
         
@@ -106,7 +106,7 @@ public class DialogueManager : MonoBehaviour
         {
             // Se apertar enquanto digita, o texto se completa instantaneamente
             DialogueBoxUI currentBox = currentLines[currentLineIndex].isPlayer ? playerBox : npcBox;
-            CompleteTyping(currentBox, currentLines[currentLineIndex].text);
+            CompleteTyping(currentBox, currentLines[currentLineIndex].GetText());
         }
         else
         {
@@ -139,18 +139,25 @@ public class DialogueManager : MonoBehaviour
         {
             playerBox.SetUpLine(line);
             playerBox.Show();
-            typingCoroutine = StartCoroutine(TypeDialogue(line.text, playerBox));
+            typingCoroutine = StartCoroutine(TypeDialogue(line.GetText(), playerBox));
         }
         else
         {
             npcBox.SetUpLine(line);
             npcBox.Show();
-            typingCoroutine = StartCoroutine(TypeDialogue(line.text, npcBox));
+            typingCoroutine = StartCoroutine(TypeDialogue(line.GetText(), npcBox));
         }
     }
 
     private IEnumerator TypeDialogue(string fullText, DialogueBoxUI box)
     {
+        if (box.dialogueText == null)
+        {
+            Debug.LogError("[DialogueManager] 'Dialogue Text' is not assigned on the " + (box == playerBox ? "Player Box" : "NPC Box") + " - drag the TMP text of that box into the DialogueManager Inspector.", this);
+            isTyping = false;
+            yield break;
+        }
+
         isTyping = true;
         box.dialogueText.text = "";
 

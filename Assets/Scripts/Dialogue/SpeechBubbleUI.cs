@@ -110,7 +110,7 @@ public class SpeechBubbleUI : MonoBehaviour
 
         // Começa limpo
         speechText.text = "";
-        speechText.enableWordWrapping = true;
+        speechText.textWrappingMode = TextWrappingModes.Normal;
         speechText.overflowMode = TextOverflowModes.Overflow;
 
         // Buffer: guarda o texto que está sendo mostrado na "página" atual

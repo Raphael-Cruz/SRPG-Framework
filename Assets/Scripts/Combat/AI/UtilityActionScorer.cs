@@ -108,6 +108,55 @@ public class UtilityActionScorer : IAIActionScorer
         return distance != int.MaxValue;
     }
 
+    private static int Manhattan(GridTile a, GridTile b)
+    {
+        return Mathf.Abs(a.X - b.X) + Mathf.Abs(a.Y - b.Y);
+    }
+
+    private static int CountAdjacentAllies(Unit actor, GridTile tile)
+    {
+        if (UnitManager.Instance == null || tile == null) return 0;
+
+        int count = 0;
+        foreach (Unit other in UnitManager.Instance.Units)
+        {
+            if (other == null || other == actor || !other.IsAlive || other.CurrentTile == null)
+                continue;
+            if (actor.IsAlliedWith(other) && Manhattan(other.CurrentTile, tile) <= 1)
+                count++;
+        }
+        return count;
+    }
+
+    // Distance from a tile to the "best" hostile target, where each target is
+    // pushed farther away for every friendly already crowding it.
+    private bool TryGetCrowdedDistance(Unit actor, GridTile tile, out float distance)
+    {
+        distance = float.MaxValue;
+        if (UnitManager.Instance == null || tile == null) return false;
+
+        foreach (Unit target in UnitManager.Instance.Units)
+        {
+            if (target == null || !target.IsAlive || target.CurrentTile == null || !actor.IsHostileTo(target))
+                continue;
+
+            int crowd = 0;
+            foreach (Unit friend in UnitManager.Instance.Units)
+            {
+                if (friend == null || friend == actor || !friend.IsAlive || friend.CurrentTile == null)
+                    continue;
+                if (actor.IsAlliedWith(friend) &&
+                    Manhattan(friend.CurrentTile, target.CurrentTile) <= profile.CrowdingRadius)
+                    crowd++;
+            }
+
+            float d = Manhattan(tile, target.CurrentTile) + crowd * profile.CrowdingWeight;
+            if (d < distance) distance = d;
+        }
+
+        return distance != float.MaxValue;
+    }
+
     private float ScoreMove(IAIAction action, AIActionOutcome outcome)
     {
         outcome.TryGet("OpensAttack", out bool opensAttack);
@@ -133,7 +182,24 @@ public class UtilityActionScorer : IAIActionScorer
             if (outcome.TryGet("DistanceToEnemy", out int distance)
                 && (profile.AggroRange <= 0 || distance <= profile.AggroRange))
             {
-                score += (100f - distance) * profile.PursuitWeight;
+                float pursuitDistance = distance;
+
+                // Spread out: a target already crowded by friends looks farther
+                // away, so the group fans out across targets instead of all
+                // chasing the same one down the same path.
+                if (outcome.TryGet("Destination", out GridTile moveTile)
+                    && TryGetCrowdedDistance(action.Actor, moveTile, out float crowded))
+                {
+                    pursuitDistance = crowded;
+                }
+
+                score += (100f - pursuitDistance) * profile.PursuitWeight;
+
+                // Don't line up nose to tail while still advancing.
+                if (outcome.TryGet("Destination", out GridTile spacingTile))
+                {
+                    score -= CountAdjacentAllies(action.Actor, spacingTile) * profile.SpacingWeight;
+                }
             }
         }
 
@@ -141,7 +207,8 @@ public class UtilityActionScorer : IAIActionScorer
             && outcome.TryGet("Destination", out GridTile destination)
             && TryGetNearestAllyDistance(action.Actor, destination, out int allyDistance))
         {
-            score += (100f - allyDistance) * profile.CohesionWeight;
+            // Staying within 2 tiles is "close enough" - no extra pull to hug allies.
+            score += (100f - Mathf.Max(allyDistance, 2)) * profile.CohesionWeight;
         }
 
         if (focusTarget != null

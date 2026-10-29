@@ -8,11 +8,12 @@ public class AttackRangeCalculator : MonoBehaviour
     public IReadOnlyList<GridTile> CurrentRange => currentRange;
 
 
-    public void ShowAttackRange(Unit unit)
+    // minOverride/maxOverride: use the range of a SKILL instead of the unit's weapon range.
+    public void ShowAttackRange(Unit unit, int minOverride = -1, int maxOverride = -1)
     {
         ClearAttackRange();
 
-        List<GridTile> tiles = CalculateRange(unit);
+        List<GridTile> tiles = CalculateRange(unit, minOverride, maxOverride);
         currentRange.AddRange(tiles);
 
         foreach (GridTile tile in currentRange)
@@ -41,7 +42,7 @@ public class AttackRangeCalculator : MonoBehaviour
 
     // Pure calculation, no visual side effects.
     // Safe to call for AI evaluation without touching tile state.
-    public List<GridTile> CalculateRange(Unit unit)
+    public List<GridTile> CalculateRange(Unit unit, int minOverride = -1, int maxOverride = -1)
     {
         List<GridTile> tiles = new List<GridTile>();
 
@@ -52,6 +53,12 @@ public class AttackRangeCalculator : MonoBehaviour
 
         int minRange = unit.Data != null ? unit.Data.MinAttackRange : 1;
         int maxRange = unit.Data != null ? unit.Data.MaxAttackRange : 1;
+
+        if (maxOverride > 0)
+        {
+            maxRange = maxOverride;
+            minRange = Mathf.Max(1, minOverride);
+        }
 
         int startX = start.X;
         int startY = start.Y;

@@ -11,12 +11,6 @@ public class InputManager : MonoBehaviour
     public Vector2 MousePosition =>
         inputActions.Player.Point.ReadValue<Vector2>();
 
-    public Vector2 CameraMovement =>
-        inputActions.Player.CameraMove.ReadValue<Vector2>();
-
-    public Vector2 MouseScroll =>
-    inputActions.Player.CameraZoom.ReadValue<Vector2>();
-
     // Exploration-mode movement/look, driven by the New Input System.
     // BasicBehaviour, MoveBehaviour and ThirdPersonOrbitCamBasic read
     // these instead of the legacy UnityEngine.Input axis calls.
@@ -28,6 +22,117 @@ public class InputManager : MonoBehaviour
 
     public bool JumpPressedThisFrame =>
         inputActions.Player.Jump.WasPressedThisFrame();
+
+    // ------------------------------------------------------------------
+    // Battle input scheme
+    //   Arrow keys / right stick : camera only
+    //   W A S D / D-pad / left stick : grid cursor and menus only
+    // ------------------------------------------------------------------
+    private const float StickThreshold = 0.6f;
+    private const float FirstRepeatDelay = 0.35f;
+    private const float RepeatInterval = 0.12f;
+
+    private bool yawStickLatched;
+    private Vector2Int heldCursorDir;
+    private float nextCursorRepeat;
+
+    // Left/right camera rotation request: -1 = left, +1 = right, 0 = none. One step per key press
+    // (or per flick of the right stick). Call it once per frame, from the camera only.
+    public int ConsumeCameraYawStep()
+    {
+        if (GameplayBlocked) return 0;
+
+        Keyboard kb = Keyboard.current;
+        Gamepad pad = Gamepad.current;
+        int step = 0;
+
+        if (kb != null)
+        {
+            if (kb.leftArrowKey.wasPressedThisFrame) step = -1;
+            else if (kb.rightArrowKey.wasPressedThisFrame) step = 1;
+        }
+
+        if (pad != null)
+        {
+            float x = pad.rightStick.x.ReadValue();
+            if (Mathf.Abs(x) < StickThreshold) yawStickLatched = false;
+            else if (!yawStickLatched)
+            {
+                yawStickLatched = true;
+                if (step == 0) step = x < 0f ? -1 : 1;
+            }
+        }
+
+        return step;
+    }
+
+    // Camera pitch while held: +1 = up arrow / stick up (camera goes lower), -1 = down (camera goes top-down).
+    public float CameraPitchAxis
+    {
+        get
+        {
+            if (GameplayBlocked) return 0f;
+
+            float v = 0f;
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.upArrowKey.isPressed) v += 1f;
+                if (kb.downArrowKey.isPressed) v -= 1f;
+            }
+
+            Gamepad pad = Gamepad.current;
+            if (pad != null && Mathf.Abs(pad.rightStick.y.ReadValue()) > 0.2f)
+                v += pad.rightStick.y.ReadValue();
+
+            return Mathf.Clamp(v, -1f, 1f);
+        }
+    }
+
+    // Grid cursor / menu step from W A S D, D-pad or left stick: x = -1 left, +1 right, y = +1 up, -1 down.
+    // Returns true once on press, then repeats while held. One axis at a time. Call once per frame.
+    public bool TryGetCursorStep(out Vector2Int dir)
+    {
+        dir = Vector2Int.zero;
+        if (GameplayBlocked) { heldCursorDir = Vector2Int.zero; return false; }
+
+        Keyboard kb = Keyboard.current;
+        Gamepad pad = Gamepad.current;
+
+        int x = 0, y = 0;
+        if (kb != null)
+        {
+            if (kb.aKey.isPressed) x -= 1;
+            if (kb.dKey.isPressed) x += 1;
+            if (kb.wKey.isPressed) y += 1;
+            if (kb.sKey.isPressed) y -= 1;
+        }
+
+        if (pad != null)
+        {
+            Vector2 stick = pad.leftStick.ReadValue();
+            if (pad.dpad.left.isPressed || stick.x < -StickThreshold) x -= 1;
+            if (pad.dpad.right.isPressed || stick.x > StickThreshold) x += 1;
+            if (pad.dpad.up.isPressed || stick.y > StickThreshold) y += 1;
+            if (pad.dpad.down.isPressed || stick.y < -StickThreshold) y -= 1;
+        }
+
+        x = Mathf.Clamp(x, -1, 1);
+        y = Mathf.Clamp(y, -1, 1);
+        if (x != 0 && y != 0) y = 0; // one axis at a time
+
+        Vector2Int now = new Vector2Int(x, y);
+        if (now == Vector2Int.zero) { heldCursorDir = Vector2Int.zero; return false; }
+
+        bool fresh = now != heldCursorDir;
+        heldCursorDir = now;
+
+        if (!fresh && Time.unscaledTime < nextCursorRepeat) return false;
+
+        nextCursorRepeat = Time.unscaledTime + (fresh ? FirstRepeatDelay : RepeatInterval);
+        dir = now;
+        return true;
+    }
 
     public event Action LeftClick;
 

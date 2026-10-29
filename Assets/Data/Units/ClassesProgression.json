@@ -698,7 +698,7 @@
           "dex": 10,
           "def": 2,
           "res": 2,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 8
@@ -710,7 +710,7 @@
           "dex": 11,
           "def": 3,
           "res": 3,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 8
@@ -722,7 +722,7 @@
           "dex": 13,
           "def": 4,
           "res": 3,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 9
@@ -734,7 +734,7 @@
           "dex": 14,
           "def": 5,
           "res": 4,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 10
@@ -746,7 +746,7 @@
           "dex": 15,
           "def": 5,
           "res": 5,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 10
@@ -758,7 +758,7 @@
           "dex": 16,
           "def": 6,
           "res": 6,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 10
@@ -770,7 +770,7 @@
           "dex": 18,
           "def": 7,
           "res": 6,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 11
@@ -782,7 +782,7 @@
           "dex": 19,
           "def": 7,
           "res": 7,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 12
@@ -794,7 +794,7 @@
           "dex": 20,
           "def": 8,
           "res": 8,
-          "mov": 5,
+          "mov": 4,
           "minRange": 1,
           "maxRange": 1,
           "crit": 12

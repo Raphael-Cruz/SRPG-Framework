@@ -88,7 +88,7 @@ public class MoveBehaviour : GenericBehaviour
 				behaviourManager.GetRigidBody.AddForce(transform.forward * (jumpInertialForce * Physics.gravity.magnitude * sprintSpeed), ForceMode.Acceleration);
 			}
 			// Has landed?
-			if ((behaviourManager.GetRigidBody.velocity.y < 0) && behaviourManager.IsGrounded())
+			if ((behaviourManager.GetRigidBody.linearVelocity.y < 0) && behaviourManager.IsGrounded())
 			{
 				behaviourManager.GetAnim.SetBool(groundedBool, true);
 				// Change back player friction to default.
@@ -110,7 +110,7 @@ public class MoveBehaviour : GenericBehaviour
 			behaviourManager.GetRigidBody.useGravity = true;
 
 		// Avoid takeoff when reached a slope end.
-		else if (!behaviourManager.GetAnim.GetBool(jumpBool) && behaviourManager.GetRigidBody.velocity.y > 0)
+		else if (!behaviourManager.GetAnim.GetBool(jumpBool) && behaviourManager.GetRigidBody.linearVelocity.y > 0)
 		{
 			RemoveVerticalVelocity();
 		}
@@ -136,9 +136,53 @@ public class MoveBehaviour : GenericBehaviour
 	// Remove vertical rigidbody velocity.
 	private void RemoveVerticalVelocity()
 	{
-		Vector3 horizontalVelocity = behaviourManager.GetRigidBody.velocity;
+		Vector3 horizontalVelocity = behaviourManager.GetRigidBody.linearVelocity;
 		horizontalVelocity.y = 0;
-		behaviourManager.GetRigidBody.velocity = horizontalVelocity;
+		behaviourManager.GetRigidBody.linearVelocity = horizontalVelocity;
+	}
+
+	// ---- Keep the walking direction across camera cuts ----
+	// Directions are relative to the camera, so when the camera changes (a new camera zone) while a key is held,
+	// the player would suddenly walk another way. With this on, he keeps walking the SAME way until the key is
+	// released (or the direction is changed on purpose), and only then the new camera takes over.
+	public bool keepDirectionOnCameraChange = true;
+	[Tooltip("Quanto (em graus) a direcao do controle precisa mudar para a nova camera assumir sem soltar a tecla.")]
+	public float releaseAngle = 40f;
+
+	private int lastViewId = -1;
+	private Vector3 lastForward = Vector3.forward;
+	private bool directionFrozen;
+	private Vector3 frozenForward;
+	private Vector2 frozenInput;
+
+	private Vector3 ApplyDirectionHold(Vector3 forward, Vector2 input)
+	{
+		ThirdPersonOrbitCamBasic camScript = behaviourManager.GetCamScript;
+
+		if (keepDirectionOnCameraChange && camScript != null)
+		{
+			if (lastViewId < 0) lastViewId = camScript.ViewChangeId;
+
+			if (camScript.ViewChangeId != lastViewId)
+			{
+				lastViewId = camScript.ViewChangeId;
+
+				// A cut while a key is held: keep the direction the camera had the frame before.
+				if (input.magnitude > 0.2f)
+				{
+					directionFrozen = true;
+					frozenForward = lastForward;
+					frozenInput = input;
+				}
+			}
+		}
+
+		if (directionFrozen && (input.magnitude < 0.2f || Vector2.Angle(input, frozenInput) > releaseAngle))
+			directionFrozen = false;
+
+		if (!directionFrozen) lastForward = forward;
+
+		return directionFrozen ? frozenForward : forward;
 	}
 
 	// Rotate the player to match correct orientation, according to camera and key pressed.
@@ -150,6 +194,9 @@ public class MoveBehaviour : GenericBehaviour
 		// Player is moving on ground, Y component of camera facing is not relevant.
 		forward.y = 0.0f;
 		forward = forward.normalized;
+
+		// After a camera cut, keep the previous walking direction until the key is released.
+		forward = ApplyDirectionHold(forward, new Vector2(horizontal, vertical));
 
 		// Calculate target direction based on camera forward and direction key.
 		Vector3 right = new Vector3(forward.z, 0, -forward.x);

@@ -20,7 +20,8 @@ public enum ScenarioActionType
     PlayBGM,            // changes the music
     TriggerUnityEvent,  // anything you wire in the inspector
     Delay,              // waits some seconds
-    FocusCamera         // moves the camera to a unit and waits until it arrives
+    FocusCamera,        // moves the camera to a unit and waits until it arrives
+    PlaySFX             // plays a sound effect once
 }
 
 public enum ScenarioPhase
@@ -36,14 +37,24 @@ public class ScenarioAction
 {
     public ScenarioActionType type = ScenarioActionType.PlayDialogue;
 
+    [Tooltip("ON = starts this action and immediately starts the next one at the same time " +
+             "(e.g. play a sound AND show the banner). The event still waits for all of them to end.")]
+    public bool runWithNext = false;
+
+    [Tooltip("ON = this action runs only the FIRST time the event fires in a battle, then is skipped " +
+             "(e.g. a sound that plays on the first phase change only, while the banner shows every time).")]
+    public bool runOnce = false;
+
+    [NonSerialized] public bool hasRun;
+
     // PlayDialogue
     public DialogueSequence dialogue;
 
     // ShowPhaseBanner
     [Tooltip("Use the banner of the phase that just started (only makes sense on OnPhaseChange events).")]
     public bool useCurrentPhase = false;
-    public LocalizedText bannerText;
-    public Color bannerColor = new Color(0.15f, 0.35f, 0.8f);
+    [Tooltip("Which phase banner to show when 'Use Current Phase' is off (PhaseSplashUI).")]
+    public ScenarioPhase bannerPhase = ScenarioPhase.Player;
     public float bannerDuration = 1.5f;
 
     // PlayBGM
@@ -54,6 +65,14 @@ public class ScenarioAction
 
     // Delay
     public float delaySeconds = 1f;
+
+    // PlaySFX
+    public AudioClip sfx;
+    [Range(0f, 1f)] public float sfxVolume = 1f;
+    [Tooltip("Lowers the soundtrack while this sound plays, then brings it back.")]
+    public bool duckMusic = true;
+    [Tooltip("Soundtrack volume during the sound, as a fraction of normal (0.25 = 25%).")]
+    [Range(0f, 1f)] public float duckLevel = 0.25f;
 
     // FocusCamera
     [Tooltip("Unit to focus on (by its UnitData asset). Put this action BEFORE the PlayDialogue.")]

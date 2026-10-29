@@ -165,6 +165,13 @@ public class BattleManager : MonoBehaviour
 
     private void EndBattle()
     {
+        // The party "sleeps and rests": AP is restored for the next battle.
+        if (InitiativeOrderSystem.Instance != null)
+        {
+            foreach (Unit unit in InitiativeOrderSystem.Instance.AllUnits)
+                if (unit != null) unit.RestoreAP();
+        }
+
         turnManager.OnUnitTurnEnded -= HandleUnitTurnEnded;
         turnManager.Halt();
     }

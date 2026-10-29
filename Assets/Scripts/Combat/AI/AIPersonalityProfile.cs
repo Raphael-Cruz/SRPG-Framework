@@ -52,6 +52,19 @@ public class AIPersonalityProfile : ScriptableObject
     [Tooltip("ThreatWeight multiplier applied while below the retreat HP%.")]
     public float RetreatThreatMultiplier = 3f;
 
+    [Header("Spreading (anti single-file line)")]
+    [Tooltip("Extra 'perceived distance' (in tiles) a target gets for each friendly " +
+             "unit already crowding it. Makes the group spread across different " +
+             "targets instead of all chasing the same one. 0 = everyone chases the nearest.")]
+    public float CrowdingWeight = 2f;
+
+    [Tooltip("A target counts as crowded by friendly units within this many tiles of it.")]
+    public int CrowdingRadius = 2;
+
+    [Tooltip("Score penalty per friendly unit adjacent to a tile when just advancing. " +
+             "Keeps units from stacking up in a conga line.")]
+    public float SpacingWeight = 4f;
+
     [Header("Teamwork")]
     [Tooltip("Score per tile of closeness to the nearest friendly unit " +
              "when moving. Makes trained troops keep formation.")]

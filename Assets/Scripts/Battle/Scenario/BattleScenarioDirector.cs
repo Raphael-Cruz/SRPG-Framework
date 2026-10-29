@@ -5,7 +5,7 @@ using UnityEngine;
 // Listens to battle events and plays chained actions (dialogue, banners,
 // music, UnityEvents, delays) while the turn flow and player input are paused.
 //
-// Setup: put it on one object in the battle scene, assign the PhaseBannerUI,
+// Setup: put it on one object in the battle scene, assign the PhaseSplashUI,
 // then add entries to "Events" in the inspector.
 //
 // Runs before other scripts' Start so it can pause the battle before
@@ -14,15 +14,28 @@ using UnityEngine;
 public class BattleScenarioDirector : MonoBehaviour
 {
     [Header("References")]
-    [SerializeField] private PhaseBannerUI phaseBanner;
+    [Tooltip("Line + fog + your PlayerPhaseBanner/EnemyPhaseBanner/AllyPhaseBanner Images.")]
+    [SerializeField] private PhaseSplashUI phaseSplash;
 
-    [Header("Phase Banners (used by 'Use Current Phase')")]
-    [SerializeField] private LocalizedText playerPhaseText = new LocalizedText("PLAYER PHASE", "FASE DO JOGADOR");
-    [SerializeField] private LocalizedText allyPhaseText = new LocalizedText("ALLY PHASE", "FASE ALIADA");
-    [SerializeField] private LocalizedText enemyPhaseText = new LocalizedText("ENEMY PHASE", "FASE INIMIGA");
-    [SerializeField] private Color playerPhaseColor = new Color(0.15f, 0.35f, 0.85f);
-    [SerializeField] private Color allyPhaseColor = new Color(0.15f, 0.65f, 0.3f);
-    [SerializeField] private Color enemyPhaseColor = new Color(0.8f, 0.15f, 0.15f);
+    [Header("UI Hiding")]
+    [Tooltip("Hidden (invisible and unclickable) while ANY scenario event is playing: dialogue, banner, " +
+             "camera moves... Drag the gameplay UI roots here (mini preview, action menu, combat preview...). " +
+             "Do NOT add the dialogue box, the phase splash, or a parent Canvas that contains them.")]
+    [SerializeField] private List<GameObject> hideWhileScenarioPlays = new List<GameObject>();
+
+    [Tooltip("Hidden from the start of the scene until the battle REALLY starts (after the opening " +
+             "scenario events finish), and also while scenarios play. Put the Turn Order Roulette here.")]
+    [SerializeField] private List<GameObject> hideUntilBattleStarts = new List<GameObject>();
+
+    [Header("Cutscene Lockdown (while any event is playing)")]
+    [Tooltip("Hide the move range / attack range / selected tile highlights.")]
+    [SerializeField] private bool hideTileHighlights = true;
+
+    [Tooltip("Hide the floating arrow, the tile marker and the path line.")]
+    [SerializeField] private bool hideCursors = true;
+
+    [Tooltip("The player cannot move or zoom the camera.")]
+    [SerializeField] private bool lockFreeCamera = true;
 
     [Header("Events")]
     [SerializeField] private List<ScenarioEvent> events = new List<ScenarioEvent>();
@@ -38,6 +51,13 @@ public class BattleScenarioDirector : MonoBehaviour
     private ScenarioPhase lastPhase = ScenarioPhase.Any;
     private bool subscribed;
 
+    // ---- UI hiding state ----
+    private struct SavedGroup { public float alpha; public bool blocks; public bool interactable; }
+    private readonly Dictionary<CanvasGroup, SavedGroup> hiddenGroups = new Dictionary<CanvasGroup, SavedGroup>();
+    private bool introDone;
+    private bool lastPlaying;
+    private bool lastIntroDone;
+
     public bool IsPlaying => processing || queue.Count > 0;
 
     // ------------------------------------------------------------------
@@ -46,12 +66,21 @@ public class BattleScenarioDirector : MonoBehaviour
 
     private void Start()
     {
+        // Fresh battle: clear "already ran" flags (matters if domain reload is off).
+        foreach (ScenarioEvent e in events)
+        {
+            e.executed = false;
+            if (e.actions == null) continue;
+            foreach (ScenarioAction a in e.actions) a.hasRun = false;
+        }
+
         Subscribe();
+        RefreshUI();
 
         Debug.Log($"[BattleScenarioDirector] Ready. Events: {events.Count}, " +
                   $"BattleManager: {(BattleManager.Instance != null ? "ok" : "MISSING")}, " +
                   $"TurnManager: {(TurnManager.Instance != null ? "ok" : "MISSING")}, " +
-                  $"Banner: {(phaseBanner != null ? "ok" : "not assigned")}", this);
+                  $"PhaseSplash: {(phaseSplash != null ? "ok" : "not assigned")}", this);
 
         // Battle already running before we subscribed (Director enabled too late).
         if (BattleManager.Instance != null && BattleManager.Instance.State == BattleState.Fighting)
@@ -65,6 +94,7 @@ public class BattleScenarioDirector : MonoBehaviour
     private void OnDestroy()
     {
         Unsubscribe();
+        RestoreAllUI();
 
         if (InputManager.Instance != null)
             InputManager.Instance.GameplayBlocked = false;
@@ -108,11 +138,26 @@ public class BattleScenarioDirector : MonoBehaviour
     {
         if (state != BattleState.Fighting) return;
 
+        // The battle "really" starts once the opening scenario events are done.
+        StartCoroutine(RevealUIAfterIntro());
+
         foreach (ScenarioEvent e in events)
         {
             if (e.trigger == ScenarioTriggerType.OnBattleStart)
                 Fire(e);
         }
+    }
+
+    private IEnumerator RevealUIAfterIntro()
+    {
+        // Let this frame finish so OnBattleStart and round-1 events get queued first.
+        yield return null;
+
+        while (IsPlaying)
+            yield return null;
+
+        introDone = true;
+        RefreshUI();
     }
 
     private void HandleRoundStarted(int round)
@@ -141,6 +186,9 @@ public class BattleScenarioDirector : MonoBehaviour
 
     private void Update()
     {
+        if (IsPlaying != lastPlaying || introDone != lastIntroDone)
+            RefreshUI();
+
         if (BattleManager.Instance == null || BattleManager.Instance.State != BattleState.Fighting)
             return;
 
@@ -245,6 +293,7 @@ public class BattleScenarioDirector : MonoBehaviour
         SetInputBlocked(true);
 
         queue.Enqueue(new QueuedEvent { scenarioEvent = e, phaseAtTrigger = phase });
+        RefreshUI(forcePlaying: true);
 
         if (!processing)
             StartCoroutine(ProcessQueue());
@@ -265,8 +314,24 @@ public class BattleScenarioDirector : MonoBehaviour
                        CombatPresentationController.Instance.IsInCombatView)
                     yield return null;
 
+                // Actions flagged "Run With Next" start together with the one after
+                // them; the event ends once every started action has finished.
+                int running = 0;
                 foreach (ScenarioAction action in item.scenarioEvent.actions)
-                    yield return RunAction(action, item.phaseAtTrigger);
+                {
+                    if (action.runWithNext)
+                    {
+                        running++;
+                        StartCoroutine(RunParallel(action, item.phaseAtTrigger, () => running--));
+                    }
+                    else
+                    {
+                        yield return RunAction(action, item.phaseAtTrigger);
+                    }
+                }
+
+                while (running > 0)
+                    yield return null;
             }
             finally
             {
@@ -276,6 +341,109 @@ public class BattleScenarioDirector : MonoBehaviour
 
         processing = false;
         SetInputBlocked(false);
+        RefreshUI();
+    }
+
+    // ------------------------------------------------------------------
+    // UI hiding
+    // ------------------------------------------------------------------
+
+    private void RefreshUI(bool forcePlaying = false)
+    {
+        bool playing = forcePlaying || IsPlaying;
+        lastPlaying = playing;
+        lastIntroDone = introDone;
+
+        ApplyLockdown(playing);
+
+        var want = new HashSet<CanvasGroup>();
+        CollectGroups(hideWhileScenarioPlays, playing, want);
+        CollectGroups(hideUntilBattleStarts, playing || !introDone, want);
+
+        foreach (CanvasGroup g in want)
+        {
+            if (hiddenGroups.ContainsKey(g)) continue;
+
+            hiddenGroups[g] = new SavedGroup { alpha = g.alpha, blocks = g.blocksRaycasts, interactable = g.interactable };
+            g.alpha = 0f;
+            g.blocksRaycasts = false;
+            g.interactable = false;
+        }
+
+        var toRestore = new List<CanvasGroup>();
+        foreach (CanvasGroup g in hiddenGroups.Keys)
+            if (!want.Contains(g)) toRestore.Add(g);
+
+        foreach (CanvasGroup g in toRestore)
+            Restore(g);
+    }
+
+    private static void CollectGroups(List<GameObject> objects, bool condition, HashSet<CanvasGroup> into)
+    {
+        if (!condition || objects == null) return;
+
+        foreach (GameObject go in objects)
+        {
+            if (go == null) continue;
+
+            CanvasGroup g = go.GetComponent<CanvasGroup>();
+            if (g == null) g = go.AddComponent<CanvasGroup>();
+            into.Add(g);
+        }
+    }
+
+    private void Restore(CanvasGroup g)
+    {
+        if (g != null && hiddenGroups.TryGetValue(g, out SavedGroup saved))
+        {
+            g.alpha = saved.alpha;
+            g.blocksRaycasts = saved.blocks;
+            g.interactable = saved.interactable;
+        }
+        hiddenGroups.Remove(g);
+    }
+
+    private void RestoreAllUI()
+    {
+        foreach (CanvasGroup g in new List<CanvasGroup>(hiddenGroups.Keys))
+            Restore(g);
+
+        ApplyLockdown(false);
+    }
+
+    // ---- Lockdown: tile highlights, cursors, free camera ----
+    private readonly List<GameObject> hiddenCursors = new List<GameObject>();
+
+    private void ApplyLockdown(bool playing)
+    {
+        if (hideTileHighlights)
+            GridTile.HighlightsSuppressed = playing;
+
+        if (lockFreeCamera && CameraController.Instance != null)
+            CameraController.Instance.ManualControlLocked = playing;
+
+        if (!hideCursors) return;
+
+        if (playing)
+        {
+            HideCursor(ArrowController.Instance != null ? ArrowController.Instance.gameObject : null);
+            HideCursor(FindObjectOfType<TileMarkerController>(true)?.gameObject);
+            HideCursor(FindObjectOfType<PathRenderer>(true)?.gameObject);
+        }
+        else
+        {
+            foreach (GameObject go in hiddenCursors)
+                if (go != null) go.SetActive(true);
+            hiddenCursors.Clear();
+        }
+    }
+
+    private void HideCursor(GameObject go)
+    {
+        if (go == null || !go.activeSelf || hiddenCursors.Contains(go)) return;
+
+        go.SetActive(false);
+        hiddenCursors.Add(go);
     }
 
     private void SetInputBlocked(bool blocked)
@@ -288,8 +456,20 @@ public class BattleScenarioDirector : MonoBehaviour
     // Actions
     // ------------------------------------------------------------------
 
+    private IEnumerator RunParallel(ScenarioAction action, ScenarioPhase phase, System.Action onDone)
+    {
+        yield return RunAction(action, phase);
+        onDone();
+    }
+
     private IEnumerator RunAction(ScenarioAction action, ScenarioPhase phase)
     {
+        if (action.runOnce)
+        {
+            if (action.hasRun) yield break;
+            action.hasRun = true;
+        }
+
         switch (action.type)
         {
             case ScenarioActionType.PlayDialogue:
@@ -301,6 +481,8 @@ public class BattleScenarioDirector : MonoBehaviour
                 break;
 
             case ScenarioActionType.PlayBGM:
+                Debug.Log($"[BattleScenarioDirector] PlayBGM -> replaces the soundtrack with '{(action.music != null ? action.music.name : "null")}'. " +
+                          "It loops and does NOT return to the previous track. For a one-time sound use PlaySFX.", this);
                 if (action.music != null && MusicManager.instance != null)
                     MusicManager.instance.PlayTrack(action.music);
                 break;
@@ -316,7 +498,47 @@ public class BattleScenarioDirector : MonoBehaviour
             case ScenarioActionType.FocusCamera:
                 yield return RunFocusCamera(action);
                 break;
+
+            case ScenarioActionType.PlaySFX:
+                PlaySfx(action);
+                break;
         }
+    }
+
+    private AudioSource sfxSource;
+
+    private void PlaySfx(ScenarioAction action)
+    {
+        if (action.sfx == null)
+        {
+            Debug.LogWarning("[BattleScenarioDirector] PlaySFX has no clip assigned.", this);
+            return;
+        }
+
+        Debug.Log($"[BattleScenarioDirector] PlaySFX '{action.sfx.name}' once " +
+                  $"(duck music: {action.duckMusic && MusicManager.instance != null}).", this);
+
+        if (sfxSource == null)
+        {
+            sfxSource = gameObject.AddComponent<AudioSource>();
+            sfxSource.playOnAwake = false;
+            sfxSource.spatialBlend = 0f; // 2D, same volume anywhere on the map
+        }
+
+        sfxSource.PlayOneShot(action.sfx, action.sfxVolume);
+
+        if (action.duckMusic && MusicManager.instance != null)
+            StartCoroutine(DuckWhilePlaying(action.sfx.length, action.duckLevel));
+    }
+
+    // Soundtrack goes down, the effect plays once, soundtrack comes back.
+    private IEnumerator DuckWhilePlaying(float clipLength, float level)
+    {
+        MusicManager.instance.DuckStart(level);
+        yield return new WaitForSecondsRealtime(clipLength);
+
+        if (MusicManager.instance != null)
+            MusicManager.instance.DuckEnd();
     }
 
     private IEnumerator RunFocusCamera(ScenarioAction action)
@@ -370,26 +592,16 @@ public class BattleScenarioDirector : MonoBehaviour
 
     private IEnumerator RunBanner(ScenarioAction action, ScenarioPhase phase)
     {
-        if (phaseBanner == null)
+        if (phaseSplash == null)
         {
-            Debug.LogWarning("[BattleScenarioDirector] ShowPhaseBanner skipped: no PhaseBannerUI assigned.");
+            Debug.LogWarning("[BattleScenarioDirector] ShowPhaseBanner skipped: no PhaseSplashUI assigned.", this);
             yield break;
         }
 
-        string text = action.bannerText.Current;
-        Color color = action.bannerColor;
+        ScenarioPhase shown = action.useCurrentPhase ? phase : action.bannerPhase;
+        if (shown == ScenarioPhase.Any) shown = ScenarioPhase.Player;
 
-        if (action.useCurrentPhase)
-        {
-            switch (phase)
-            {
-                case ScenarioPhase.Player: text = playerPhaseText.Current; color = playerPhaseColor; break;
-                case ScenarioPhase.Ally:   text = allyPhaseText.Current;   color = allyPhaseColor;   break;
-                case ScenarioPhase.Enemy:  text = enemyPhaseText.Current;  color = enemyPhaseColor;  break;
-            }
-        }
-
-        yield return phaseBanner.ShowBannerRoutine(text, color, action.bannerDuration);
+        yield return phaseSplash.ShowPhaseRoutine(shown, action.bannerDuration);
     }
 
     private static ScenarioPhase PhaseOf(Unit unit)

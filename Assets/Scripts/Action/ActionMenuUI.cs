@@ -20,13 +20,36 @@ public class ActionMenuUI : MonoBehaviour
     [SerializeField] private Button attackButton;
     [SerializeField] private Button skillButton;
     [SerializeField] private Button waitButton;
+    [Tooltip("Opcional: botão que abre a janela de itens.")]
+    [SerializeField] private Button itemButton;
 
     [Header("Modo de Confirmação (Confirm Movement)")]
     [Tooltip("O grupo que contém o botão de confirmar movimento.")]
     [SerializeField] private GameObject confirmButtonGroup;
     [SerializeField] private Button confirmButton;
 
+    [Header("Foco ao abrir")]
+    [Tooltip("DESLIGADO (padrão): ao abrir o menu nenhum botão aparece selecionado/destacado; o destaque só aparece " +
+             "quando o mouse passa por cima. LIGADO: o primeiro botão disponível já abre selecionado (útil para joystick/teclado).")]
+    [SerializeField] private bool autoSelectOnOpen = false;
+
+    [Header("Navegação por teclado / joystick")]
+    [Tooltip("Imagem do seletor do menu lateral (como a das janelas). W/S ou D-pad/analógico esquerdo movem, " +
+             "Enter/A confirma. Sem seletor o menu ainda navega, mas não mostra onde está.")]
+    [SerializeField] private Image selector;
+
     private Unit currentUnit;
+    private int menuIndex = -1;
+    private Vector2Int lastDir;
+    private float nextRepeat;
+    private int shownFrame;
+
+    // True while the side action menu or a Skill/Item window is open: W A S D then belong to them,
+    // not to the grid cursor.
+    public bool IsNavigatingMenus =>
+        (actionButtonsGroup != null && actionButtonsGroup.activeSelf) ||
+        (SkillWindowUI.Find() != null && SkillWindowUI.Find().IsOpen) ||
+        (ItemWindowUI.Find() != null && ItemWindowUI.Find().IsOpen);
 
     public bool IsOpen => (actionButtonsGroup != null && actionButtonsGroup.activeSelf) ||
                           (confirmButtonGroup != null && confirmButtonGroup.activeSelf) ||
@@ -54,6 +77,8 @@ public class ActionMenuUI : MonoBehaviour
         if (skillButton != null)
             skillButton.onClick.AddListener(() => ActionMenuController.Instance.SelectSkill());
         waitButton.onClick.AddListener(() => ActionMenuController.Instance.SelectWait());
+        if (itemButton != null)
+            itemButton.onClick.AddListener(() => ActionMenuController.Instance.SelectItem());
 
         // Botão de Confirmar Movimento → chama o ActionMenuController
         if (confirmButton != null)
@@ -65,6 +90,7 @@ public class ActionMenuUI : MonoBehaviour
         moveButton.onClick.RemoveAllListeners();
         attackButton.onClick.RemoveAllListeners();
         if (skillButton != null) skillButton.onClick.RemoveAllListeners();
+        if (itemButton != null) itemButton.onClick.RemoveAllListeners();
         waitButton.onClick.RemoveAllListeners();
         if (confirmButton != null) confirmButton.onClick.RemoveAllListeners();
     }
@@ -75,6 +101,9 @@ public class ActionMenuUI : MonoBehaviour
     public void ShowActions(Unit unit)
     {
         currentUnit = unit;
+
+        // Limpa qualquer seleção antiga ANTES de ligar os botões, para nenhum deles abrir "selecionado".
+        ClearSelection();
 
         if (!gameObject.activeSelf) gameObject.SetActive(true);
 
@@ -87,7 +116,124 @@ public class ActionMenuUI : MonoBehaviour
         if (actionButtonsGroup != null) actionButtonsGroup.SetActive(true);
 
         RefreshAvailability();
-        FocusFirstAvailableButton();
+
+        menuIndex = -1;
+        shownFrame = Time.frameCount;
+        HideSelector();
+
+        if (autoSelectOnOpen)
+            FocusFirstAvailableButton();
+    }
+
+    // =========================================================
+    // NavegaÃ§Ã£o: W/S (ou D-pad / analÃ³gico esquerdo) move o seletor, Enter / A confirma.
+    // =========================================================
+    private void Update()
+    {
+        if (actionButtonsGroup == null || !actionButtonsGroup.activeInHierarchy) return;
+        if (InputManager.Instance != null && InputManager.Instance.GameplayBlocked) return;
+
+        // Os atalhos do EventSystem (Enter = Submit) nÃ£o podem disparar o botÃ£o por conta prÃ³pria.
+        ClearFocusIfOwnedByThisMenu();
+
+        // Com uma janela de skill/item aberta, ela Ã© quem recebe W/S e Enter.
+        bool windowOpen = (SkillWindowUI.Find() != null && SkillWindowUI.Find().IsOpen) ||
+                          (ItemWindowUI.Find() != null && ItemWindowUI.Find().IsOpen);
+        if (windowOpen) { HideSelector(); return; }
+
+        System.Collections.Generic.List<Button> buttons = ActionButtons();
+        if (buttons.Count == 0) return;
+
+        int dir = ReadVertical();
+        if (dir != 0)
+        {
+            Vector2Int d = new Vector2Int(0, dir);
+            bool fresh = d != lastDir;
+            lastDir = d;
+
+            if (fresh || Time.unscaledTime >= nextRepeat)
+            {
+                nextRepeat = Time.unscaledTime + (fresh ? 0.35f : 0.12f);
+                menuIndex = NextIndex(buttons, menuIndex, -dir); // W (dir +1) goes up the list
+            }
+        }
+        else
+        {
+            lastDir = Vector2Int.zero;
+        }
+
+        if (menuIndex >= buttons.Count) menuIndex = -1;
+        UpdateSelector(menuIndex >= 0 ? buttons[menuIndex] : null);
+
+        // Never confirm on the same frame the menu opened (that Enter belonged to the grid).
+        if (menuIndex >= 0 && Time.frameCount > shownFrame && ConfirmPressed())
+        {
+            Button b = buttons[menuIndex];
+            if (b != null && b.interactable) b.onClick.Invoke();
+        }
+    }
+
+    // The visible, usable buttons ordered from the top of the screen down.
+    private System.Collections.Generic.List<Button> ActionButtons()
+    {
+        var list = new System.Collections.Generic.List<Button>();
+        Button[] all = { moveButton, attackButton, skillButton, itemButton, waitButton };
+        foreach (Button b in all)
+            if (b != null && b.gameObject.activeInHierarchy && b.interactable) list.Add(b);
+
+        list.Sort((a, b) => b.transform.position.y.CompareTo(a.transform.position.y));
+        return list;
+    }
+
+    // step +1 = next lower button, -1 = next higher one. The first press from "nothing" picks the top one.
+    private static int NextIndex(System.Collections.Generic.List<Button> buttons, int current, int step)
+    {
+        if (current < 0) return 0;
+        return Mathf.Clamp(current + step, 0, buttons.Count - 1);
+    }
+
+    private static int ReadVertical()
+    {
+        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
+        bool up = false, down = false;
+
+        if (kb != null) { up |= kb.wKey.isPressed; down |= kb.sKey.isPressed; }
+        if (pad != null)
+        {
+            up |= pad.dpad.up.isPressed || pad.leftStick.y.ReadValue() > 0.6f;
+            down |= pad.dpad.down.isPressed || pad.leftStick.y.ReadValue() < -0.6f;
+        }
+
+        if (up == down) return 0;
+        return up ? 1 : -1;
+    }
+
+    private static bool ConfirmPressed()
+    {
+        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
+        return (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
+               (pad != null && pad.buttonSouth.wasPressedThisFrame);
+    }
+
+    private void UpdateSelector(Button target)
+    {
+        if (selector == null) return;
+        if (target == null) { HideSelector(); return; }
+
+        if (!selector.gameObject.activeSelf) selector.gameObject.SetActive(true);
+        selector.transform.SetAsLastSibling();
+
+        RectTransform rt = (RectTransform)target.transform;
+        Vector3 center = rt.TransformPoint(rt.rect.center);
+        Vector3 selectorCenter = selector.rectTransform.TransformPoint(selector.rectTransform.rect.center);
+        selector.rectTransform.position += center - selectorCenter;
+    }
+
+    private void HideSelector()
+    {
+        if (selector != null && selector.gameObject.activeSelf) selector.gameObject.SetActive(false);
     }
 
     // =========================================================
@@ -95,6 +241,8 @@ public class ActionMenuUI : MonoBehaviour
     // =========================================================
     public void ShowConfirm()
     {
+        ClearSelection();
+
         if (!gameObject.activeSelf) gameObject.SetActive(true);
 
         // Desliga o Side Menu e seus botões
@@ -105,7 +253,7 @@ public class ActionMenuUI : MonoBehaviour
         if (confirmPanel != null) confirmPanel.SetActive(true);
         if (confirmButtonGroup != null) confirmButtonGroup.SetActive(true);
 
-        if (confirmButton != null && EventSystem.current != null)
+        if (autoSelectOnOpen && confirmButton != null && EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(confirmButton.gameObject);
     }
 
@@ -115,6 +263,12 @@ public class ActionMenuUI : MonoBehaviour
     public void Hide()
     {
         currentUnit = null;
+        menuIndex = -1;
+        HideSelector();
+
+        // Fecha as janelas de skill/item junto com o menu.
+        SkillWindowUI.Find()?.Close();
+        ItemWindowUI.Find()?.Close();
 
         if (actionButtonsGroup != null) actionButtonsGroup.SetActive(false);
         if (confirmButtonGroup != null) confirmButtonGroup.SetActive(false);
@@ -135,7 +289,10 @@ public class ActionMenuUI : MonoBehaviour
         attackButton.interactable = currentUnit.CanAct;
 
         if (skillButton != null)
-            skillButton.interactable = false; // Placeholder até o sistema de skills
+            skillButton.interactable = currentUnit.CanAct;
+
+        if (itemButton != null)
+            itemButton.interactable = currentUnit.CanAct;
 
         waitButton.interactable = true;
     }
@@ -150,6 +307,12 @@ public class ActionMenuUI : MonoBehaviour
             waitButton;
 
         EventSystem.current.SetSelectedGameObject(target.gameObject);
+    }
+
+    private static void ClearSelection()
+    {
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(null);
     }
 
     private void ClearFocusIfOwnedByThisMenu()

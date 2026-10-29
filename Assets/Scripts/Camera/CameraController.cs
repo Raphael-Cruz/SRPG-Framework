@@ -1,37 +1,100 @@
-using System.Collections;
 using UnityEngine;
 
+// Battle camera (isometric, "Fire Emblem: Three Houses" style).
+//
+// The camera ORBITS a focus point that follows the grid cursor (selected unit or any tile):
+//  - Left / Right arrows (or right stick left/right) rotate the camera around the focus point
+//    in fixed steps (default 30 degrees, 12 angles = 360 degrees).
+//  - Up / Down arrows (or right stick up/down) tilt the camera CONTINUOUSLY while held, moving it along
+//    an arc around the focus point at a constant distance (pitch limits 25 - 90 degrees).
+//  - No zoom, no free movement: the mouse never moves the camera.
+//
+// The camera starts behind the main player character (yaw 0 = that character's own forward direction).
 public class CameraController : MonoBehaviour
 {
     public static CameraController Instance { get; private set; }
 
-    [Header("Movement")]
-    [SerializeField] private float moveSpeed = 10f;
+    [Header("Orbit")]
+    [Tooltip("Tamanho de cada giro lateral (setas esquerda/direita). 30 = 12 ângulos em 360°.")]
+    [SerializeField] private float yawStep = 30f;
 
-    [Header("Zoom")]
-    [SerializeField] private float zoomSpeed = 10f;
-    [SerializeField] private float minHeight = 5f;
-    [SerializeField] private float maxHeight = 25f;
+
+    [Tooltip("Inclinação inicial da câmera (eixo X).")]
+    [SerializeField] private float startPitch = 10f;
+    [SerializeField] private float minPitch = 5f;
+    [SerializeField] private float maxPitch = 45f;
+
+    [Tooltip("Velocidade (graus por segundo) da inclinação contínua (setas cima/baixo).")]
+    [SerializeField] private float pitchSpeed = 60f;
+
+    [Tooltip("Distância da câmera até o ponto de foco. 0 = calcula sozinho a partir da posição atual da câmera.")]
+    [SerializeField] private float distance = 1f;
+
+    [Header("Smoothing")]
+    [Tooltip("Tempo (segundos) que o foco leva para alcançar o cursor. Menor = mais colado.")]
+    [SerializeField] private float followSmoothTime = 0.12f;
+    [Tooltip("Tempo (segundos) do giro lateral entre dois ângulos.")]
+    [SerializeField] private float yawSmoothTime = 0.15f;
 
     [Header("Battlefield Bounds")]
-    [Tooltip("Collider (ex.: o 'Battlefield bounds') usado só como medida do mapa. A câmera nunca sai da área dele.")]
+    [Tooltip("Collider (ex.: o 'Battlefield bounds') usado só como medida do mapa. O ponto de foco nunca sai da área dele.")]
     [SerializeField] private Collider battlefieldBounds;
 
     [Tooltip("Folga extra (em unidades) para dentro da borda do bounds.")]
     [SerializeField] private float boundsPadding = 0f;
 
-    [Header("Team Turn Transition")]
-    [Tooltip("Duração da transição suave da câmera ao mudar de time.")]
-    [SerializeField] private float transitionDuration = 1.0f;
+    [Header("Start")]
+    [Tooltip("Ao iniciar, a câmera fica atrás do personagem principal (yaw 0 = a direção Y dele). Sem ele, usa o Y atual da câmera.")]
+    [SerializeField] private bool startBehindMainCharacter = true;
 
-    private Coroutine focusCoroutine;
-    private bool isFocusing = false;
+    // Where the camera wants to be.
+    // The camera starts one step (-30) turned from the base direction.
+    private const int StartYawSteps = -1;
 
-    // True while a smooth focus transition is still running.
-    public bool IsFocusing => isFocusing;
+    private Vector3 targetFocus;
+    private float targetYaw;
+    private float baseYaw;
+    private int yawIndex;
+
+    // Where the camera is right now (smoothed).
+    private Vector3 focus;
+    private Vector3 focusVelocity;
+    private float yaw;
+    private float yawVelocity;
+    private float pitch;
+
+    private bool initialized;
+    private bool startPlaced;
 
     // Guarda qual foi o último time que jogou para só mover quando o time MUDAR
     private UnitTeam? lastActiveTeam = null;
+
+    // True while the focus point is still sliding to its target.
+    public bool IsFocusing => initialized && (focus - targetFocus).sqrMagnitude > 0.0025f;
+
+    // While true the player cannot rotate or tilt the camera (scripted moments such as
+    // BattleScenarioDirector events). FocusOnUnit/FocusOnPosition still work.
+    public bool ManualControlLocked { get; set; }
+
+    // Camera facing flattened onto the ground (used to make WASD camera-relative).
+    public Vector3 PlanarForward
+    {
+        get
+        {
+            Vector3 f = transform.forward;
+            f.y = 0f;
+            return f.sqrMagnitude < 0.0001f ? Vector3.forward : f.normalized;
+        }
+    }
+
+    public Vector3 PlanarRight
+    {
+        get
+        {
+            Vector3 f = PlanarForward;
+            return new Vector3(f.z, 0f, -f.x);
+        }
+    }
 
     private void Awake()
     {
@@ -45,18 +108,53 @@ public class CameraController : MonoBehaviour
 
     private void Start()
     {
-        if (TurnManager.Instance != null)
+        pitch = Mathf.Clamp(startPitch, minPitch, maxPitch);
+        baseYaw = transform.eulerAngles.y;
+        yawIndex = StartYawSteps;
+        yaw = targetYaw = baseYaw + StartYawSteps * yawStep;
+
+        // Point the camera is looking at right now (ground below the screen center).
+        Vector3 f = transform.forward;
+        float groundY = battlefieldBounds != null ? battlefieldBounds.bounds.center.y : 0f;
+
+        if (f.y < -0.01f)
         {
-            TurnManager.Instance.OnUnitTurnStarted += HandleUnitTurnStarted;
+            float d = (transform.position.y - groundY) / -f.y;
+            focus = transform.position + f * d;
+            if (distance <= 0f) distance = d;
         }
+        else
+        {
+            focus = transform.position + PlanarForward * 10f;
+            focus.y = groundY;
+            if (distance <= 0f) distance = 12f;
+        }
+
+        targetFocus = focus;
+        initialized = true;
+
+        if (TurnManager.Instance != null)
+            TurnManager.Instance.OnUnitTurnStarted += HandleUnitTurnStarted;
+
+        if (SelectionManager.Instance != null)
+            SelectionManager.Instance.OnUnitSelected += HandleUnitSelected;
+
+        ApplyTransform();
+    }
+
+    // Selecting a character (mouse or cursor) centers the camera on it.
+    private void HandleUnitSelected(Unit unit)
+    {
+        if (unit != null) FocusOnUnit(unit);
     }
 
     private void OnDestroy()
     {
+        if (SelectionManager.Instance != null)
+            SelectionManager.Instance.OnUnitSelected -= HandleUnitSelected;
+
         if (TurnManager.Instance != null)
-        {
             TurnManager.Instance.OnUnitTurnStarted -= HandleUnitTurnStarted;
-        }
     }
 
     private void HandleUnitTurnStarted(Unit unit)
@@ -71,65 +169,90 @@ public class CameraController : MonoBehaviour
         }
     }
 
+    // The first frame the battle has units: put the camera behind the main character.
+    private void PlaceBehindMainCharacter()
+    {
+        if (!startBehindMainCharacter || Time.timeSinceLevelLoad > 3f) { startPlaced = true; return; }
+
+        foreach (Unit u in FindObjectsOfType<Unit>())
+        {
+            if (u == null || !u.IsPlayerControlled || !u.IsMainCharacter) continue;
+
+            startPlaced = true;
+            baseYaw = u.transform.eulerAngles.y;
+            yawIndex = StartYawSteps;
+            yaw = targetYaw = baseYaw + StartYawSteps * yawStep;
+            if (lastActiveTeam == null) SetFocusImmediate(u.transform.position);
+            return;
+        }
+    }
+
     private void Update()
     {
-        Vector2 movement = InputManager.Instance != null ? InputManager.Instance.CameraMovement : Vector2.zero;
+        if (!initialized) return;
 
-        // Se o jogador mover a câmera manualmente, cancela a transição suave imediatamente
-        if (movement.sqrMagnitude > 0.001f)
+        if (!startPlaced) PlaceBehindMainCharacter();
+
+        if (!ManualControlLocked && InputManager.Instance != null)
         {
-            if (isFocusing)
+            int step = InputManager.Instance.ConsumeCameraYawStep();
+            if (step != 0)
             {
-                StopFocusRoutine();
+                yawIndex += step;
+                targetYaw = baseYaw + yawIndex * yawStep;
             }
-            MoveCamera(movement);
-        }
 
-        ZoomCamera();
+            float tilt = InputManager.Instance.CameraPitchAxis;
+            if (Mathf.Abs(tilt) > 0.01f)
+            {
+                // Up arrow lowers the camera (smaller X), down arrow goes toward top-down (90).
+                pitch = Mathf.Clamp(pitch - tilt * pitchSpeed * Time.unscaledDeltaTime, minPitch, maxPitch);
+            }
+        }
     }
 
-    // Runs after every other move (manual, zoom, focus transition) so nothing
-    // can push the camera outside the battlefield.
+    // Runs after every other move so nothing can push the focus outside the battlefield.
     private void LateUpdate()
     {
-        if (battlefieldBounds == null) return;
+        if (!initialized) return;
+
+        targetFocus = ClampToBounds(targetFocus);
+
+        focus = Vector3.SmoothDamp(focus, targetFocus, ref focusVelocity, Mathf.Max(0.001f, followSmoothTime),
+                                   Mathf.Infinity, Time.unscaledDeltaTime);
+        yaw = Mathf.SmoothDampAngle(yaw, targetYaw, ref yawVelocity, Mathf.Max(0.001f, yawSmoothTime),
+                                    Mathf.Infinity, Time.unscaledDeltaTime);
+
+        ApplyTransform();
+    }
+
+    private Vector3 ClampToBounds(Vector3 p)
+    {
+        if (battlefieldBounds == null) return p;
 
         Bounds b = battlefieldBounds.bounds;
-        Vector3 p = transform.position;
-
         p.x = Mathf.Clamp(p.x, b.min.x + boundsPadding, b.max.x - boundsPadding);
         p.z = Mathf.Clamp(p.z, b.min.z + boundsPadding, b.max.z - boundsPadding);
-
-        transform.position = p;
+        return p;
     }
 
-    private void MoveCamera(Vector2 movement)
+    // Camera on a sphere around the focus point: same distance, yaw and pitch decide where it sits.
+    private void ApplyTransform()
     {
-        Vector3 direction = new Vector3(
-            movement.x,
-            0,
-            movement.y
-        );
-
-        transform.position += direction * moveSpeed * Time.deltaTime;
+        Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
+        transform.rotation = rotation;
+        transform.position = focus - rotation * Vector3.forward * distance;
     }
 
-    private void ZoomCamera()
+    private void SetFocusImmediate(Vector3 worldPosition)
     {
-        if (InputManager.Instance == null) return;
-
-        float scroll = InputManager.Instance.MouseScroll.y;
-        if (Mathf.Abs(scroll) < 0.01f) return;
-
-        Vector3 position = transform.position;
-        position.y -= scroll * zoomSpeed * Time.deltaTime;
-        position.y = Mathf.Clamp(position.y, minHeight, maxHeight);
-
-        transform.position = position;
+        targetFocus = ClampToBounds(worldPosition);
+        focus = targetFocus;
+        focusVelocity = Vector3.zero;
     }
 
     /// <summary>
-    /// Centraliza a câmera no personagem matematicamente exato (na mira/centro da tela).
+    /// Centraliza a câmera na unidade (o centro da tela passa a ser a unidade).
     /// </summary>
     public void FocusOnUnit(Unit unit, bool immediate = false)
     {
@@ -139,71 +262,14 @@ public class CameraController : MonoBehaviour
 
     public void FocusOnPosition(Vector3 targetWorldPosition, bool immediate = false)
     {
-        // Cálculo geométrico exato baseado no ângulo de rotação da câmera:
-        // Se a câmera está apontada com transform.forward em direção ao chão (ex: 45° ou 60°),
-        // o centro exato da tela atinge o chão no ponto (CameraPos + Forward * distance).
-        // Logo, para o centro da tela bater EXATAMENTE no personagem:
-        // CameraPos = TargetPos - (Forward * distance).
-        Vector3 forward = transform.forward;
-
-        // Evita divisão por zero se a câmera estiver olhando perfeitamente na horizontal
-        if (Mathf.Abs(forward.y) < 0.001f)
+        if (!initialized)
         {
-            forward.y = -0.7071f; // assume ~45 graus
+            focus = targetFocus = targetWorldPosition;
+            return;
         }
 
-        // Mantém a altura atual da câmera (Y) e calcula a distância no raio de visão
-        float currentY = Mathf.Clamp(transform.position.y, minHeight, maxHeight);
-        float deltaY = currentY - targetWorldPosition.y;
-
-        // Distância ao longo de forward necessária para descer deltaY
-        float dist = deltaY / (-forward.y);
-
-        Vector3 targetCameraPos = targetWorldPosition - (forward * dist);
-        targetCameraPos.y = currentY;
-
-        if (immediate || transitionDuration <= 0f)
-        {
-            StopFocusRoutine();
-            transform.position = targetCameraPos;
-        }
-        else
-        {
-            StopFocusRoutine();
-            focusCoroutine = StartCoroutine(SmoothFocusRoutine(targetCameraPos));
-        }
-    }
-
-    private void StopFocusRoutine()
-    {
-        if (focusCoroutine != null)
-        {
-            StopCoroutine(focusCoroutine);
-            focusCoroutine = null;
-        }
-        isFocusing = false;
-    }
-
-    private IEnumerator SmoothFocusRoutine(Vector3 targetPosition)
-    {
-        isFocusing = true;
-        Vector3 startPos = transform.position;
-        float elapsed = 0f;
-
-        while (elapsed < transitionDuration)
-        {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / transitionDuration);
-            // Curva suave cinematográfica
-            t = Mathf.SmoothStep(0f, 1f, t);
-
-            transform.position = Vector3.Lerp(startPos, targetPosition, t);
-            yield return null;
-        }
-
-        transform.position = targetPosition;
-        isFocusing = false;
-        focusCoroutine = null;
+        if (immediate) SetFocusImmediate(targetWorldPosition);
+        else targetFocus = ClampToBounds(targetWorldPosition);
     }
 
     /// <summary>

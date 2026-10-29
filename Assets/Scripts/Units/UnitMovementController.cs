@@ -288,9 +288,8 @@ public class UnitMovementController : MonoBehaviour
 
     private void ApplyTerrainModifier(Unit unit, GridTile tile)
     {
-        CombatModifier terrainMod = null;
-        if (tile != null && tile.gameObject.name.Contains("Grass"))
-            terrainMod = new GrassTerrainModifier(10f);
+        // The terrain modifier comes from a TerrainModifierZone covering the tile (none = neutral terrain).
+        CombatModifier terrainMod = TerrainModifierZone.For(tile);
         unit.SetTerrainModifier(terrainMod);
     }
 }

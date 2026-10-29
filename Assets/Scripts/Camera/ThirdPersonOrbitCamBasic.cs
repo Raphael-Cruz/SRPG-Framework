@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // This class corresponds to the 3rd person camera features.
@@ -11,6 +12,226 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	public float verticalAimingSpeed = 6f;                             // Vertical turn speed.
 	public float maxVerticalAngle = 30f;                               // Camera max clamp angle. 
 	public float minVerticalAngle = -60f;                              // Camera min clamp angle.
+
+	// ------------------------------------------------------------------
+	// SIDE VIEW (2D-style, low FOV). When ON the mouse orbit is off: the camera follows the player from the
+	// side at a fixed angle, and CameraZone boxes in the map change that angle smoothly.
+	// Angles: Yaw 0 = camera on the -Z side looking toward +Z (the player scrolls along X).
+	// ------------------------------------------------------------------
+	[System.Serializable]
+	public class SideViewPreset
+	{
+		[Tooltip("Giro da camera no eixo Y. 0 = olha para +Z (personagem anda em X). 90 = olha para -X, etc.")]
+		public float yaw = 0f;
+		[Tooltip("Inclinacao (eixo X). 0 = horizontal, 15 = levemente de cima.")]
+		public float pitch = 12f;
+		[Tooltip("Distancia da camera ate o personagem. Com FOV baixo precisa ser maior.")]
+		public float distance = 14f;
+		[Tooltip("Altura do ponto que a camera mira (a partir dos pes).")]
+		public float height = 1.6f;
+		[Tooltip("Deslocamento lateral do personagem na tela (+ = personagem vai para a esquerda).")]
+		public float lateralOffset = 0f;
+		[Tooltip("Campo de visao. Baixo = visual mais 2D.")]
+		public float fov = 28f;
+		[Tooltip("Segundos para chegar neste preset (usado quando a camera ENTRA nele).")]
+		public float blendTime = 1f;
+	}
+
+	[Header("Side View (2D-style)")]
+	public bool sideView = true;
+	public SideViewPreset defaultPreset = new SideViewPreset();
+	[Tooltip("Opcional: quanto a camera se adianta na direcao em que o personagem anda. 0 = a camera so segue o personagem (recomendado).")]
+	public float lookAheadDistance = 0f;
+	[Tooltip("Suavidade do seguimento (segundos). Menor = mais colada.")]
+	public float followSmoothTime = 0.15f;
+
+	private readonly List<CameraZone> zones = new List<CameraZone>();
+	private bool sideInitialized;
+	private float cYaw, cPitch, cDistance, cHeight, cLateral, cFov, lookAheadCurrent;
+	private Vector3 sideVelocity;
+	private Rigidbody playerBody;
+
+	// CameraZone calls these when the player enters / leaves it. The last zone entered wins.
+	// A zone whose view STAYS after the player leaves it (third person camera) keeps control until the next
+	// camera zone is entered.
+	private CameraZone stickyZone;
+
+	// Goes up every time the camera view changes (a zone entered or left). MoveBehaviour uses it to keep the walking
+	// direction across a camera cut.
+	public int ViewChangeId { get; private set; }
+
+	public void EnterZone(CameraZone zone)
+	{
+		ViewChangeId++;
+		zones.Remove(zone);
+		zones.Add(zone);
+
+		if (stickyZone != zone) stickyZone = null; // a new camera change ends the sticky one
+	}
+
+	public void ExitZone(CameraZone zone)
+	{
+		ViewChangeId++;
+		bool wasActive = zones.Count > 0 && zones[zones.Count - 1] == zone;
+		zones.Remove(zone);
+
+		if (wasActive && zone != null && zone.StaysAfterExit) stickyZone = zone;
+	}
+
+	private bool wasFixed;
+	private float returnUntil;
+
+	// Fixed camera (old Resident Evil style): the camera stays at the zone's point, and (optionally) turns to
+	// keep looking at the player.
+	private void FixedPointUpdate(CameraZone zone)
+	{
+		SideViewPreset t = zone.Preset;
+		Transform point = zone.FixedPoint;
+
+		if (!sideInitialized)
+		{
+			sideInitialized = true;
+			playerBody = player.GetComponent<Rigidbody>();
+			cFov = cam.GetComponent<Camera>().fieldOfView;
+			cam.position = point.position;
+			cam.rotation = point.rotation;
+		}
+
+		float k = 1f - Mathf.Exp(-4f / Mathf.Max(0.05f, t.blendTime) * Time.deltaTime);
+
+		Quaternion targetRotation = point.rotation;
+		float rotationK = k;
+
+		if (zone.LookAtPlayer)
+		{
+			Vector3 look = player.position + Vector3.up * zone.LookAtHeight - point.position;
+			if (look.sqrMagnitude > 0.0001f) targetRotation = Quaternion.LookRotation(look);
+
+			// Tracking the player must be quick; only the entry blend is slow.
+			rotationK = Mathf.Max(k, 1f - Mathf.Exp(-zone.TrackingSpeed * Time.deltaTime));
+		}
+
+		cam.position = Vector3.Lerp(cam.position, point.position, k);
+		cam.rotation = Quaternion.Slerp(cam.rotation, targetRotation, rotationK);
+
+		cFov = Mathf.Lerp(cFov, t.fov, k);
+		cam.GetComponent<Camera>().fieldOfView = cFov;
+
+		sideVelocity = Vector3.zero;
+		wasFixed = true;
+	}
+
+	private CameraZone tpZone;
+	private float tpYaw;
+	private float tpEnterUntil;
+
+	// Third person: the camera sits close behind the player's back and follows him until the next camera change.
+	private void ThirdPersonUpdate(CameraZone zone)
+	{
+		CameraZone.ThirdPersonSettings tp = zone.ThirdPerson;
+		SideViewPreset t = zone.Preset;
+
+		if (!sideInitialized)
+		{
+			sideInitialized = true;
+			playerBody = player.GetComponent<Rigidbody>();
+			cFov = cam.GetComponent<Camera>().fieldOfView;
+		}
+
+		// Entering this view: start behind the way the player is facing right now.
+		if (tpZone != zone)
+		{
+			tpZone = zone;
+			tpYaw = player.eulerAngles.y;
+			tpEnterUntil = Time.time + t.blendTime;
+		}
+
+		if (tp.rotateWithPlayer)
+			tpYaw = Mathf.MoveTowardsAngle(tpYaw, player.eulerAngles.y, tp.turnSpeed * Time.deltaTime);
+
+		float k = 1f - Mathf.Exp(-4f / Mathf.Max(0.05f, t.blendTime) * Time.deltaTime);
+		bool entering = Time.time < tpEnterUntil;
+
+		Quaternion yaw = Quaternion.Euler(0f, tpYaw, 0f);
+		Vector3 desired = player.position + yaw * new Vector3(tp.lateral, tp.height, -tp.distance);
+		Vector3 lookTarget = player.position + Vector3.up * tp.lookAtHeight;
+		Vector3 toLook = lookTarget - desired;
+		Quaternion targetRotation = toLook.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(toLook) : cam.rotation;
+
+		float smoothTime = entering ? Mathf.Max(followSmoothTime, t.blendTime * 0.4f) : Mathf.Max(0.01f, tp.followSmoothTime);
+		cam.position = Vector3.SmoothDamp(cam.position, desired, ref sideVelocity, smoothTime);
+		cam.rotation = entering ? Quaternion.Slerp(cam.rotation, targetRotation, k) : targetRotation;
+
+		cFov = Mathf.Lerp(cFov, t.fov, k);
+		cam.GetComponent<Camera>().fieldOfView = cFov;
+
+		wasFixed = true; // leaving this view glides back instead of snapping
+	}
+
+	private void SideViewUpdate()
+	{
+		// The zone the player is in, else the one that stays (third person) until the next change.
+		CameraZone activeZone = zones.Count > 0 ? zones[zones.Count - 1] : stickyZone;
+
+		if (activeZone != null && activeZone.IsThirdPerson)
+		{
+			ThirdPersonUpdate(activeZone);
+			return;
+		}
+
+		tpZone = null;
+
+		if (activeZone != null && activeZone.IsFixed)
+		{
+			FixedPointUpdate(activeZone);
+			return;
+		}
+		SideViewPreset t = activeZone != null ? activeZone.Preset : defaultPreset;
+
+		bool first = !sideInitialized;
+		if (first)
+		{
+			cYaw = t.yaw; cPitch = t.pitch; cDistance = t.distance; cHeight = t.height; cLateral = t.lateralOffset; cFov = t.fov;
+			sideInitialized = true;
+			playerBody = player.GetComponent<Rigidbody>();
+		}
+
+		// Exponential approach: reaches the preset in about blendTime seconds.
+		float k = 1f - Mathf.Exp(-4f / Mathf.Max(0.05f, t.blendTime) * Time.deltaTime);
+		cYaw = Mathf.LerpAngle(cYaw, t.yaw, k);
+		cPitch = Mathf.Lerp(cPitch, t.pitch, k);
+		cDistance = Mathf.Lerp(cDistance, t.distance, k);
+		cHeight = Mathf.Lerp(cHeight, t.height, k);
+		cLateral = Mathf.Lerp(cLateral, t.lateralOffset, k);
+		cFov = Mathf.Lerp(cFov, t.fov, k);
+
+		Quaternion rotation = Quaternion.Euler(cPitch, cYaw, 0f);
+		Vector3 right = rotation * Vector3.right;
+
+		// Look a little ahead of where the player is walking (sideways on screen only).
+		float sideSpeed = playerBody != null ? Vector3.Dot(playerBody.linearVelocity, right) : 0f;
+		lookAheadCurrent = Mathf.Lerp(lookAheadCurrent, Mathf.Clamp(sideSpeed / 3f, -1f, 1f) * lookAheadDistance, 2f * Time.deltaTime);
+
+		Vector3 focus = player.position + Vector3.up * cHeight + right * (cLateral + lookAheadCurrent);
+		Vector3 desired = focus - rotation * Vector3.forward * cDistance;
+
+		// Coming back from a fixed camera: glide back instead of snapping.
+		if (wasFixed)
+		{
+			wasFixed = false;
+			returnUntil = Time.time + t.blendTime;
+			cYaw = cam.eulerAngles.y; cPitch = Mathf.Clamp(Mathf.DeltaAngle(0f, cam.eulerAngles.x), -89f, 89f);
+		}
+
+		bool returning = Time.time < returnUntil;
+		float smoothTime = returning ? Mathf.Max(followSmoothTime, t.blendTime * 0.4f) : followSmoothTime;
+
+		cam.position = first ? desired : Vector3.SmoothDamp(cam.position, desired, ref sideVelocity, Mathf.Max(0.01f, smoothTime));
+		cam.rotation = returning ? Quaternion.Slerp(cam.rotation, rotation, k) : rotation;
+		cam.GetComponent<Camera>().fieldOfView = cFov;
+
+		angleH = cYaw;
+	}
 
 	private float angleH = 0;                                          // Float to store camera horizontal angle related to mouse movement.
 	private float angleV = 0;                                          // Float to store camera vertical angle related to mouse movement.
@@ -31,6 +252,10 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	{
 		// Reference to the camera transform.
 		cam = transform;
+
+		// Objects between the camera and the player fade out (side view / camera zones).
+		if (GetComponent<CameraOcclusionFader>() == null)
+			gameObject.AddComponent<CameraOcclusionFader>();
 
 		// Set camera default position.
 		cam.position = player.position + Quaternion.identity * pivotOffset + Quaternion.identity * camOffset;
@@ -54,6 +279,8 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 
 	void Update()
 	{
+		if (sideView) return; // the side view runs in LateUpdate, after the player has moved
+
 		// Get look movement to orbit the camera.
 		// NOTE: was Input.GetAxis("Mouse X"/"Mouse Y")
 		Vector2 look = Vector2.zero;
@@ -98,6 +325,12 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 		cam.position =  player.position + camYRotation * smoothPivotOffset + aimRotation * smoothCamOffset;
 	}
 
+	// After the player's movement of this frame, so the camera never reacts to it with a delay or a jump.
+	void LateUpdate()
+	{
+		if (sideView) SideViewUpdate();
+	}
+
 	// Set camera offsets to custom values.
 	public void SetTargetOffsets(Vector3 newPivotOffset, Vector3 newCamOffset)
 	{
@@ -135,6 +368,7 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	// Set custom Field of View.
 	public void SetFOV(float customFOV)
 	{
+		if (sideView) return; // the side view owns the FOV (sprint FOV would break the 2D look)
 		this.targetFOV = customFOV;
 	}
 

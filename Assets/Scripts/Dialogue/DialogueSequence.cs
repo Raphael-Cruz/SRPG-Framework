@@ -15,8 +15,29 @@ public class DialogueLine
     public Sprite portrait;
 
     [Header("Conteúdo")]
+    [Tooltip("Texto antigo (um idioma só). Usado apenas se o texto localizado abaixo estiver vazio.")]
     [TextArea(3, 5)]
     public string text;
+
+    [Header("Localização (EN / PT)")]
+    [Tooltip("Fala em inglês e português. Se preenchida, substitui o campo 'text'.")]
+    public LocalizedText localizedText;
+
+    [Tooltip("Nome de quem fala em inglês e português (opcional; vazio usa 'speakerName').")]
+    public LocalizedText localizedSpeakerName;
+
+    // The line in the current game language (falls back to the old single-language field).
+    public string GetText()
+    {
+        string localized = localizedText.Current;
+        return !string.IsNullOrEmpty(localized) ? localized : text;
+    }
+
+    public string GetSpeakerName()
+    {
+        string localized = localizedSpeakerName.Current;
+        return !string.IsNullOrEmpty(localized) ? localized : speakerName;
+    }
     
     public float displayTime = 3f;     
 }

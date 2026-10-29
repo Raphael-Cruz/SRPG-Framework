@@ -12,6 +12,7 @@ public class CombatResolver
 
         int finalAccuracy = context.Accuracy;
         int finalAvoid = context.Avoid;
+        int finalCrit = context.Crit;
 
         foreach (CombatModifier modifier in modifiers)
         {
@@ -24,12 +25,15 @@ public class CombatResolver
                 ref finalAccuracy,
                 ref finalAvoid
             );
+
+            if (modifier.Type == CombatModifierType.CriticalChance)
+                finalCrit += modifier.GetContextualValue(context);
         }
 
         // Temporary calculation for damage range and crit
         int maxDamage = Mathf.Max(finalAttack - finalDefense, 1);
         int minDamage = Mathf.Max(maxDamage - 4, 1); // Variando um pouco o dano, provisório
-        int finalCritChance = Mathf.Clamp(context.Crit, 0, 100);
+        int finalCritChance = Mathf.Clamp(finalCrit, 0, 100);
 
         int finalHitChance = Mathf.Clamp(
             finalAccuracy - finalAvoid,

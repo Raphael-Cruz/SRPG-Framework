@@ -94,7 +94,7 @@ public class CombatPreviewUI : MonoBehaviour
         }
 
         if (stats.NameText != null) stats.NameText.text = unit.Data.UnitName;
-        if (stats.LevelText != null) stats.LevelText.text = $"LV  {unit.Data.Level}";
+        if (stats.LevelText != null) stats.LevelText.text = $"{unit.Data.Level}";
 
         if (stats.HPGauge != null) stats.HPGauge.SetGauge(hpGauge);
         if (stats.HPText != null) stats.HPText.text = $"{hpGauge.CurrentHP} / {hpGauge.MaxHP}";

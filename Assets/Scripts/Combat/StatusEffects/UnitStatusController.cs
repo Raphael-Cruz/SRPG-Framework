@@ -48,6 +48,29 @@ public class UnitStatusController : MonoBehaviour
 
     public IReadOnlyList<ActiveStatusEffect> ActiveEffects => activeEffects;
 
+    // Raised when an effect is applied/renewed (true) or ends (false).
+    // Used by the floating popups and the status icons over the unit.
+    public static event Action<Unit, ActiveStatusEffect, bool> AnyEffectChanged;
+    public event Action Changed;
+
+    private void NotifyChanged(ActiveStatusEffect effect, bool applied)
+    {
+        AnyEffectChanged?.Invoke(unit, effect, applied);
+        Changed?.Invoke();
+    }
+
+    // Movement change from effects such as MovDown (negative).
+    public int MovementBonus
+    {
+        get
+        {
+            int bonus = 0;
+            foreach (ActiveStatusEffect e in activeEffects)
+                if (e.Type == StatusEffectType.MovDown) bonus -= Mathf.Abs(e.Intensity);
+            return bonus;
+        }
+    }
+
     public bool IsStunned => HasEffect(StatusEffectType.Stun);
     public bool IsRooted => HasEffect(StatusEffectType.Root);
     public Unit TauntTarget => GetSourceForEffect(StatusEffectType.Taunt);
@@ -66,6 +89,7 @@ public class UnitStatusController : MonoBehaviour
             existing.RemainingTurns = Mathf.Max(existing.RemainingTurns, durationTurns);
             existing.Intensity = Mathf.Max(existing.Intensity, intensity);
             Debug.Log($"[Status] {unit.name}: Efeito '{name}' renovado para {existing.RemainingTurns} turnos.");
+            NotifyChanged(existing, true);
             return;
         }
 
@@ -75,6 +99,7 @@ public class UnitStatusController : MonoBehaviour
 
         // Se for buff/debuff de atributos, aplica no sistema de CombatModifiers
         ApplyModifierForStatus(newEffect, true);
+        NotifyChanged(newEffect, true);
     }
 
     /// <summary>
@@ -107,6 +132,11 @@ public class UnitStatusController : MonoBehaviour
                 Debug.Log($"[Status] {unit.name}: Efeito '{eff.Name}' expirou.");
                 ApplyModifierForStatus(eff, false);
                 activeEffects.RemoveAt(i);
+                NotifyChanged(eff, false);
+            }
+            else
+            {
+                Changed?.Invoke(); // remaining turns changed
             }
         }
 
@@ -127,7 +157,9 @@ public class UnitStatusController : MonoBehaviour
             if (IsDebuff(activeEffects[i].Type))
             {
                 ApplyModifierForStatus(activeEffects[i], false);
+                ActiveStatusEffect gone = activeEffects[i];
                 activeEffects.RemoveAt(i);
+                NotifyChanged(gone, false);
                 removed++;
                 if (removed >= count) break;
             }
