@@ -99,7 +99,7 @@ private Coroutine fadeCoroutine;
         duckCoroutine = null;
     }
 
-public void PlayTrack(AudioClip newTrack)
+public void PlayTrack(AudioClip newTrack, float startTime = 0f)
 {
     if (audioSource.clip == newTrack)
         return;
@@ -107,10 +107,10 @@ public void PlayTrack(AudioClip newTrack)
     if (fadeCoroutine != null)
         StopCoroutine(fadeCoroutine);
 
-    fadeCoroutine = StartCoroutine(Crossfade(newTrack));
+    fadeCoroutine = StartCoroutine(Crossfade(newTrack, startTime));
 }
 
-private IEnumerator Crossfade(AudioClip newTrack)
+private IEnumerator Crossfade(AudioClip newTrack, float startTime = 0f)
 {
     float startVolume = audioSource.volume;
 
@@ -124,6 +124,7 @@ private IEnumerator Crossfade(AudioClip newTrack)
     audioSource.volume = 0f;
 
     audioSource.clip = newTrack;
+    audioSource.time = Mathf.Clamp(startTime, 0f, Mathf.Max(0f, newTrack.length - 0.1f));
     audioSource.Play();
 
     // Fade IN
