@@ -117,14 +117,36 @@ public class DialogueManager : MonoBehaviour
 
     private void NextLine()
     {
+        DialogueLine finished = currentLines[currentLineIndex];
         currentLineIndex++;
         if (currentLineIndex < currentLines.Count)
         {
+            RunLineEvent(finished);
             ShowLine(currentLines[currentLineIndex]);
         }
         else
         {
             EndDialogue();
+            RunLineEvent(finished);   // after the boxes closed, so e.g. the shop opens on a clean screen
+        }
+    }
+
+    /// <summary>Raised by a line whose event is "Custom Event" (the line's customEventName).</summary>
+    public static event Action<string> OnCustomEvent;
+
+    private void RunLineEvent(DialogueLine line)
+    {
+        switch (line.eventType)
+        {
+            case DialogueEventType.OpenShop:
+                ShopUI ui = ShopUI.Find();
+                if (line.shop == null) Debug.LogWarning("[Dialogue] A line has the event Open Shop but no Shop Data.", this);
+                else if (ui == null) Debug.LogWarning("[Dialogue] No ShopUI in the scene.", this);
+                else ui.Open(line.shop);
+                break;
+            case DialogueEventType.CustomEvent:
+                if (!string.IsNullOrEmpty(line.customEventName)) OnCustomEvent?.Invoke(line.customEventName);
+                break;
         }
     }
 

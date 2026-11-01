@@ -20,6 +20,7 @@ public class BattleTrigger : MonoBehaviour
         // Verifica se o jogador está na área, se a batalha ainda não começou, e se ele apertou a tecla E
         if (isPlayerInRange && !hasTriggered && Input.GetKeyDown(KeyCode.E))
         {
+            Debug.Log("pressed");
             StartBattle();
         }
     }

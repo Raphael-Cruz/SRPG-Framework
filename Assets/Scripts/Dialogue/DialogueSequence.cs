@@ -39,7 +39,24 @@ public class DialogueLine
         return !string.IsNullOrEmpty(localized) ? localized : speakerName;
     }
     
-    public float displayTime = 3f;     
+    public float displayTime = 3f;
+
+    [Header("Evento (opcional)")]
+    [Tooltip("Algo que acontece quando esta fala termina (ao apertar para passar da fala). Se for a última fala, acontece depois que a caixa fecha.")]
+    public DialogueEventType eventType = DialogueEventType.None;
+
+    [Tooltip("Loja a abrir (usado quando o evento é Open Shop).")]
+    public ShopData shop;
+
+    [Tooltip("Nome do evento (usado quando o evento é Custom Event): quem quiser ouvir usa DialogueManager.OnCustomEvent.")]
+    public string customEventName;
+}
+
+public enum DialogueEventType
+{
+    None,
+    OpenShop,
+    CustomEvent
 }
 
 [CreateAssetMenu(fileName = "New Dialogue Sequence", menuName = "SRPG/Dialogue/Sequence")]
