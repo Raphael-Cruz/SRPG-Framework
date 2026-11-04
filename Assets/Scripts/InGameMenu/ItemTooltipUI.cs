@@ -12,9 +12,9 @@ namespace InGameMenu.UI
     public class ItemTooltipUI : MonoBehaviour
     {
         public RectTransform panel;
-        public Text nameText;
-        public Text categoryText;
-        public Text descriptionText;
+        public TMPro.TMP_Text nameText;
+        public TMPro.TMP_Text categoryText;
+        public TMPro.TMP_Text descriptionText;
         public Image accentBar; // thin colored strip along the tooltip's top edge
 
         private void Awake() => Hide();

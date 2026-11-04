@@ -25,7 +25,7 @@ public class NPCDialogueTrigger : MonoBehaviour
             cooldownTimer -= Time.deltaTime;
         }
 
-        if (isPlayerInRange && Input.GetKeyDown(KeyCode.E) && cooldownTimer <= 0f)
+        if (isPlayerInRange && !UIFocus.Blocked && Input.GetKeyDown(KeyCode.E) && cooldownTimer <= 0f)
         {
             if (DialogueManager.Instance != null && !DialogueManager.Instance.IsDialogueActive)
             {

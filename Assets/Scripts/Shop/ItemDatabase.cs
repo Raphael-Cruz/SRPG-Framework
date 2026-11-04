@@ -14,6 +14,11 @@ public class DbItem
     [Tooltip("Classes of our game this item is restricted to (empty = any class).")]
     public string[] @class;        // JSON key: "class"
 
+    [Tooltip("Where it is equipped: Weapon, OffHand, Accessory, Head, Armor, Gloves, Boots. Empty = cannot be equipped.")]
+    public string slot;
+    [Tooltip("Name of the icon sprite in a Resources/ItemIcons folder (empty = the item name).")]
+    public string icon;
+
     public int bonusHP;
     public int bonusSP;
     public int bonusAP;
@@ -38,6 +43,9 @@ class DbItemFile { public DbItem[] item; }
 public static class ItemDatabase
 {
     static TextAsset _source;
+
+    /// <summary>Database used when a caller has none of its own (set by the shop / the menu when they start).</summary>
+    public static TextAsset Fallback;
     static DbItem[] _items = new DbItem[0];
     static Dictionary<string, DbItem> _byName = new Dictionary<string, DbItem>();
 

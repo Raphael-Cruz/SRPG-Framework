@@ -18,7 +18,7 @@ public class BattleTrigger : MonoBehaviour
     private void Update()
     {
         // Verifica se o jogador está na área, se a batalha ainda não começou, e se ele apertou a tecla E
-        if (isPlayerInRange && !hasTriggered && Input.GetKeyDown(KeyCode.E))
+        if (isPlayerInRange && !hasTriggered && !UIFocus.Blocked && Input.GetKeyDown(KeyCode.E))
         {
             Debug.Log("pressed");
             StartBattle();

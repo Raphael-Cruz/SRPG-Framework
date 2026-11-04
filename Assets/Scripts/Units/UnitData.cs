@@ -45,6 +45,15 @@ public class UnitData : ScriptableObject
     public int BonusRES = 0;
     public int BonusMOV = 0;
 
+    [Header("Equipamento")]
+    [Tooltip("Itens que o personagem já usa no começo (nomes do banco de itens; use o botão Search).")]
+    [ItemSearch] public System.Collections.Generic.List<string> StartingEquipment = new System.Collections.Generic.List<string>();
+    [Tooltip("O banco de itens (Assets/Data/items.srpg.json). Preenchido sozinho.")]
+    public TextAsset ItemDatabaseFile;
+
+    /// <summary>Bonus of the worn equipment (PartyEquipment) for one stat.</summary>
+    public int EquipBonus(System.Func<DbItem, int> pick) => PartyEquipment.Bonus(this, pick);
+
     [Header("Regras de Comportamento (IA) - cada regra mostra uma explicação ao ser aberta")]
     [Tooltip("Regras 'se condição então ação', checadas de cima para baixo. A primeira que valer " +
              "substitui o comportamento normal. Ex.: esperar até o round 5, perseguir o líder inimigo.")]
@@ -85,7 +94,7 @@ public class UnitData : ScriptableObject
         return Mathf.Max(1, ap);
     }
 
-    public int MaxHP => CurrentClassStats.HP + BonusHP;
+    public int MaxHP => CurrentClassStats.HP + BonusHP + EquipBonus(i => i.bonusHP);
 
     public int MaxSP
     {
@@ -105,33 +114,33 @@ public class UnitData : ScriptableObject
     }
 
     // STR mapeado diretamente para Attack
-    public int Attack => CurrentClassStats.Strength + BonusSTR;
+    public int Attack => CurrentClassStats.Strength + BonusSTR + EquipBonus(i => i.bonusAttack);
     public int Strength => Attack;
 
     // DEX
-    public int Dexterity => CurrentClassStats.Dexterity + BonusDEX;
+    public int Dexterity => CurrentClassStats.Dexterity + BonusDEX + EquipBonus(i => i.bonusDexterity);
 
     // DEF mapeado para Defense
-    public int Defense => CurrentClassStats.Defense + BonusDEF;
+    public int Defense => CurrentClassStats.Defense + BonusDEF + EquipBonus(i => i.bonusDefense);
 
     // RES (Resistência Mágica / Dano Especial)
-    public int Resistance => CurrentClassStats.Resistance + BonusRES;
+    public int Resistance => CurrentClassStats.Resistance + BonusRES + EquipBonus(i => i.bonusResistance);
 
     // MOV mapeado para MovementRange
-    public int MovementRange => CurrentClassStats.Movement + BonusMOV;
+    public int MovementRange => CurrentClassStats.Movement + BonusMOV + EquipBonus(i => i.bonusMovement);
     public int Movement => MovementRange;
 
     // Velocidade de iniciativa (baseada em DEX e MOV)
-    public int Speed => 5 + (Dexterity / 2);
+    public int Speed => 5 + (Dexterity / 2) + EquipBonus(i => i.bonusInitiative);
 
     // Precisão baseada em DEX
     public int Accuracy => 75 + (Dexterity * 2);
 
     // Esquiva baseada em DEX e MOV
-    public int Avoid => Dexterity + (MovementRange * 2);
+    public int Avoid => Dexterity + (MovementRange * 2) + EquipBonus(i => i.bonusEvasion);
 
     // Chance de Crítico em %
-    public int Crit => CurrentClassStats.Crit;
+    public int Crit => CurrentClassStats.Crit + EquipBonus(i => i.bonusCrit);
 
     // Alcance Mínimo e Máximo (suporta 2-3, 2-4, 1-1, etc.)
     // Close-quarter fighter: can only hit adjacent tiles. Only these units
@@ -208,4 +217,12 @@ public class UnitData : ScriptableObject
                $"Range: {rangeStr}\n" +
                $"Crit: {Crit}%";
     }
+
+#if UNITY_EDITOR
+    void OnValidate()
+    {
+        if (ItemDatabaseFile == null)
+            ItemDatabaseFile = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Data/items.srpg.json");
+    }
+#endif
 }

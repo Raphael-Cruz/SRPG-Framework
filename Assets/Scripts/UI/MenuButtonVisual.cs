@@ -19,7 +19,12 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
     [Tooltip("Sprite opcional quando o botão estiver desativado/não-interativo.")]
     [SerializeField] private Sprite disabledSprite;
 
+    [Tooltip("Size of the button while it is highlighted (1 = no change).")]
+    [SerializeField] private float highlightScale = 1.08f;
+
     private Image targetImage;
+    private Vector3 baseScale = Vector3.one;
+    private bool isFocused = false;     // set by code (e.g. the shop's keyboard focus), without the EventSystem
     private Button button;
 
     private bool isHovered = false;
@@ -29,6 +34,7 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
     {
         targetImage = GetComponent<Image>();
         button = GetComponent<Button>();
+        baseScale = transform.localScale;
 
         if (normalSprite == null && targetImage != null)
         {
@@ -56,7 +62,9 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
     {
         isHovered = false;
         isSelected = false;
+        isFocused = false;
         ApplySprite(normalSprite);
+        transform.localScale = baseScale;
     }
 
     // --- MOUSE HOVER ---
@@ -98,8 +106,17 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
         UpdateVisual();
     }
 
+    /// <summary>Highlights the button from code (glow sprite + a little bigger), like a joystick selection.</summary>
+    public void SetFocused(bool on)
+    {
+        isFocused = on;
+        UpdateVisual();
+    }
+
     private void UpdateVisual()
     {
+        bool lit = (isHovered || isSelected || isFocused) && (button == null || button.interactable);
+        transform.localScale = baseScale * (lit ? highlightScale : 1f);
         if (targetImage == null) return;
 
         // Se o botão não estiver interativo (desabilitado)
@@ -117,7 +134,7 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
         }
 
         // Se estiver com mouse em cima OU selecionado pelo joystick
-        if (isHovered || isSelected)
+        if (isHovered || isSelected || isFocused)
         {
             ApplySprite(highlightedSprite != null ? highlightedSprite : normalSprite);
         }

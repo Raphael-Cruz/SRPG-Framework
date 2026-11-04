@@ -84,7 +84,7 @@ public class DialogueManager : MonoBehaviour
 
     private void Update()
     {
-        if (IsDialogueActive && Input.GetKeyDown(KeyCode.E))
+        if (IsDialogueActive && !UIFocus.Blocked && Input.GetKeyDown(KeyCode.E))
         {
             OnActionPressed();
         }

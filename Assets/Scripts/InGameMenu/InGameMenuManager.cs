@@ -36,11 +36,16 @@ namespace InGameMenu.UI
         [Header("Tabs")]
         public List<MenuTab> tabs = new List<MenuTab>();
         public int defaultTabIndex = 1; // Inventory selected by default, matches reference art
+        [Tooltip("Colour of the active tab's button image (#B38B58, alpha 120). The other tabs get the inactive one.")]
+        public Color activeTabFill = new Color32(0xB3, 0x8B, 0x58, 120);
+        public Color inactiveTabFill = new Color32(0xB3, 0x8B, 0x58, 0);
+        [Tooltip("When 0 or more, only this tab can be shown: the other tab buttons are switched off.")]
+        public int lockedTabIndex = -1;
 
         [Header("Top Bar Resources (gold / essence / keys etc.)")]
-        public Text goldText;
-        public Text essenceText;
-        public Text keysText;
+        public TMPro.TMP_Text goldText;
+        public TMPro.TMP_Text essenceText;
+        public TMPro.TMP_Text keysText;
 
         [Header("Colors")]
         public Color activeTabColor = new Color(0.9f, 0.79f, 0.53f);   // gold-bright
@@ -58,7 +63,25 @@ namespace InGameMenu.UI
                 if (tabs[i].tabButton != null)
                     tabs[i].tabButton.onClick.AddListener(() => SelectTab(index));
             }
-            SelectTab(defaultTabIndex);
+            SelectTab(lockedTabIndex >= 0 ? lockedTabIndex : defaultTabIndex);
+            ApplyTabLock();
+        }
+
+        /// <summary>Only the locked tab stays clickable (call again after changing lockedTabIndex).</summary>
+        public void ApplyTabLock()
+        {
+            for (int i = 0; i < tabs.Count; i++)
+                if (tabs[i].tabButton != null)
+                    tabs[i].tabButton.interactable = lockedTabIndex < 0 || i == lockedTabIndex;
+            if (lockedTabIndex >= 0) { _currentIndex = -1; SelectTab(lockedTabIndex); }
+        }
+
+        /// <summary>Index of the tab with this name (case does not matter), or -1.</summary>
+        public int FindTab(string tabName)
+        {
+            for (int i = 0; i < tabs.Count; i++)
+                if (string.Equals(tabs[i].tabName, tabName, System.StringComparison.OrdinalIgnoreCase)) return i;
+            return -1;
         }
 
         /// <summary>Wires the 5 provided PNGs onto the actual UI Images. Safe to call
@@ -88,6 +111,7 @@ namespace InGameMenu.UI
         public void SelectTab(int index)
         {
             if (index < 0 || index >= tabs.Count || index == _currentIndex) return;
+            if (lockedTabIndex >= 0 && index != lockedTabIndex) return;
             _currentIndex = index;
 
             for (int i = 0; i < tabs.Count; i++)
@@ -99,7 +123,10 @@ namespace InGameMenu.UI
                 if (tabs[i].tabHighlight != null)
                     tabs[i].tabHighlight.color = active ? activeTabColor : new Color(0, 0, 0, 0);
 
-                var label = tabs[i].tabButton != null ? tabs[i].tabButton.GetComponentInChildren<Text>() : null;
+                if (tabs[i].tabButton != null && tabs[i].tabButton.image != null)
+                    tabs[i].tabButton.image.color = active ? activeTabFill : inactiveTabFill;
+
+                var label = tabs[i].tabButton != null ? tabs[i].tabButton.GetComponentInChildren<TMPro.TMP_Text>() : null;
                 if (label != null)
                     label.color = active ? activeTabColor : inactiveTabColor;
             }

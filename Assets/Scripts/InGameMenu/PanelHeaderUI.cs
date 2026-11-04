@@ -11,7 +11,7 @@ namespace InGameMenu.UI
     public class PanelHeaderUI : MonoBehaviour
     {
         public InGameVisualLibrary visuals;
-        public Text titleText;
+        public TMPro.TMP_Text titleText;
         public Image dividerBelowTitle;
         public Button closeButton; // optional, Character/Inventory panels have this, Squad doesn't
 

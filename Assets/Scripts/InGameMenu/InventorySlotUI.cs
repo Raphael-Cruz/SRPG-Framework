@@ -25,10 +25,11 @@ namespace InGameMenu.UI
         public Image slotBackground;   // gets inventorySlotFrame if provided, else flat dark fallback
         public Image itemIcon;         // PLACEHOLDER until item icon PNGs exist (prompt 5.2)
         public Image rarityBorder;     // thin frame recolored per-rarity (color-only, no art yet)
-        public Text quantityText;      // hidden if quantity <= 1
+        public TMPro.TMP_Text quantityText;      // hidden if quantity <= 1
         public GameObject quantityBadge;
 
         private InventoryStack _stack;
+        public InventoryStack Stack => _stack;
         public System.Action<InventoryStack, InventorySlotUI> onHoverEnter;
         public System.Action onHoverExit;
         public System.Action<InventoryStack> onClick;

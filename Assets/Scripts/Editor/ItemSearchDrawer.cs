@@ -17,7 +17,9 @@ public class ItemSearchDrawer : PropertyDrawer
 
     public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
     {
-        var db = (property.serializedObject.targetObject as ShopData)?.itemDatabase;
+        var target = property.serializedObject.targetObject;
+        TextAsset db = target is ShopData sd ? sd.itemDatabase : target is UnitData ud ? ud.ItemDatabaseFile : null;
+        if (db == null) db = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Data/items.srpg.json");
         float line = EditorGUIUtility.singleLineHeight;
 
         var top = new Rect(position.x, position.y, position.width, line);

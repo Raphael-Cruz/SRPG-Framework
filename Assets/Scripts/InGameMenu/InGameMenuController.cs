@@ -1,0 +1,489 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using InGameMenu.Data;
+
+namespace InGameMenu.UI
+{
+    /// <summary>
+    /// Opens / closes the in-game menu and fills it:
+    ///   - only the INVENTORY tab exists for now (the other tabs are switched off);
+    ///   - the SQUAD list shows every playable character, with the portrait, name, class and level of its UnitData;
+    ///   - the inventory grid shows PartyInventory (everything bought in shops), and updates live.
+    /// Put it on an object that is ALWAYS active (e.g. the Canvas) and drag the menu panel into "Menu Root".
+    /// While the menu is open the rest of the game stops reacting (UIFocus). It does not open over the shop
+    /// or over a dialogue.
+    /// </summary>
+    public class InGameMenuController : MonoBehaviour
+    {
+        [Header("Menu")]
+        [Tooltip("The whole in-game menu panel (switched on/off).")]
+        public GameObject menuRoot;
+        public InGameMenuManager manager;
+        [Tooltip("Name of the only tab that can be used for now.")]
+        public string onlyTab = "INVENTORY";
+
+        [Header("Open / close")]
+        public Key openKey = Key.Tab;
+        public Key altOpenKey = Key.I;
+
+        [Header("Squad list")]
+        public Transform squadContainer;
+        public SquadListItemUI squadItemPrefab;
+        [Tooltip("The playable characters, in list order. Filled automatically from Data/Units/PlayerCharacters.")]
+        public List<UnitData> squad = new List<UnitData>();
+        [Tooltip("The center panel that shows the selected character.")]
+        public CharacterPanelUI characterPanel;
+
+        [Header("Inventory")]
+        public InventoryGridUI inventoryGrid;
+        [Tooltip("The item database (Assets/Data/items.srpg.json). Filled automatically.")]
+        public TextAsset itemDatabase;
+        [Tooltip("Picture for items without their own icon (the database has no pictures yet).")]
+        public Sprite defaultItemIcon;
+
+        readonly List<SquadListItemUI> _rows = new List<SquadListItemUI>();
+        readonly List<UnitData> _rowUnits = new List<UnitData>();
+        readonly Dictionary<string, ItemData> _itemCache = new Dictionary<string, ItemData>();
+        bool _open;
+        int _squadIndex;
+        int _openFrame = -1;
+
+        public bool IsOpen => _open;
+
+        void Start()
+        {
+            if (itemDatabase != null && ItemDatabase.Fallback == null) ItemDatabase.Fallback = itemDatabase;
+            if (manager == null && menuRoot != null) manager = menuRoot.GetComponentInChildren<InGameMenuManager>(true);
+            if (menuRoot != null) menuRoot.SetActive(false);
+        }
+
+        void Update()
+        {
+            Keyboard kb = Keyboard.current; Gamepad pad = Gamepad.current;
+            bool toggle = (kb != null && ((openKey != Key.None && kb[openKey].wasPressedThisFrame) ||
+                                          (altOpenKey != Key.None && kb[altOpenKey].wasPressedThisFrame)))
+                          || (pad != null && pad.startButton.wasPressedThisFrame);
+            if (toggle) { if (_open) Close(); else Open(); return; }
+            if (!_open || Time.frameCount == _openFrame || _rows.Count == 0) return;
+
+            Vector2Int d = ReadDirection(kb, pad);
+            if (d != Vector2Int.zero) Move(d);
+            bool confirm = (kb != null && kb.eKey.wasPressedThisFrame) || (pad != null && pad.buttonSouth.wasPressedThisFrame);
+            if (confirm) Confirm();
+        }
+
+        // ------------------------------------------------------------------ keyboard / joystick focus
+        // Squad list  <A/D>  Character panel (left column <A/D> right column)  <A/D>  Inventory grid.
+        // W/S move inside a panel (and in the grid's rows); E: in the character panel takes the item off,
+        // in the inventory equips the item on the selected character.
+
+        enum Area { Squad, Character, Inventory }
+        Area _area = Area.Squad;
+        int _charCol, _charRow, _invIndex;
+        bool _stickHeld;
+        Image _focusGlow;
+
+        [Header("Focus glow (character slots / inventory cells)")]
+        public Color focusGlowColor = new Color32(0xE8, 0xB8, 0x5A, 0xFF);
+        [Tooltip("How far the glow goes beyond the focused slot, in pixels.")]
+        public float focusGlowPad = 10f;
+
+        Vector2Int ReadDirection(Keyboard kb, Gamepad pad)
+        {
+            int x = 0, y = 0;
+            if (kb != null)
+            {
+                if (kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame) x = -1;
+                if (kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame) x = 1;
+                if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) y = 1;
+                if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) y = -1;
+            }
+            if (pad != null)
+            {
+                if (pad.dpad.left.wasPressedThisFrame) x = -1;
+                if (pad.dpad.right.wasPressedThisFrame) x = 1;
+                if (pad.dpad.up.wasPressedThisFrame) y = 1;
+                if (pad.dpad.down.wasPressedThisFrame) y = -1;
+                Vector2 st = pad.leftStick.ReadValue();                  // the stick moves one step per push
+                bool held = st.magnitude > 0.6f;
+                if (held && !_stickHeld)
+                {
+                    if (Mathf.Abs(st.x) > Mathf.Abs(st.y)) x = st.x > 0 ? 1 : -1; else y = st.y > 0 ? 1 : -1;
+                }
+                _stickHeld = held;
+            }
+            return new Vector2Int(x, y);
+        }
+
+        // the two columns of the character panel, each from top to bottom (split by their position on screen)
+        List<List<EquipSlot>> CharacterColumns()
+        {
+            var cols = new List<List<EquipSlot>> { new List<EquipSlot>(), new List<EquipSlot>() };
+            if (characterPanel == null) return cols;
+            var rects = characterPanel.SlotRects;
+            if (rects.Count == 0) return cols;
+            var panelRt = (RectTransform)characterPanel.transform;
+            float mid = panelRt.TransformPoint(panelRt.rect.center).x;
+            foreach (var kv in rects) cols[kv.Value.position.x < mid ? 0 : 1].Add(kv.Key);
+            foreach (var c in cols) c.Sort((a, b) => rects[b].position.y.CompareTo(rects[a].position.y));
+            return cols;
+        }
+
+        int InventoryColumns()
+        {
+            var slots = inventoryGrid != null ? inventoryGrid.Slots : null;
+            if (slots == null || slots.Count == 0) return 1;
+            // a grid with a fixed column count says it directly
+            var grid = inventoryGrid.GetComponent<GridLayoutGroup>();
+            if (grid != null && grid.constraint == GridLayoutGroup.Constraint.FixedColumnCount) return Mathf.Max(1, grid.constraintCount);
+            // otherwise count the cells of the first row (after the layout has placed them)
+            Canvas.ForceUpdateCanvases();
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)inventoryGrid.transform);
+            float y0 = slots[0].transform.position.y; int n = 0;
+            foreach (var sl in slots) { if (Mathf.Abs(sl.transform.position.y - y0) < 1f) n++; else break; }
+            return Mathf.Max(1, n);
+        }
+
+        void Move(Vector2Int d)
+        {
+            switch (_area)
+            {
+                case Area.Squad:
+                    if (d.y != 0) SelectSquad(Mathf.Clamp(_squadIndex - d.y, 0, _rows.Count - 1));
+                    else if (d.x > 0) { _area = Area.Character; _charCol = 0; _charRow = 0; }
+                    break;
+
+                case Area.Character:
+                {
+                    var cols = CharacterColumns();
+                    if (d.y != 0) _charRow -= d.y;
+                    else if (d.x < 0) { if (_charCol == 0) _area = Area.Squad; else _charCol = 0; }
+                    else if (d.x > 0) { if (_charCol == 1 || cols[1].Count == 0) { _area = Area.Inventory; _invIndex = 0; } else _charCol = 1; }
+                    if (_area == Area.Character && cols[_charCol].Count > 0) _charRow = Mathf.Clamp(_charRow, 0, cols[_charCol].Count - 1);
+                    break;
+                }
+
+                case Area.Inventory:
+                {
+                    int cols = InventoryColumns(), count = inventoryGrid != null ? inventoryGrid.Slots.Count : 0;
+                    if (count == 0) { _area = Area.Character; _charCol = 1; break; }
+                    int col = _invIndex % cols;
+                    if (d.x < 0 && col == 0) { _area = Area.Character; _charCol = 1; break; }
+                    int next = _invIndex + d.x - d.y * cols;
+                    if (next >= 0 && next < count) _invIndex = next;
+                    inventoryGrid.EnsureVisible(_invIndex);              // the ScrollRect follows the focus
+                    break;
+                }
+            }
+            UpdateFocusVisual();
+        }
+
+        void Confirm()
+        {
+            if (_area == Area.Character)
+            {
+                var cols = CharacterColumns();
+                if (_charCol < cols.Count && _charRow < cols[_charCol].Count) OnSlotClick(cols[_charCol][_charRow]);
+            }
+            else if (_area == Area.Inventory && inventoryGrid != null && _invIndex < inventoryGrid.Slots.Count)
+            {
+                OnInventoryClick(inventoryGrid.Slots[_invIndex].Stack);
+            }
+            UpdateFocusVisual();
+        }
+
+        RectTransform FocusedRect()
+        {
+            if (_area == Area.Character)
+            {
+                var cols = CharacterColumns();
+                if (_charCol < cols.Count && _charRow < cols[_charCol].Count) return characterPanel.SlotRects[cols[_charCol][_charRow]];
+            }
+            else if (_area == Area.Inventory && inventoryGrid != null && _invIndex < inventoryGrid.Slots.Count)
+                return (RectTransform)inventoryGrid.Slots[_invIndex].transform;
+            return null;
+        }
+
+        // the golden glow sits on the focused slot / cell (the squad row has its own glow);
+        // in the inventory the focused item also shows its tooltip
+        void UpdateFocusVisual()
+        {
+            RectTransform target = FocusedRect();
+            if (_focusGlow == null && target != null)
+            {
+                var go = new GameObject("MenuFocusGlow", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                go.GetComponent<LayoutElement>().ignoreLayout = true;
+                _focusGlow = go.GetComponent<Image>();
+                _focusGlow.sprite = SquadListItemUI.SharedGlowSprite; _focusGlow.type = Image.Type.Sliced;
+                _focusGlow.raycastTarget = false;
+            }
+            if (_focusGlow != null)
+            {
+                _focusGlow.enabled = target != null;
+                if (target != null)
+                {
+                    var rt = _focusGlow.rectTransform;
+                    rt.SetParent(target, false);
+                    rt.SetAsLastSibling();
+                    rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                    rt.offsetMin = new Vector2(-focusGlowPad, -focusGlowPad); rt.offsetMax = new Vector2(focusGlowPad, focusGlowPad);
+                    _focusGlow.color = focusGlowColor;
+                }
+            }
+            if (inventoryGrid != null && inventoryGrid.tooltip != null)
+            {
+                InventoryStack st = _area == Area.Inventory && _invIndex < inventoryGrid.Slots.Count ? inventoryGrid.Slots[_invIndex].Stack : null;
+                if (st != null && st.item != null) inventoryGrid.tooltip.Show(st.item, target);
+                else inventoryGrid.tooltip.Hide();
+            }
+        }
+
+        public void Open()
+        {
+            if (_open || menuRoot == null) return;
+            if (UIFocus.AnyOpen) return;                                                     // the shop is open
+            if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return;
+
+            _open = true;
+            menuRoot.SetActive(true);
+            if (inventoryGrid == null) inventoryGrid = menuRoot.GetComponentInChildren<InventoryGridUI>(true);
+            if (characterPanel == null) characterPanel = menuRoot.GetComponentInChildren<CharacterPanelUI>(true);
+            UIFocus.Push(this);
+            if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= Close; InputManager.Instance.CancelPressed += Close; }
+
+            if (manager != null)
+            {
+                int tab = manager.FindTab(onlyTab);
+                if (tab >= 0) { manager.lockedTabIndex = tab; manager.ApplyTabLock(); }
+            }
+            _openFrame = Time.frameCount;
+            RefreshSquad();
+            SelectSquad(0);                       // the menu opens on the first character
+            _area = Area.Squad;
+            RefreshInventory();
+            PartyInventory.Changed -= RefreshInventory;
+            PartyInventory.Changed += RefreshInventory;
+            if (inventoryGrid != null) inventoryGrid.onSlotClick = OnInventoryClick;
+            if (characterPanel != null)
+            {
+                characterPanel.SlotClicked -= OnSlotClick; characterPanel.SlotClicked += OnSlotClick;
+                if (characterPanel.defaultItemIcon == null) characterPanel.defaultItemIcon = defaultItemIcon;
+            }
+        }
+
+        public void Close()
+        {
+            if (!_open) return;
+            _open = false;
+            PartyInventory.Changed -= RefreshInventory;
+            if (characterPanel != null) characterPanel.SlotClicked -= OnSlotClick;
+            if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= Close;
+            if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
+            if (_focusGlow != null) { _focusGlow.transform.SetParent(transform, false); _focusGlow.enabled = false; }
+            if (menuRoot != null) menuRoot.SetActive(false);
+            UIFocus.Pop(this);
+        }
+
+        void OnDisable() { if (_open) Close(); }
+
+        // ------------------------------------------------------------------ squad
+
+        void RefreshSquad()
+        {
+            if (squadContainer == null || squadItemPrefab == null) return;
+            squadContainer = RowsParent(squadContainer);
+            foreach (var r in _rows) if (r != null) Destroy(r.gameObject);
+            _rows.Clear(); _rowUnits.Clear();
+            // a row placed in the container by hand (used as the template) is hidden, not destroyed
+            foreach (Transform child in squadContainer)
+                if (child.GetComponent<SquadListItemUI>() != null) child.gameObject.SetActive(false);
+
+            foreach (UnitData u in squad)
+            {
+                if (u == null) continue;
+                SquadListItemUI row = Instantiate(squadItemPrefab, squadContainer);
+                row.gameObject.SetActive(true);
+                row.Bind(u);
+                int index = _rows.Count;
+                if (row.selectButton != null) row.selectButton.onClick.AddListener(() => SelectSquad(index));   // a click selects too
+                _rows.Add(row); _rowUnits.Add(u);
+            }
+            PlaceSquadRows();
+        }
+
+        [Tooltip("Space between squad rows (can be negative to overlap the frames a little).")]
+        public float squadSpacing = 2f;
+        [Tooltip("Room inside the container: left/right (the rows stay centered) and top.")]
+        public float squadPaddingSides = 12f, squadPaddingTop = 10f;
+        [Tooltip("Horizontal position of every squad row (Pos X of its Rect Transform).")]
+        public float squadRowX = -41.4f;
+        [Tooltip("Height of one squad row. 0 = the height of the row prefab.")]
+        public float squadRowHeight = 0f;
+
+        // Stacks the rows top to bottom INSIDE the container, by placing them directly (no layout group is added,
+        // so the container keeps its place in the squad panel's own layout). A layout group you put on the
+        // container yourself is respected instead.
+        // the rows are born inside the panel called "ConteinerPanel" / "ContainerPanel" (searched under the assigned
+        // Squad Container, which may be the whole squad panel); if there is none, inside the assigned object itself
+        static Transform RowsParent(Transform t)
+        {
+            if (IsContainerName(t.name)) return t;
+            foreach (Transform c in t.GetComponentsInChildren<Transform>(true))
+                if (IsContainerName(c.name)) return c;
+            return t;
+        }
+        static bool IsContainerName(string n)
+        {
+            n = n.Replace(" ", "").ToLowerInvariant();
+            return n == "conteinerpanel" || n == "containerpanel";
+        }
+
+        void PlaceSquadRows()
+        {
+            if (squadContainer.GetComponent<UnityEngine.UI.LayoutGroup>() != null) return;
+            var box = (RectTransform)squadContainer;
+            float room = box.rect.width - 2f * squadPaddingSides;
+            float y = -squadPaddingTop;
+            foreach (SquadListItemUI row in _rows)
+            {
+                var rt = (RectTransform)row.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 1f);
+                if (squadRowHeight > 0f) rt.sizeDelta = new Vector2(rt.sizeDelta.x, squadRowHeight);
+                Canvas.ForceUpdateCanvases();
+
+                // what the row really draws (its frame, portrait, texts...), which can be bigger or shifted from its own box
+                Rect b = DrawnBounds(rt);
+                // rows are shown at their own size (1:1:1); the step between rows is the one of a row fitted
+                // to the container width (the spacing the user liked)
+                float fit = b.width > room && b.width > 1f ? room / b.width : 1f;
+                row.SetBaseScale(Vector3.one);
+                row.FitGlow(b);
+                // centered left/right, its drawn top on the current line
+                rt.anchoredPosition = new Vector2(squadRowX, y - b.yMax * fit);
+                y -= b.height * fit + squadSpacing;
+            }
+        }
+
+        // bounds (in the row's own space) of the visible pictures/texts of a row, ignoring the selection glow
+        static Rect DrawnBounds(RectTransform row)
+        {
+            bool any = false; Vector2 min = Vector2.zero, max = Vector2.zero;
+            var corners = new Vector3[4];
+            foreach (var g in row.GetComponentsInChildren<UnityEngine.UI.Graphic>(false))
+            {
+                if (!g.enabled || g.name == "SelectedGlow") continue;
+                g.rectTransform.GetWorldCorners(corners);
+                foreach (Vector3 c in corners)
+                {
+                    Vector2 p = row.InverseTransformPoint(c);
+                    if (!any) { min = max = p; any = true; }
+                    else { min = Vector2.Min(min, p); max = Vector2.Max(max, p); }
+                }
+            }
+            return any ? Rect.MinMaxRect(min.x, min.y, max.x, max.y) : row.rect;
+        }
+
+        void SelectSquad(int i)
+        {
+            if (i < 0 || i >= _rows.Count) return;
+            _squadIndex = i;
+            for (int k = 0; k < _rows.Count; k++) _rows[k].SetSelected(k == i);
+            if (characterPanel != null) characterPanel.Display(_rowUnits[i]);
+        }
+
+        // ------------------------------------------------------------------ equipment
+
+        UnitData Selected => _squadIndex >= 0 && _squadIndex < _rowUnits.Count ? _rowUnits[_squadIndex] : null;
+
+        // click on an inventory item: the selected character wears it (the old one goes back to the inventory)
+        void OnInventoryClick(InventoryStack stack)
+        {
+            if (stack == null || stack.item == null || Selected == null) return;
+            if (PartyEquipment.Equip(Selected, stack.item.itemId)) RefreshAfterEquip();
+        }
+
+        // click on a slot of the character: the item is taken off
+        void OnSlotClick(EquipSlot slot)
+        {
+            if (Selected != null && PartyEquipment.Unequip(Selected, slot)) RefreshAfterEquip();
+        }
+
+        void RefreshAfterEquip()
+        {
+            if (characterPanel != null) characterPanel.Display(Selected);
+            if (_squadIndex < _rows.Count)
+            {
+                SquadListItemUI row = _rows[_squadIndex];
+                row.Bind(Selected);                                                  // HP may have changed
+                int idx = _squadIndex;
+                if (row.selectButton != null) row.selectButton.onClick.AddListener(() => SelectSquad(idx));
+                row.SetSelected(true);
+            }
+            if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
+        }
+
+        // ------------------------------------------------------------------ inventory
+
+        void RefreshInventory()
+        {
+            if (inventoryGrid == null) return;
+            var stacks = new List<InventoryStack>();
+            foreach (PartyInventory.Entry e in PartyInventory.Items)
+                stacks.Add(new InventoryStack { item = ItemFor(e.itemName), quantity = e.quantity });
+            inventoryGrid.Populate(stacks);
+            if (inventoryGrid.Slots.Count == 0)
+                Debug.LogWarning("[InGameMenu] The inventory grid made no cells: give its InventoryGridUI the Background / Item / Empty prefabs and Default Slots > 0.", inventoryGrid);
+            if (_open) UpdateFocusVisual();       // the cells were rebuilt: put the glow back on the focused one
+        }
+
+        // the grid shows ItemData: one is made (once) for each database item that is in the inventory
+        ItemData ItemFor(string itemName)
+        {
+            if (_itemCache.TryGetValue(itemName, out ItemData cached)) return cached;
+            DbItem db = ItemDatabase.Find(itemDatabase, itemName);
+            var item = ScriptableObject.CreateInstance<ItemData>();
+            item.name = itemName;
+            item.itemId = itemName;
+            item.displayName = db != null ? db.name : itemName;
+            item.description = db != null ? db.description : "";
+            item.icon = db != null ? ItemIcons.Get(db, defaultItemIcon) : defaultItemIcon;
+            item.category = ItemCategory.Material;
+            if (PartyEquipment.TryGetSlot(db, out EquipSlot es))
+                item.category = es == EquipSlot.Weapon ? ItemCategory.Weapon : es == EquipSlot.Accessory ? ItemCategory.Accessory : ItemCategory.Armor;
+            item.rarity = ItemRarity.Common;
+            item.isStackable = true;
+            item.maxStack = 999;
+            if (db != null)
+            {
+                item.strBonus = db.bonusAttack; item.magBonus = db.bonusMagic; item.dexBonus = db.bonusDexterity;
+                item.defBonus = db.bonusDefense; item.resBonus = db.bonusResistance;
+            }
+            _itemCache[itemName] = item;
+            return item;
+        }
+
+        void OnDestroy()
+        {
+            foreach (var it in _itemCache.Values) if (it != null) Destroy(it);
+        }
+
+#if UNITY_EDITOR
+        const string DefaultDatabase = "Assets/Data/items.srpg.json";
+        const string PlayerFolder = "Assets/Data/Units/PlayerCharacters";
+
+        void Reset() { AutoFill(); }
+        void OnValidate() { AutoFill(); }
+
+        void AutoFill()
+        {
+            if (itemDatabase == null) itemDatabase = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(DefaultDatabase);
+            if (squad != null && squad.Count == 0 && UnityEditor.AssetDatabase.IsValidFolder(PlayerFolder))
+                foreach (string guid in UnityEditor.AssetDatabase.FindAssets("t:UnitData", new[] { PlayerFolder }))
+                    squad.Add(UnityEditor.AssetDatabase.LoadAssetAtPath<UnitData>(UnityEditor.AssetDatabase.GUIDToAssetPath(guid)));
+        }
+#endif
+    }
+}

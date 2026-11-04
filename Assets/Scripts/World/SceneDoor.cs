@@ -80,7 +80,7 @@ public class SceneDoor : MonoBehaviour
     {
         if (!playerInside || useOnEnter || busy) return;
         if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return;
-        if (Input.GetKeyDown(actionKey) || (gamepadKey != KeyCode.None && Input.GetKeyDown(gamepadKey))) Use();
+        if (!UIFocus.Blocked && (Input.GetKeyDown(actionKey) || (gamepadKey != KeyCode.None && Input.GetKeyDown(gamepadKey)))) Use();
     }
 
     private static bool IsPlayer(Collider other)

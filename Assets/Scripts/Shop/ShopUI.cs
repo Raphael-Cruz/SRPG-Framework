@@ -4,6 +4,7 @@ using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
@@ -87,6 +88,9 @@ public class ShopUI : MonoBehaviour
     ListSelectorNavigator _navigator;
     readonly List<Row> _rows = new List<Row>();
     int _index = -1;
+    bool _onButtons;          // E on an item moved the focus to Buy / Cancel
+    int _button;              // 0 = Buy, 1 = Cancel
+    int _openFrame = -1;
     readonly List<Behaviour> _locked = new List<Behaviour>();
 
     public bool IsOpen => window != null && window.activeSelf;
@@ -128,6 +132,7 @@ public class ShopUI : MonoBehaviour
             return;
         }
         _shop = shop;
+        if (shop.itemDatabase != null && ItemDatabase.Fallback == null) ItemDatabase.Fallback = shop.itemDatabase;
         if (testMoney > 0) PlayerWallet.EnsureInitialized(testMoney);
 
         _opening = true;
@@ -156,8 +161,10 @@ public class ShopUI : MonoBehaviour
                   + " | rows " + (shop.entries != null ? shop.entries.Count : 0), this);
         PlayerWallet.OnChanged -= OnMoneyChanged;
         PlayerWallet.OnChanged += OnMoneyChanged;
-        if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= Close; InputManager.Instance.CancelPressed += Close; }
-        if (lockPlayerWhileOpen) LockPlayer(true);
+        if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= OnCancel; InputManager.Instance.CancelPressed += OnCancel; }
+        _openFrame = Time.frameCount;
+        _onButtons = false;
+        UIFocus.Push(this);          // the rest of the game stops reacting (NPCs, doors, walking)
 
         if (titleText != null) titleText.text = shop.title.Current;
         if (priceTMP != null) priceTMP.text = PriceWord.Current;
@@ -177,10 +184,11 @@ public class ShopUI : MonoBehaviour
     {
         if (!IsOpen) return;
         PlayerWallet.OnChanged -= OnMoneyChanged;
-        if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= Close;
+        if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= OnCancel;
+        LeaveButtons();
         if (_navigator != null) _navigator.End();
         if (window != null) window.SetActive(false);
-        if (lockPlayerWhileOpen) LockPlayer(false);
+        UIFocus.Pop(this);
         _shop = null;
         onClosed.Invoke();
     }
@@ -273,10 +281,70 @@ public class ShopUI : MonoBehaviour
         ShowDetails(_rows[i]);
     }
 
+    // Enter / a click on a row only selects it: buying happens ONLY through the Buy button (E on it, or a click)
     void HandleConfirmed(int i)
     {
         HandleSelected(i);
-        Buy();
+    }
+
+    // ------------------------------------------------------------------ keyboard: list -> Buy / Cancel
+
+    void Update()
+    {
+        if (!IsOpen || Time.frameCount == _openFrame) return;      // the E that opened the shop does not count
+        Keyboard kb = Keyboard.current;
+        if (kb == null) return;
+        bool e = kb.eKey.wasPressedThisFrame;
+
+        if (!_onButtons)
+        {
+            if (e && _index >= 0 && _index < _rows.Count) EnterButtons();
+            return;
+        }
+        bool sw = kb.aKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame
+               || kb.wKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
+        if (sw) FocusButton(_button == 0 ? 1 : 0);
+        if (e)
+        {
+            if (_button == 0) Buy();
+            LeaveButtons();                    // after buying (or cancelling) the selector goes back to the item list
+        }
+    }
+
+    void EnterButtons()
+    {
+        _onButtons = true;
+        if (_navigator != null) _navigator.enabled = false;              // the list stops moving; the selector stays on the item
+        FocusButton(buyButton != null && buyButton.interactable ? 0 : 1);
+    }
+
+    void LeaveButtons()
+    {
+        if (!_onButtons) return;
+        _onButtons = false;
+        SetButtonFocus(buyButton, false); SetButtonFocus(cancelButton, false);
+        if (_navigator != null) _navigator.enabled = true;
+    }
+
+    void FocusButton(int which)
+    {
+        _button = which;
+        SetButtonFocus(buyButton, which == 0);
+        SetButtonFocus(cancelButton, which == 1);
+    }
+
+    static void SetButtonFocus(Button b, bool on)
+    {
+        if (b == null) return;
+        var v = b.GetComponent<MenuButtonVisual>();
+        if (v != null) v.SetFocused(on);
+    }
+
+    // cancel key: from the buttons back to the list; from the list it closes the shop
+    void OnCancel()
+    {
+        if (_onButtons) LeaveButtons();
+        else Close();
     }
 
     // ------------------------------------------------------------------ details
