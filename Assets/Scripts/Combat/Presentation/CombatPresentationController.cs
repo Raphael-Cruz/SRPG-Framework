@@ -312,8 +312,14 @@ public class CombatPresentationController : MonoBehaviour
         }
     }
 
+    private bool pendingMiss;
+
+    /// <summary>The coming attack misses: the hit events do not make the defender react.</summary>
+    public void SetMiss(bool miss) { pendingMiss = miss; }
+
     private void PlayImpact(float intensity)
     {
+        if (pendingMiss) return;            // missed: no flinch, no shake, no hit sound
         ImpactProfile profile = CurrentProfile();
 
         if (profile == null) return;

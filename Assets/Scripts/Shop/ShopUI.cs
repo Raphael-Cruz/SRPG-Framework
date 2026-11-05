@@ -132,6 +132,7 @@ public class ShopUI : MonoBehaviour
             return;
         }
         _shop = shop;
+        ItemDatabase.Invalidate();             // always the current prices / names of the item database
         if (shop.itemDatabase != null && ItemDatabase.Fallback == null) ItemDatabase.Fallback = shop.itemDatabase;
         if (testMoney > 0) PlayerWallet.EnsureInitialized(testMoney);
 

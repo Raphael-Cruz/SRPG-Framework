@@ -51,6 +51,45 @@ public class UnitData : ScriptableObject
     [Tooltip("O banco de itens (Assets/Data/items.srpg.json). Preenchido sozinho.")]
     public TextAsset ItemDatabaseFile;
 
+    [Header("Tipo de dano e de armadura (sem equipamento)")]
+    [Tooltip("Como esta unidade ataca quando não tem arma equipada (garras = Corte, chifres = Perfuração, socos/patas = Impacto).")]
+    public DamageKind NaturalDamageType = DamageKind.Slashing;
+    [Tooltip("A proteção desta unidade quando não tem armadura equipada (pele/couro = None ou Light, carapaça = Medium/Heavy).")]
+    public ArmorKind NaturalArmor = ArmorKind.None;
+
+    /// <summary>Damage type of the attacks: the worn weapon's, else the natural one.</summary>
+    public DamageKind AttackDamageType
+    {
+        get
+        {
+            DbItem w = PartyEquipment.Get(this, EquipSlot.Weapon);
+            return w != null && DamageMatchup.TryParse(w.damageType, out DamageKind d) ? d : NaturalDamageType;
+        }
+    }
+
+    /// <summary>Armor type: the worn armor's, else the natural one.</summary>
+    public ArmorKind ArmorType
+    {
+        get
+        {
+            DbItem a = PartyEquipment.Get(this, EquipSlot.Armor);
+            return a != null && DamageMatchup.TryParse(a.armorType, out ArmorKind k) ? k : NaturalArmor;
+        }
+    }
+
+    /// <summary>Damage range of the worn weapon, added to every hit (0 / 0 without a weapon).</summary>
+    // a "one or two hands" weapon hits harder when the Off Hand is free
+    bool UsesTwoHandDamage
+    {
+        get
+        {
+            DbItem w = PartyEquipment.Get(this, EquipSlot.Weapon);
+            return w != null && w.twoHandDamageMax > 0 && PartyEquipment.Get(this, EquipSlot.OffHand) == null;
+        }
+    }
+    public int WeaponDamageMin => UsesTwoHandDamage ? PartyEquipment.Get(this, EquipSlot.Weapon).twoHandDamageMin : EquipBonus(i => i.damageMin);
+    public int WeaponDamageMax => Mathf.Max(WeaponDamageMin, UsesTwoHandDamage ? PartyEquipment.Get(this, EquipSlot.Weapon).twoHandDamageMax : EquipBonus(i => i.damageMax));
+
     /// <summary>Bonus of the worn equipment (PartyEquipment) for one stat.</summary>
     public int EquipBonus(System.Func<DbItem, int> pick) => PartyEquipment.Bonus(this, pick);
 
@@ -134,10 +173,10 @@ public class UnitData : ScriptableObject
     public int Speed => 5 + (Dexterity / 2) + EquipBonus(i => i.bonusInitiative);
 
     // Precisão baseada em DEX
-    public int Accuracy => 75 + (Dexterity * 2);
+    public int Accuracy => 85 + (Dexterity * 2) + EquipBonus(i => i.hitBonus);
 
     // Esquiva baseada em DEX e MOV
-    public int Avoid => Dexterity + (MovementRange * 2) + EquipBonus(i => i.bonusEvasion);
+    public int Avoid => Dexterity + MovementRange + EquipBonus(i => i.bonusEvasion);
 
     // Chance de Crítico em %
     public int Crit => CurrentClassStats.Crit + EquipBonus(i => i.bonusCrit);
@@ -147,8 +186,23 @@ public class UnitData : ScriptableObject
     // trigger opportunity attacks.
     public bool IsMelee => MaxAttackRange <= 1;
 
-    public int MinAttackRange =>Mathf.Max(1, CurrentClassStats.MinRange);
-    public int MaxAttackRange => Mathf.Max(MinAttackRange, CurrentClassStats.MaxRange);
+    // the worn weapon's reach replaces the class's when it has one (bows 2~3, spears 1~2...)
+    public int MinAttackRange
+    {
+        get
+        {
+            DbItem w = PartyEquipment.Get(this, EquipSlot.Weapon);
+            return w != null && w.rangeMax > 0 ? Mathf.Max(1, w.rangeMin) : Mathf.Max(1, CurrentClassStats.MinRange);
+        }
+    }
+    public int MaxAttackRange
+    {
+        get
+        {
+            DbItem w = PartyEquipment.Get(this, EquipSlot.Weapon);
+            return Mathf.Max(MinAttackRange, w != null && w.rangeMax > 0 ? w.rangeMax : CurrentClassStats.MaxRange);
+        }
+    }
 
     // Mantém compatibilidade com código legado que consulta apenas AttackRange
     public int AttackRange => MaxAttackRange;

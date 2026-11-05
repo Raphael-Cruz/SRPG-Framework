@@ -129,18 +129,46 @@ namespace InGameMenu.UI
                 kv.Value.enabled = sp != null;
             }
 
-            // stats already include the equipment; the part that comes from it is shown as (+n)
-            int hp = u.MaxHP;
-            if (hpValue != null) hpValue.text = $"{hp}/{hp}" + BonusTag(u.EquipBonus(i => i.bonusHP));
-            if (movValue != null) movValue.text = WithBonus(u.Movement, u.EquipBonus(i => i.bonusMovement));
-            if (initValue != null) initValue.text = WithBonus(u.Speed, u.EquipBonus(i => i.bonusInitiative));
-            if (evaValue != null) evaValue.text = WithBonus(u.Avoid, u.EquipBonus(i => i.bonusEvasion), "%");
-            if (critValue != null) critValue.text = WithBonus(u.Crit, u.EquipBonus(i => i.bonusCrit), "%");
-            if (strValue != null) strValue.text = WithBonus(u.Strength, u.EquipBonus(i => i.bonusAttack));
+            // stats already include the equipment; the part that comes from it is shown as (+n).
+            // During an equip preview each stat shows "now -> after" (green better, red worse).
+            Stats now = Stats.Of(u);
+            bool cmp = _before.HasValue;
+            Stats b = cmp ? _before.Value : now;
+            if (hpValue != null) hpValue.text = cmp ? Cmp(b.hp, now.hp) : $"{now.hp}/{now.hp}" + BonusTag(u.EquipBonus(i => i.bonusHP));
+            if (movValue != null) movValue.text = cmp ? Cmp(b.mov, now.mov) : WithBonus(now.mov, u.EquipBonus(i => i.bonusMovement));
+            if (initValue != null) initValue.text = cmp ? Cmp(b.init, now.init) : WithBonus(now.init, u.EquipBonus(i => i.bonusInitiative));
+            if (evaValue != null) evaValue.text = cmp ? Cmp(b.eva, now.eva, "%") : WithBonus(now.eva, u.EquipBonus(i => i.bonusEvasion), "%");
+            if (critValue != null) critValue.text = cmp ? Cmp(b.crit, now.crit, "%") : WithBonus(now.crit, u.EquipBonus(i => i.bonusCrit), "%");
+            if (strValue != null) strValue.text = cmp ? Cmp(b.str, now.str) : WithBonus(now.str, u.EquipBonus(i => i.bonusAttack));
             if (magValue != null) magValue.text = "-";          // no magic stat in the class data yet
-            if (dexValue != null) dexValue.text = WithBonus(u.Dexterity, u.EquipBonus(i => i.bonusDexterity));
-            if (defValue != null) defValue.text = WithBonus(u.Defense, u.EquipBonus(i => i.bonusDefense));
-            if (resValue != null) resValue.text = WithBonus(u.Resistance, u.EquipBonus(i => i.bonusResistance));
+            if (dexValue != null) dexValue.text = cmp ? Cmp(b.dex, now.dex) : WithBonus(now.dex, u.EquipBonus(i => i.bonusDexterity));
+            if (defValue != null) defValue.text = cmp ? Cmp(b.def, now.def) : WithBonus(now.def, u.EquipBonus(i => i.bonusDefense));
+            if (resValue != null) resValue.text = cmp ? Cmp(b.res, now.res) : WithBonus(now.res, u.EquipBonus(i => i.bonusResistance));
+        }
+
+        /// <summary>The stats shown in the panel, at one moment (used to compare before / after an equip preview).</summary>
+        public struct Stats
+        {
+            public int hp, mov, init, eva, crit, str, dex, def, res;
+            public static Stats Of(UnitData u) => new Stats
+            {
+                hp = u.MaxHP, mov = u.Movement, init = u.Speed, eva = u.Avoid, crit = u.Crit,
+                str = u.Strength, dex = u.Dexterity, def = u.Defense, res = u.Resistance
+            };
+        }
+
+        [Tooltip("Colour of a stat that gets WORSE in an equip preview.")]
+        public Color worseColor = new Color32(0xE0, 0x6A, 0x5A, 0xFF);
+        private Stats? _before;
+
+        /// <summary>Shows the character with "now -> after" values: 'before' = the stats before the change being previewed.</summary>
+        public void DisplayCompare(UnitData u, Stats before) { _before = before; Display(u); _before = null; }
+
+        private string Cmp(int before, int after, string suffix = "")
+        {
+            if (before == after) return after + suffix;
+            string col = ColorUtility.ToHtmlStringRGB(after > before ? bonusColor : worseColor);
+            return before + suffix + " <color=#" + col + ">\u2192 " + after + suffix + "</color>";
         }
 
         public void Display(CharacterData c)

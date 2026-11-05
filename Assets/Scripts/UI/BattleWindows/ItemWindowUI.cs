@@ -9,8 +9,8 @@ using UnityEngine.UI;
 // description area (icon, name, description). Same setup as SkillWindowUI; the slot
 // prefab needs no script (SlotAutoBind.Fill writes into it).
 //
-// Choosing an item raises OnItemChosen. Items have no battle effect data yet (heal
-// amount, buff...), so nothing is consumed until something handles that event.
+// It lists the USABLE items of the party inventory (PartyInventory): the database items whose "useEffect" is set
+// (Item Editor). Choosing one calls the callback given to Open (UnitActionController picks the target and uses it).
 public class ItemWindowUI : MonoBehaviour
 {
     public static ItemWindowUI Instance { get; private set; }
@@ -37,14 +37,15 @@ public class ItemWindowUI : MonoBehaviour
 
     private static readonly LocalizedText NoItems = new LocalizedText("No items available.", "Nenhum item disponível.");
 
-    // (user, item). Hook your item effects here.
-    public static event Action<Unit, ItemData> OnItemChosen;
+    [Tooltip("Picture for items without their own icon.")]
+    [SerializeField] private Sprite defaultItemIcon;
 
     private Unit unit;
+    private Action<DbItem> onChosen;
     private ListSelectorNavigator navigator;
 
     // One entry per row, in the same order as the rows on screen.
-    private readonly List<InventoryStack> rowStacks = new List<InventoryStack>();
+    private readonly List<DbItem> rowItems = new List<DbItem>();
 
     public bool IsOpen => window != null && window.activeSelf;
 
@@ -61,10 +62,11 @@ public class ItemWindowUI : MonoBehaviour
         if (window != gameObject) window.SetActive(false);
     }
 
-    public void Open(Unit forUnit)
+    public void Open(Unit forUnit, Action<DbItem> chosen)
     {
         Instance = this;
         unit = forUnit;
+        onChosen = chosen;
 
         if (window == null || container == null || slotPrefab == null)
         {
@@ -90,7 +92,7 @@ public class ItemWindowUI : MonoBehaviour
     private void Populate()
     {
         SlotAutoBind.ClearContainer(container, slotPrefab, descriptionIcon, descriptionName, descriptionText);
-        rowStacks.Clear();
+        rowItems.Clear();
 
         if (navigator == null)
         {
@@ -102,18 +104,19 @@ public class ItemWindowUI : MonoBehaviour
         navigator.Begin(selector != null ? selector.rectTransform : null, container, scrollbar,
                         HandleIndexSelected, HandleIndexConfirmed, listArea);
 
-        BattleInventory inventory = BattleInventory.Find();
-        List<InventoryStack> stacks = inventory != null ? inventory.GetUsableItems() : new List<InventoryStack>();
+        TextAsset db = unit != null && unit.Data != null && unit.Data.ItemDatabaseFile != null ? unit.Data.ItemDatabaseFile : ItemDatabase.Fallback;
+        if (db != null && ItemDatabase.Fallback == null) ItemDatabase.Fallback = db;
         var rows = new List<RectTransform>();
 
-        foreach (InventoryStack stack in stacks)
+        foreach (PartyInventory.Entry e in PartyInventory.Items)
         {
+            DbItem item = ItemDatabase.Find(db, e.itemName);
+            if (item == null || !item.IsUsable || e.quantity <= 0) continue;   // only items that do something in battle
+
             GameObject go = Instantiate(slotPrefab, container);
             go.SetActive(true);
-
-            SlotAutoBind.Fill(go.transform, stack.item.icon, stack.item.displayName, stack.quantity.ToString(), true, false);
-
-            rowStacks.Add(stack);
+            SlotAutoBind.Fill(go.transform, ItemIcons.Get(item, defaultItemIcon), item.name, e.quantity.ToString(), true, false);
+            rowItems.Add(item);
             rows.Add((RectTransform)go.transform);
         }
 
@@ -130,27 +133,27 @@ public class ItemWindowUI : MonoBehaviour
 
     private void HandleIndexSelected(int i)
     {
-        if (i >= 0 && i < rowStacks.Count) ShowDescription(rowStacks[i].item);
+        if (i >= 0 && i < rowItems.Count) ShowDescription(rowItems[i]);
     }
 
     private void HandleIndexConfirmed(int i)
     {
-        if (i < 0 || i >= rowStacks.Count) return;
+        if (i < 0 || i >= rowItems.Count) return;
 
-        ItemData item = rowStacks[i].item;
+        DbItem item = rowItems[i];
         ShowDescription(item);
-
-        OnItemChosen?.Invoke(unit, item);
+        onChosen?.Invoke(item);
     }
 
-    private void ShowDescription(ItemData item)
+    private void ShowDescription(DbItem item)
     {
+        Sprite icon = ItemIcons.Get(item, defaultItemIcon);
         if (descriptionIcon != null)
         {
-            descriptionIcon.sprite = item.icon;
-            descriptionIcon.enabled = item.icon != null;
+            descriptionIcon.sprite = icon;
+            descriptionIcon.enabled = icon != null;
         }
-        if (descriptionName != null) descriptionName.text = item.displayName;
+        if (descriptionName != null) descriptionName.text = item.name;
         if (descriptionText != null) descriptionText.text = item.description;
     }
 

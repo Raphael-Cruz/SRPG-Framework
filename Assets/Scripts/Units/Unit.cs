@@ -258,6 +258,27 @@ public class Unit : MonoBehaviour
         }
     }
 
+    /// <summary>Raised when an attack misses this unit.</summary>
+    public static event Action<Unit> AnyMissed;
+    public static void RaiseMiss(Unit target) { if (target != null) AnyMissed?.Invoke(target); }
+
+    /// <summary>Raised when a unit is healed (amount actually restored).</summary>
+    public static event Action<Unit, int> AnyHealed;
+
+    public void Heal(int amount)
+    {
+        if (data == null || amount <= 0 || !IsAlive) return;
+        int before = currentHP;
+        currentHP = Mathf.Min(currentHP + amount, data.MaxHP);
+        AnyHealed?.Invoke(this, currentHP - before);
+    }
+
+    public void RestoreAPAmount(int amount)
+    {
+        int ap = CurrentAP;                     // makes sure AP is initialised
+        currentAP = Mathf.Min(ap + Mathf.Max(0, amount), MaxAP);
+    }
+
     public void MoveUsed()
     {
         hasMoved = true;

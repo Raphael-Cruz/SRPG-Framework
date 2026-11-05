@@ -56,9 +56,9 @@ public class CombatSystem : MonoBehaviour
 
         }
 
-        bool isCrit;
+        bool isCrit, isMiss;
 
-        int damage = CalculateDamage(attacker, target, out isCrit);
+        int damage = CalculateDamage(attacker, target, out isCrit, out isMiss);
 
         // A skill: the attacker pays AP/SP (and starts the cooldown) and the damage is scaled by the skill.
         if (ability != null && !isSecondary)
@@ -84,11 +84,11 @@ public class CombatSystem : MonoBehaviour
 
         }
 
-        StartCoroutine(AttackRoutine(attacker, target, damage, isCrit, onComplete, isSecondary, ability));
+        StartCoroutine(AttackRoutine(attacker, target, damage, isCrit, onComplete, isSecondary, ability, isMiss));
 
     }
 
-    private IEnumerator AttackRoutine(Unit attacker, Unit target, int damage, bool isCrit, System.Action onComplete, bool isSecondary, AbilityData ability = null)
+    private IEnumerator AttackRoutine(Unit attacker, Unit target, int damage, bool isCrit, System.Action onComplete, bool isSecondary, AbilityData ability = null, bool isMiss = false)
 
     {
 
@@ -109,6 +109,7 @@ public class CombatSystem : MonoBehaviour
             // 2. Animação no palco de batalha
 
             presentation.PrepareImpact(isCrit, ability);
+            presentation.SetMiss(isMiss);           // a miss: the defender does not react
 
             // Corre ate o inimigo antes de atacar (se o ImpactProfile pedir).
             yield return presentation.ApproachRoutine();
@@ -123,7 +124,8 @@ public class CombatSystem : MonoBehaviour
             // (so cria um impacto padrao se a animacao NAO tem eventos OnHit)
             presentation.EnsureImpactPlayed();
 
-            target.TakeDamage(damage, isCrit);
+            if (isMiss) Unit.RaiseMiss(target);
+            else target.TakeDamage(damage, isCrit);
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Palco de Batalha!");
 
@@ -178,7 +180,8 @@ public class CombatSystem : MonoBehaviour
 
             yield return new WaitForSeconds(0.5f);
 
-            target.TakeDamage(damage, isCrit);
+            if (isMiss) Unit.RaiseMiss(target);
+            else target.TakeDamage(damage, isCrit);
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Grid! (Secondary: {isSecondary})");
 
@@ -308,6 +311,14 @@ public class CombatSystem : MonoBehaviour
 
     public int CalculateDamage(Unit attacker, Unit target, out bool isCritical)
     {
+        bool miss;
+        int dmg = CalculateDamage(attacker, target, out isCritical, out miss);
+        return miss ? 0 : dmg;
+    }
+
+    // Hit roll (hit chance of the preview), then the damage drawn between the preview's min and max, then the crit.
+    public int CalculateDamage(Unit attacker, Unit target, out bool isCritical, out bool isMiss)
+    {
         // 1. Monta o contexto com o atacante e o alvo
         CombatContext context = new CombatContext(
             attacker,
@@ -322,11 +333,22 @@ public class CombatSystem : MonoBehaviour
         // 2. Roda o simulador que vai passar por todos os Facts e Evaluators (terreno, flanking, etc)
         CombatPrediction prediction = CombatSimulatorFactory.CreateStandard().Simulate(context);
 
-        // 3. Rola a chance de crítico
+        // 3. Acerto: errou = nenhum dano
+        int hitRoll = Random.Range(0, 100);
+        isMiss = hitRoll >= prediction.HitChance;
+        if (isMiss)
+        {
+            isCritical = false;
+            Debug.Log($"[CombatSystem] {attacker.Data.UnitName} ERROU {target.Data.UnitName} (acerto {prediction.HitChance}%, rolou {hitRoll}).");
+            return 0;
+        }
+
+        // 4. Crítico
         int roll = Random.Range(0, 100);
         isCritical = (roll < prediction.CritChance);
 
-        int baseDamage = prediction.MaxDamage;
+        // 5. Dano sorteado dentro da faixa (atributos + arma)
+        int baseDamage = Random.Range(prediction.MinDamage, prediction.MaxDamage + 1);
         if (isCritical)
         {
             int critDamage = Mathf.RoundToInt(baseDamage * 1.5f);

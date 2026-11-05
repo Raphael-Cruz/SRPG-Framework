@@ -43,6 +43,8 @@ namespace InGameMenu.UI
         [Tooltip("Picture for items without their own icon (the database has no pictures yet).")]
         public Sprite defaultItemIcon;
 
+        static readonly LocalizedText BattleOnly = new LocalizedText("Can only be used in battle.", "Só pode ser usado em batalha.");
+
         readonly List<SquadListItemUI> _rows = new List<SquadListItemUI>();
         readonly List<UnitData> _rowUnits = new List<UnitData>();
         readonly Dictionary<string, ItemData> _itemCache = new Dictionary<string, ItemData>();
@@ -69,8 +71,14 @@ namespace InGameMenu.UI
             if (!_open || Time.frameCount == _openFrame || _rows.Count == 0) return;
 
             Vector2Int d = ReadDirection(kb, pad);
-            if (d != Vector2Int.zero) Move(d);
             bool confirm = (kb != null && kb.eKey.wasPressedThisFrame) || (pad != null && pad.buttonSouth.wasPressedThisFrame);
+            if (_popup != null && _popup.IsOpen)
+            {
+                if (d.y != 0) _popup.Move(-d.y);
+                if (confirm && Time.frameCount != _popupFrame) _popup.Confirm();
+                return;
+            }
+            if (d != Vector2Int.zero) Move(d);
             if (confirm) Confirm();
         }
 
@@ -251,7 +259,7 @@ namespace InGameMenu.UI
             if (inventoryGrid == null) inventoryGrid = menuRoot.GetComponentInChildren<InventoryGridUI>(true);
             if (characterPanel == null) characterPanel = menuRoot.GetComponentInChildren<CharacterPanelUI>(true);
             UIFocus.Push(this);
-            if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= Close; InputManager.Instance.CancelPressed += Close; }
+            if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= OnCancel; InputManager.Instance.CancelPressed += OnCancel; }
 
             if (manager != null)
             {
@@ -279,7 +287,8 @@ namespace InGameMenu.UI
             _open = false;
             PartyInventory.Changed -= RefreshInventory;
             if (characterPanel != null) characterPanel.SlotClicked -= OnSlotClick;
-            if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= Close;
+            if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= OnCancel;
+            ClosePopup();
             if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
             if (_focusGlow != null) { _focusGlow.transform.SetParent(transform, false); _focusGlow.enabled = false; }
             if (menuRoot != null) menuRoot.SetActive(false);
@@ -398,17 +407,120 @@ namespace InGameMenu.UI
 
         UnitData Selected => _squadIndex >= 0 && _squadIndex < _rowUnits.Count ? _rowUnits[_squadIndex] : null;
 
-        // click on an inventory item: the selected character wears it (the old one goes back to the inventory)
+        // ------------------------------------------------------------------ action popup (Equip / Unequip / Cancel)
+
+        [Header("Action popup (Equip / Unequip)")]
+        [Tooltip("Normal picture of the popup buttons (e.g. Art/ShopUI/Button).")]
+        public Sprite popupButtonSprite;
+        [Tooltip("Glow picture of the popup buttons (e.g. Art/ShopUI/Button_Glow).")]
+        public Sprite popupButtonGlowSprite;
+
+        static readonly LocalizedText EquipWord = new LocalizedText("Equip", "Equipar");
+        static readonly LocalizedText UnequipWord = new LocalizedText("Unequip", "Desequipar");
+        static readonly LocalizedText CancelWord = new LocalizedText("Cancel", "Cancelar");
+        static readonly LocalizedText ReplacesWord = new LocalizedText("Takes off", "Tira");
+        static readonly LocalizedText DamageWord = new LocalizedText("Damage", "Dano");
+        static readonly LocalizedText ReachWord = new LocalizedText("Reach", "Alcance");
+
+        ItemActionPopup _popup;
+        int _popupFrame;
+
+        ItemActionPopup Popup()
+        {
+            if (_popup == null)
+            {
+                _popup = menuRoot.GetComponent<ItemActionPopup>();
+                if (_popup == null) _popup = menuRoot.AddComponent<ItemActionPopup>();
+            }
+            _popup.buttonSprite = popupButtonSprite; _popup.buttonGlowSprite = popupButtonGlowSprite;
+            return _popup;
+        }
+
+        void OnCancel()
+        {
+            if (_popup != null && _popup.IsOpen) { ClosePopup(); return; }   // Cancel closes the popup first
+            Close();
+        }
+
+        void ClosePopup()
+        {
+            if (_popup != null) _popup.Close();
+            if (PartyEquipmentPreviewOn) { PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false; if (characterPanel != null && Selected != null) characterPanel.Display(Selected); }
+        }
+        bool PartyEquipmentPreviewOn;
+
+        // E / click on an inventory item: Equip (with a preview of the stats) / Cancel
         void OnInventoryClick(InventoryStack stack)
         {
             if (stack == null || stack.item == null || Selected == null) return;
-            if (PartyEquipment.Equip(Selected, stack.item.itemId)) RefreshAfterEquip();
+            TextAsset db = Selected.ItemDatabaseFile != null ? Selected.ItemDatabaseFile : itemDatabase;
+            DbItem item = ItemDatabase.Find(db, stack.item.itemId);
+            if (item == null) return;
+            RectTransform anchor = CellRect(stack);
+            UnitData unit = Selected;
+
+            if (PartyEquipment.TryGetSlot(item, out _))
+            {
+                // the note: what comes off, and how the weapon changes
+                var notes = new List<string>();
+                foreach (DbItem off in PartyEquipment.WouldRemove(unit, item.name)) notes.Add(ReplacesWord.Current + " " + off.name);
+                int dMin0 = unit.WeaponDamageMin, dMax0 = unit.WeaponDamageMax, rMin0 = unit.MinAttackRange, rMax0 = unit.MaxAttackRange;
+
+                var before = CharacterPanelUI.Stats.Of(unit);
+                PartyEquipment.PreviewEquip(unit, item.name); PartyEquipmentPreviewOn = true;
+                if (characterPanel != null) characterPanel.DisplayCompare(unit, before);
+                if (unit.WeaponDamageMin != dMin0 || unit.WeaponDamageMax != dMax0)
+                    notes.Add(DamageWord.Current + " " + dMin0 + "~" + dMax0 + " \u2192 " + unit.WeaponDamageMin + "~" + unit.WeaponDamageMax);
+                if (unit.MinAttackRange != rMin0 || unit.MaxAttackRange != rMax0)
+                    notes.Add(ReachWord.Current + " " + Reach(rMin0, rMax0) + " \u2192 " + Reach(unit.MinAttackRange, unit.MaxAttackRange));
+
+                OpenPopup(anchor, string.Join("\n", notes), new List<ItemActionPopup.Option>
+                {
+                    new ItemActionPopup.Option { label = EquipWord.Current, enabled = true, action = () =>
+                        { PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false; if (PartyEquipment.Equip(unit, item.name)) RefreshAfterEquip(); } },
+                    new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup },
+                });
+            }
+            else if (item.IsUsable)
+            {
+                OpenPopup(anchor, BattleOnly.Current, new List<ItemActionPopup.Option>
+                {
+                    new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup },
+                });
+            }
         }
 
-        // click on a slot of the character: the item is taken off
+        // E / click on a slot of the character: Unequip (with a preview) / Cancel
         void OnSlotClick(EquipSlot slot)
         {
-            if (Selected != null && PartyEquipment.Unequip(Selected, slot)) RefreshAfterEquip();
+            UnitData unit = Selected;
+            if (unit == null || PartyEquipment.Get(unit, slot) == null) return;
+            RectTransform anchor = characterPanel != null && characterPanel.SlotRects.TryGetValue(slot, out RectTransform r) ? r : null;
+            var before = CharacterPanelUI.Stats.Of(unit);
+            PartyEquipment.PreviewUnequip(unit, slot); PartyEquipmentPreviewOn = true;
+            if (characterPanel != null) characterPanel.DisplayCompare(unit, before);
+            OpenPopup(anchor, "", new List<ItemActionPopup.Option>
+            {
+                new ItemActionPopup.Option { label = UnequipWord.Current, enabled = true, action = () =>
+                    { PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false; if (PartyEquipment.Unequip(unit, slot)) RefreshAfterEquip(); } },
+                new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup },
+            });
+        }
+
+        void OpenPopup(RectTransform anchor, string note, List<ItemActionPopup.Option> options)
+        {
+            _popupFrame = Time.frameCount;                       // the E that opened it does not also confirm
+            if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
+            Popup().Open(anchor, note, options);
+        }
+
+        static string Reach(int a, int b) => a == b ? a.ToString() : a + "~" + b;
+
+        RectTransform CellRect(InventoryStack stack)
+        {
+            if (inventoryGrid != null)
+                foreach (var c in inventoryGrid.Slots) if (c != null && c.Stack == stack) return (RectTransform)c.transform;
+            return null;
         }
 
         void RefreshAfterEquip()
@@ -453,6 +565,11 @@ namespace InGameMenu.UI
             item.category = ItemCategory.Material;
             if (PartyEquipment.TryGetSlot(db, out EquipSlot es))
                 item.category = es == EquipSlot.Weapon ? ItemCategory.Weapon : es == EquipSlot.Accessory ? ItemCategory.Accessory : ItemCategory.Armor;
+            else if (db != null && db.IsUsable)
+            {
+                item.category = ItemCategory.Consumable;
+                item.description = (item.description ?? "") + "\n\n<i>" + BattleOnly.Current + "</i>";   // cannot be used from this menu
+            }
             item.rarity = ItemRarity.Common;
             item.isStackable = true;
             item.maxStack = 999;

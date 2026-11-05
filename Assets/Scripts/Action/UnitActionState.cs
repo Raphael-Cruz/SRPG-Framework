@@ -6,6 +6,7 @@ public enum UnitActionState
     Moving,
     SelectingAttackTarget,
     SelectingSkill,
+    SelectingItemTarget,
     Acting,
     Finished
 }

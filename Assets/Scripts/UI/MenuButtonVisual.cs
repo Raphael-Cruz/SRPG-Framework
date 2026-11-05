@@ -106,6 +106,15 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
         UpdateVisual();
     }
 
+    /// <summary>Sets the normal / glow pictures from code (for buttons made at runtime).</summary>
+    public void SetSprites(Sprite normal, Sprite glow)
+    {
+        normalSprite = normal; highlightedSprite = glow;
+        if (targetImage == null) targetImage = GetComponent<Image>();
+        if (button == null) button = GetComponent<Button>();
+        UpdateVisual();
+    }
+
     /// <summary>Highlights the button from code (glow sprite + a little bigger), like a joystick selection.</summary>
     public void SetFocused(bool on)
     {

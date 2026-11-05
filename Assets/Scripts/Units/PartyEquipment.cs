@@ -27,8 +27,67 @@ public static class PartyEquipment
     public static DbItem Get(UnitData unit, EquipSlot slot)
     {
         if (unit == null) return null;
-        return Of(unit).TryGetValue(slot, out string n) ? ItemDatabase.Find(Db(unit), n) : null;
+        return View(unit).TryGetValue(slot, out string n) ? ItemDatabase.Find(Db(unit), n) : null;
     }
+
+    // ---- preview ("what if"): stats are computed as if the change was made, nothing really moves
+
+    static UnitData _previewUnit;
+    static Dictionary<EquipSlot, string> _previewWorn;
+
+    /// <summary>While a preview is on, the character's stats are read as if this item was worn.</summary>
+    public static void PreviewEquip(UnitData unit, string itemName)
+    {
+        EndPreview();
+        DbItem item = unit != null ? ItemDatabase.Find(Db(unit), itemName) : null;
+        if (!TryGetSlot(item, out _)) return;
+        var copy = new Dictionary<EquipSlot, string>(Of(unit));
+        Put(unit, copy, item);
+        _previewUnit = unit; _previewWorn = copy;
+    }
+
+    /// <summary>While a preview is on, the character's stats are read as if this slot was empty.</summary>
+    public static void PreviewUnequip(UnitData unit, EquipSlot slot)
+    {
+        EndPreview();
+        if (unit == null) return;
+        var copy = new Dictionary<EquipSlot, string>(Of(unit));
+        copy.Remove(slot);
+        _previewUnit = unit; _previewWorn = copy;
+    }
+
+    public static void EndPreview() { _previewUnit = null; _previewWorn = null; }
+
+    /// <summary>What the item would take off if equipped now (the item already in its slot, or the shield / two-handed weapon).</summary>
+    public static List<DbItem> WouldRemove(UnitData unit, string itemName)
+    {
+        var list = new List<DbItem>();
+        DbItem item = unit != null ? ItemDatabase.Find(Db(unit), itemName) : null;
+        if (!TryGetSlot(item, out _)) return list;
+        var copy = new Dictionary<EquipSlot, string>(Of(unit));
+        foreach (string n in Put(unit, copy, item)) { DbItem d = ItemDatabase.Find(Db(unit), n); if (d != null) list.Add(d); }
+        return list;
+    }
+
+    // puts the item in its slot of 'worn'; returns the names of the items that come off
+    static List<string> Put(UnitData unit, Dictionary<EquipSlot, string> worn, DbItem item)
+    {
+        var off = new List<string>();
+        TryGetSlot(item, out EquipSlot slot);
+        if (worn.TryGetValue(slot, out string old)) off.Add(old);
+        worn[slot] = item.name;
+        // a two-handed weapon and a shield do not go together
+        if (slot == EquipSlot.Weapon && item.twoHanded && worn.TryGetValue(EquipSlot.OffHand, out string shield))
+        { worn.Remove(EquipSlot.OffHand); off.Add(shield); }
+        if (slot == EquipSlot.OffHand && worn.TryGetValue(EquipSlot.Weapon, out string weapon))
+        {
+            DbItem w = ItemDatabase.Find(Db(unit), weapon);
+            if (w != null && w.twoHanded) { worn.Remove(EquipSlot.Weapon); off.Add(weapon); }
+        }
+        return off;
+    }
+
+    static Dictionary<EquipSlot, string> View(UnitData unit) => unit == _previewUnit && _previewWorn != null ? _previewWorn : Of(unit);
 
     /// <summary>Wears an item that is in the party inventory. The item that was in that slot goes back to the inventory.</summary>
     public static bool Equip(UnitData unit, string itemName)
@@ -36,10 +95,9 @@ public static class PartyEquipment
         if (unit == null) return false;
         DbItem item = ItemDatabase.Find(Db(unit), itemName);
         if (!TryGetSlot(item, out EquipSlot slot)) return false;
+        EndPreview();
         if (!PartyInventory.Remove(item.name)) return false;
-        var worn = Of(unit);
-        if (worn.TryGetValue(slot, out string old)) PartyInventory.Add(old);
-        worn[slot] = item.name;
+        foreach (string off in Put(unit, Of(unit), item)) PartyInventory.Add(off);   // what comes off goes back to the inventory
         Changed?.Invoke(unit);
         return true;
     }
@@ -48,6 +106,7 @@ public static class PartyEquipment
     public static bool Unequip(UnitData unit, EquipSlot slot)
     {
         if (unit == null) return false;
+        EndPreview();
         var worn = Of(unit);
         if (!worn.TryGetValue(slot, out string old)) return false;
         worn.Remove(slot);
@@ -61,7 +120,7 @@ public static class PartyEquipment
     {
         if (unit == null || Db(unit) == null) return 0;
         int sum = 0;
-        foreach (string n in Of(unit).Values)
+        foreach (string n in View(unit).Values)
         {
             DbItem it = ItemDatabase.Find(Db(unit), n);
             if (it != null) sum += pick(it);
@@ -87,7 +146,7 @@ public static class PartyEquipment
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { _worn.Clear(); Changed = null; }
+    static void ResetStatics() { _worn.Clear(); Changed = null; EndPreview(); }
 }
 
 /// <summary>Icons of database items: a sprite named like the item's "icon" field (or its name) in a Resources/ItemIcons folder.</summary>

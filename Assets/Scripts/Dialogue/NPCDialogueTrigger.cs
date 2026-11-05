@@ -18,8 +18,25 @@ public class NPCDialogueTrigger : MonoBehaviour
     private float cooldownTimer = 0f;
     private Transform playerTransform;
 
+    [Header("Indicador (!)")]
+    [Tooltip("Mostra um '!' flutuando sobre o NPC enquanto o player está no alcance para conversar.")]
+    [SerializeField] private bool showIndicator = true;
+    private InteractionIndicator indicator;
+
+    private void Start()
+    {
+        if (!showIndicator) return;
+        indicator = GetComponent<InteractionIndicator>();
+        if (indicator == null) indicator = gameObject.AddComponent<InteractionIndicator>();
+    }
+
     private void Update()
     {
+        // the '!' shows while the player can talk to this NPC (in range, not talking, no window open)
+        if (indicator != null)
+            indicator.SetVisible(isPlayerInRange && !isTalking && dialogueData != null && !UIFocus.AnyOpen &&
+                                 (DialogueManager.Instance == null || !DialogueManager.Instance.IsDialogueActive));
+
         if (cooldownTimer > 0f)
         {
             cooldownTimer -= Time.deltaTime;

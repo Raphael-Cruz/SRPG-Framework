@@ -3,6 +3,9 @@ using UnityEngine;
 
 public class CombatResolver
 {
+    public const int MinHitChance = 60;
+    public const int MaxHitChance = 99;
+
     public CombatPrediction Resolve(
         CombatContext context,
         List<CombatModifier> modifiers)
@@ -30,15 +33,31 @@ public class CombatResolver
                 finalCrit += modifier.GetContextualValue(context);
         }
 
-        // Temporary calculation for damage range and crit
-        int maxDamage = Mathf.Max(finalAttack - finalDefense, 1);
-        int minDamage = Mathf.Max(maxDamage - 4, 1); // Variando um pouco o dano, provisório
+        // Damage type against armor type (DamageMatchup): piercing ignores part of the Defense,
+        // slashing / bludgeoning change the damage, bludgeoning is less precise against agile targets
+        DamageKind dk = context.Attacker != null && context.Attacker.Data != null ? context.Attacker.Data.AttackDamageType : DamageKind.Slashing;
+        ArmorKind ak = context.Defender != null && context.Defender.Data != null ? context.Defender.Data.ArmorType : ArmorKind.None;
+        int effectiveDefense = finalDefense - Mathf.RoundToInt(finalDefense * DamageMatchup.DefenseIgnored(dk));
+        float typeMultiplier = DamageMatchup.DamageMultiplier(dk, ak);
+        int typeHit = DamageMatchup.HitModifier(dk, ak);
+
+        // Damage = attack - defense, plus the attacker's weapon range (a value from min to max is drawn on each hit)
+        int baseDamage = finalAttack - effectiveDefense;
+        int wMin = 0, wMax = 0;
+        if (context.Attacker != null && context.Attacker.Data != null)
+        {
+            wMin = context.Attacker.Data.WeaponDamageMin;
+            wMax = context.Attacker.Data.WeaponDamageMax;
+        }
+        int minDamage = Mathf.Max(Mathf.RoundToInt((baseDamage + wMin) * typeMultiplier), 1);
+        int maxDamage = Mathf.Max(Mathf.RoundToInt((baseDamage + wMax) * typeMultiplier), minDamage);
         int finalCritChance = Mathf.Clamp(finalCrit, 0, 100);
 
+        // hit chance: never below MinHitChance (missing too often is no fun), never a sure hit
         int finalHitChance = Mathf.Clamp(
-            finalAccuracy - finalAvoid,
-            0,
-            100
+            finalAccuracy - finalAvoid + typeHit,
+            MinHitChance,
+            MaxHitChance
         );
 
         // -------------------------
@@ -98,6 +117,15 @@ public class CombatResolver
         {
             prediction.AddModifier(modifier);
         }
+
+        // the matchup is listed in the preview (shown only, already counted above)
+        if (!Mathf.Approximately(typeMultiplier, 1f))
+            prediction.AddModifier(new CombatModifier(CombatModifierType.Damage, Mathf.RoundToInt((typeMultiplier - 1f) * 100f),
+                                                      DamageMatchup.Label(dk, ak) + " (" + (typeMultiplier > 1f ? "+" : "") + Mathf.RoundToInt((typeMultiplier - 1f) * 100f) + "%)"));
+        if (DamageMatchup.DefenseIgnored(dk) > 0f && finalDefense > 0)
+            prediction.AddModifier(new CombatModifier(CombatModifierType.Defense, -(finalDefense - effectiveDefense), DamageMatchup.PierceLabel()));
+        if (typeHit != 0)
+            prediction.AddModifier(new CombatModifier(CombatModifierType.HitChance, typeHit, DamageMatchup.Label(dk, ak)));
 
         return prediction;
     }

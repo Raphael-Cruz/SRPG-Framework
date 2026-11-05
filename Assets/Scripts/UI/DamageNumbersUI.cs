@@ -35,12 +35,16 @@ public class DamageNumbersUI : MonoBehaviour
     private void OnEnable()
     {
         Unit.AnyDamaged += HandleDamage;
+        Unit.AnyMissed += HandleMiss;
+        Unit.AnyHealed += HandleHeal;
         UnitStatusController.AnyEffectChanged += HandleStatus;
     }
 
     private void OnDisable()
     {
         Unit.AnyDamaged -= HandleDamage;
+        Unit.AnyMissed -= HandleMiss;
+        Unit.AnyHealed -= HandleHeal;
         UnitStatusController.AnyEffectChanged -= HandleStatus;
     }
 
@@ -52,6 +56,28 @@ public class DamageNumbersUI : MonoBehaviour
         Vector3 start = TopOf(unit.transform) + Vector3.up * 0.55f;
         StartCoroutine(FloatText(start, StatusEffectVisuals.DisplayName(effect.Type),
                                  StatusEffectVisuals.ColorFor(effect.Type), 2.4f, 1.5f));
+    }
+
+    private static readonly LocalizedText MissText = new LocalizedText("MISS", "ERROU");
+
+    private Transform AnchorOf(Unit unit)
+    {
+        CombatPresentationController stage = CombatPresentationController.Instance;
+        if (stage != null && stage.IsInCombatView && unit == stage.ActiveDefender && stage.DefenderStageTransform != null)
+            return stage.DefenderStageTransform;
+        return unit.transform;
+    }
+
+    private void HandleMiss(Unit unit)
+    {
+        if (unit == null) return;
+        StartCoroutine(FloatText(TopOf(AnchorOf(unit)) + Vector3.up * 0.25f, MissText.Current, new Color(0.85f, 0.85f, 0.85f), NormalSize, Lifetime));
+    }
+
+    private void HandleHeal(Unit unit, int amount)
+    {
+        if (unit == null || amount <= 0) return;
+        StartCoroutine(FloatText(TopOf(AnchorOf(unit)) + Vector3.up * 0.25f, "+" + amount, new Color(0.45f, 0.95f, 0.5f), NormalSize, Lifetime));
     }
 
     private void HandleDamage(Unit unit, int amount, bool isCrit)

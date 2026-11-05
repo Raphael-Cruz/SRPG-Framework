@@ -147,6 +147,15 @@ public void CancelAction()
         return;
     }
 
+    // Cancel item targeting: back to the item list
+    if (State == UnitActionState.SelectingItemTarget)
+    {
+        if (itemUse != null) itemUse.Cancel();
+        State = UnitActionState.SelectingSkill;
+        ItemWindowUI.Find()?.Open(selectedUnit, StartItem);
+        return;
+    }
+
     // Cancel skill selection (placeholder for future)
     if (State == UnitActionState.SelectingSkill)
     {
@@ -315,7 +324,27 @@ public void OpenItems()
     }
 
     State = UnitActionState.SelectingSkill; // same "sub-menu" state: Esc closes it
-    window.Open(selectedUnit);
+    window.Open(selectedUnit, StartItem);
+}
+
+// An item was picked in the Item window: choose who receives it (or use it at once on the user).
+private BattleItemUse itemUse;
+public void StartItem(DbItem item)
+{
+    if (selectedUnit == null || item == null) return;
+    if (itemUse == null) itemUse = GetComponent<BattleItemUse>();
+    if (itemUse == null) itemUse = gameObject.AddComponent<BattleItemUse>();
+
+    ItemWindowUI.Find()?.Close();
+    actionMenu.Hide();
+    State = UnitActionState.SelectingItemTarget;
+    bool ok = itemUse.Begin(selectedUnit, item, CheckRemainingActions);
+    if (!ok)
+    {
+        // nobody in range for it: back to the item list
+        State = UnitActionState.SelectingSkill;
+        ItemWindowUI.Find()?.Open(selectedUnit, StartItem);
+    }
 }
 
 // A skill was picked in the window: choose its target like a normal attack.

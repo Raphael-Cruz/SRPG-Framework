@@ -19,6 +19,39 @@ public class DbItem
     [Tooltip("Name of the icon sprite in a Resources/ItemIcons folder (empty = the item name).")]
     public string icon;
 
+    [Tooltip("Battle use: Heal, RestoreSP, RestoreAP, Damage, Cure. Empty = not usable. Usable items work only in battle.")]
+    public string useEffect;
+    [Tooltip("How much (HP healed, SP/AP restored, damage dealt).")]
+    public int useAmount;
+    [Tooltip("Who it can be used on: Self, Ally, Enemy.")]
+    public string useTarget;
+    [Tooltip("Range in tiles (0 = only the user).")]
+    public int useRange = 1;
+    [Tooltip("The item is used up (removed from the inventory) when used.")]
+    public bool consumable = true;
+
+    /// <summary>True when the item can be used in battle.</summary>
+    public bool IsUsable => !string.IsNullOrEmpty(useEffect);
+
+    [Tooltip("Weapon damage added to every hit: a value from Min to Max is drawn each time (0 / 0 = none).")]
+    public int damageMin;
+    public int damageMax;
+    [Tooltip("Weapon reach in tiles: min ~ max (0 / 0 = the class's own range). Bows: 2~3 (cannot shoot point-blank).")]
+    public int rangeMin;
+    public int rangeMax;
+    [Tooltip("Needs both hands: no shield (Off Hand) at the same time.")]
+    public bool twoHanded;
+    [Tooltip("One or two hands: with the Off Hand empty this damage range is used instead (0 / 0 = none).")]
+    public int twoHandDamageMin;
+    public int twoHandDamageMax;
+
+    [Tooltip("Weapons: Slashing, Piercing or Bludgeoning (empty = the wearer's natural type).")]
+    public string damageType;
+    [Tooltip("Armor: Light, Medium or Heavy (empty = not armor).")]
+    public string armorType;
+    [Tooltip("Hit chance bonus in % while equipped (negative for clumsy weapons).")]
+    public int hitBonus;
+
     public int bonusHP;
     public int bonusSP;
     public int bonusAP;
@@ -75,7 +108,13 @@ public static class ItemDatabase
         _byName.Clear();
         try
         {
-            var file = JsonUtility.FromJson<DbItemFile>(source.text);
+            string text = source.text;
+#if UNITY_EDITOR
+            // in the editor read the file itself: it is always the latest version (e.g. right after the Item Icons window saved it)
+            string path = UnityEditor.AssetDatabase.GetAssetPath(source);
+            if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path)) text = System.IO.File.ReadAllText(path);
+#endif
+            var file = JsonUtility.FromJson<DbItemFile>(text);
             _items = file != null && file.item != null ? file.item : new DbItem[0];
         }
         catch (Exception e)

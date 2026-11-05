@@ -49,11 +49,27 @@ namespace InGameMenu.UI
         /// <summary>A cell holding an item was clicked.</summary>
         public System.Action<InventoryStack> onSlotClick;
 
+        // where the cells go: the assigned Content, else the Content of the inventory's ScrollRect
+        // (the ScrollRect inside this panel first; its "Content" child when the ScrollRect's field is empty)
         RectTransform Content()
         {
-            if (scroll == null) scroll = GetComponentInParent<ScrollRect>();
+            if (content != null) return content;
             if (scroll == null) scroll = GetComponentInChildren<ScrollRect>(true);
-            if (content == null) content = scroll != null && scroll.content != null ? scroll.content : (RectTransform)transform;
+            if (scroll == null) scroll = GetComponentInParent<ScrollRect>();
+            if (scroll != null)
+            {
+                content = scroll.content;
+                if (content == null)
+                    foreach (RectTransform t in scroll.GetComponentsInChildren<RectTransform>(true))
+                        if (t.name == "Content") { content = t; break; }
+                if (content != null && scroll.content == null) scroll.content = content;
+            }
+            if (content == null)
+            {
+                Debug.LogWarning("[Inventory] No ScrollRect / Content found for the inventory grid: the cells go on " + name + ". " +
+                                 "Drag the ScrollRect's Content into the 'Content' field of InventoryGridUI.", this);
+                content = (RectTransform)transform;
+            }
             return content;
         }
 
