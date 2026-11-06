@@ -11,8 +11,8 @@ namespace InGameMenu.Data
         public ItemData accessory;
         public ItemData head;
         public ItemData armor;
-        public ItemData gloves;
-        public ItemData boots;
+        [UnityEngine.Serialization.FormerlySerializedAs("gloves")]
+        public ItemData accessory2;
     }
 
     [System.Serializable]

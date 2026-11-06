@@ -7,7 +7,7 @@ namespace InGameMenu.UI
 {
     /// <summary>
     /// Center "CHARACTER" panel: big portrait, EXP bar, equipment paperdoll slots
-    /// (Weapon / Off Hand / Accessory / Head / Armor / Gloves / Boots) and the
+    /// (Weapon / Off Hand / Accessory / Head / Armor / Accessory 2) and the
     /// bottom stat grid (HP, MOV, INIT, EVA, CRIT / STR, MAG, DEX, DEF, RES).
     ///
     /// v2: each EquipmentSlotUI now gets portrait_frame.png (9-slice, reused as a
@@ -32,12 +32,14 @@ namespace InGameMenu.UI
         public EquipmentSlotUI accessorySlot;
         public EquipmentSlotUI headSlot;
         public EquipmentSlotUI armorSlot;
-        public EquipmentSlotUI glovesSlot;
-        public EquipmentSlotUI bootsSlot;
+        [UnityEngine.Serialization.FormerlySerializedAs("glovesSlot")]
+        public EquipmentSlotUI accessory2Slot;
 
         [Header("Equipment icons (the picture inside each slot; found by name - Weapon, OffHand, Accessory... - if empty)")]
         public Image weaponIcon;
-        public Image offHandIcon, accessoryIcon, headIcon, armorIcon, glovesIcon, bootsIcon;
+        public Image offHandIcon, accessoryIcon, headIcon, armorIcon;
+        [UnityEngine.Serialization.FormerlySerializedAs("glovesIcon")]
+        public Image accessory2Icon;
         [Tooltip("Shown for an equipped item that has no icon yet.")]
         public Sprite defaultItemIcon;
         [Tooltip("Colour of the (+2) bonus that the equipment adds to a stat.")]
@@ -73,11 +75,12 @@ namespace InGameMenu.UI
             _icons = new System.Collections.Generic.Dictionary<EquipSlot, Image>
             {
                 { EquipSlot.Weapon, weaponIcon }, { EquipSlot.OffHand, offHandIcon }, { EquipSlot.Accessory, accessoryIcon },
-                { EquipSlot.Head, headIcon }, { EquipSlot.Armor, armorIcon }, { EquipSlot.Gloves, glovesIcon }, { EquipSlot.Boots, bootsIcon }
+                { EquipSlot.Head, headIcon }, { EquipSlot.Armor, armorIcon }, { EquipSlot.Accessory2, accessory2Icon }
             };
             foreach (Transform t in GetComponentsInChildren<Transform>(true))
             {
                 string n = t.name.Replace(" ", "").Replace("_", "").ToLowerInvariant().Replace("acessory", "accessory");
+                if (n == "gloves") n = "accessory2";      // the old Gloves slot of the paperdoll is now the second accessory
                 foreach (EquipSlot slot in System.Enum.GetValues(typeof(EquipSlot)))
                 {
                     if (n != slot.ToString().ToLowerInvariant()) continue;
@@ -104,7 +107,7 @@ namespace InGameMenu.UI
         private void Awake()
         {
             FindIcons();
-            foreach (var slot in new[] { weaponSlot, offHandSlot, accessorySlot, headSlot, armorSlot, glovesSlot, bootsSlot })
+            foreach (var slot in new[] { weaponSlot, offHandSlot, accessorySlot, headSlot, armorSlot, accessory2Slot })
                 slot?.Init(visuals);
         }
 
@@ -116,7 +119,12 @@ namespace InGameMenu.UI
             if (classText != null) classText.text = (u.CharacterClass != null ? u.CharacterClass.GetDisplayName() + "  " : "") + "Lv. " + u.Level;
             if (expText != null) expText.text = "";
             if (expFill != null) expFill.fillAmount = 0f;
-            if (fullPortrait != null) { fullPortrait.sprite = u.Portrait; fullPortrait.enabled = u.Portrait != null; }
+            if (fullPortrait != null)
+            {
+                Sprite art = u.MenuPortrait != null ? u.MenuPortrait : u.Portrait;
+                fullPortrait.sprite = art;
+                fullPortrait.enabled = art != null;
+            }
 
             // what the character wears (an empty slot shows no picture)
             FindIcons();
@@ -200,8 +208,7 @@ namespace InGameMenu.UI
             accessorySlot?.SetItem(c.equipment.accessory);
             headSlot?.SetItem(c.equipment.head);
             armorSlot?.SetItem(c.equipment.armor);
-            glovesSlot?.SetItem(c.equipment.gloves);
-            bootsSlot?.SetItem(c.equipment.boots);
+            accessory2Slot?.SetItem(c.equipment.accessory2);
 
             var s = c.stats;
             if (hpValue != null) hpValue.text = $"{s.hpCurrent}/{s.hpMax}";

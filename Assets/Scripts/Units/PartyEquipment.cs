@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Where an item is worn. The item database's "slot" field holds one of these names.</summary>
-public enum EquipSlot { Weapon, OffHand, Accessory, Head, Armor, Gloves, Boots }
+/// Items with slot "Accessory" go in Accessory or Accessory2 (the free one first).
+public enum EquipSlot { Weapon, OffHand, Accessory, Head, Armor, Accessory2 }
 
 /// <summary>
 /// What every playable character is wearing. A character starts with the items listed in its UnitData
@@ -21,7 +22,7 @@ public static class PartyEquipment
     public static bool TryGetSlot(DbItem item, out EquipSlot slot)
     {
         slot = EquipSlot.Weapon;
-        return item != null && !string.IsNullOrEmpty(item.slot) && Enum.TryParse(item.slot, true, out slot);
+        return item != null && !string.IsNullOrEmpty(item.slot) && Enum.TryParse(item.slot, true, out slot) && slot != EquipSlot.Accessory2;
     }
 
     public static DbItem Get(UnitData unit, EquipSlot slot)
@@ -74,6 +75,9 @@ public static class PartyEquipment
     {
         var off = new List<string>();
         TryGetSlot(item, out EquipSlot slot);
+        // two accessory slots: the item goes in the free one (if both are taken it replaces the first)
+        if (slot == EquipSlot.Accessory && worn.ContainsKey(EquipSlot.Accessory) && !worn.ContainsKey(EquipSlot.Accessory2))
+            slot = EquipSlot.Accessory2;
         if (worn.TryGetValue(slot, out string old)) off.Add(old);
         worn[slot] = item.name;
         // a two-handed weapon and a shield do not go together
@@ -139,7 +143,11 @@ public static class PartyEquipment
             foreach (string n in unit.StartingEquipment)
             {
                 DbItem it = ItemDatabase.Find(Db(unit), n);
-                if (TryGetSlot(it, out EquipSlot s)) worn[s] = it.name;
+                if (TryGetSlot(it, out EquipSlot s))
+                {
+                    if (s == EquipSlot.Accessory && worn.ContainsKey(EquipSlot.Accessory)) s = EquipSlot.Accessory2;
+                    worn[s] = it.name;
+                }
                 else if (!string.IsNullOrEmpty(n)) Debug.LogWarning("[Equipment] '" + n + "' (starting equipment of " + unit.name + ") is not an equippable item of the database.", unit);
             }
         return worn;

@@ -14,7 +14,7 @@ public class DbItem
     [Tooltip("Classes of our game this item is restricted to (empty = any class).")]
     public string[] @class;        // JSON key: "class"
 
-    [Tooltip("Where it is equipped: Weapon, OffHand, Accessory, Head, Armor, Gloves, Boots. Empty = cannot be equipped.")]
+    [Tooltip("Where it is equipped: Weapon, OffHand, Accessory, Head, Armor (accessories fill 2 slots). Empty = cannot be equipped.")]
     public string slot;
     [Tooltip("Name of the icon sprite in a Resources/ItemIcons folder (empty = the item name).")]
     public string icon;

@@ -11,6 +11,9 @@ public class UnitData : ScriptableObject
     [Tooltip("Portrait específico para a esteira da ordem de turnos (Turn Order Roulette).")]
     public Sprite TurnOrderRoulettePortrait;
 
+    [Tooltip("Big picture of the CHARACTER panel in the in-game menu. Empty = uses Portrait.")]
+    public Sprite MenuPortrait;
+
     [Tooltip("ID do portrait da esteira de turnos = nome do arquivo em Art/Portraits/TurnOrder, sem .png " +
              "(ex.: Knight_with_Mace2). Vazio = tenta usar o Unit Name.")]
     public string PortraitId;
@@ -124,7 +127,7 @@ public class UnitData : ScriptableObject
     [Tooltip("AP extra deste personagem, somado ao AP do nível (use só para casos especiais).")]
     public int BonusAP = 0;
 
-    public int MaxAP => ApForLevel(Level) + BonusAP;
+    public int MaxAP => ApForLevel(Level) + BonusAP + EquipBonus(i => i.bonusAP);
 
     public static int ApForLevel(int level)
     {

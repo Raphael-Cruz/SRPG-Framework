@@ -30,8 +30,8 @@ public class ItemIconsWindow : EditorWindow
     bool _onlyMissing;
     Vector2 _listScroll, _detailScroll;
 
-    static readonly string[] Filters = { "All items", "Equippable", "Usable (battle)", "Weapon", "OffHand", "Accessory", "Head", "Armor", "Gloves", "Boots" };
-    static readonly string[] SlotOptions = { "(not equippable)", "Weapon", "OffHand", "Accessory", "Head", "Armor", "Gloves", "Boots" };
+    static readonly string[] Filters = { "All items", "Equippable", "Usable (battle)", "Weapon", "OffHand", "Accessory", "Head", "Armor" };
+    static readonly string[] SlotOptions = { "(not equippable)", "Weapon", "OffHand", "Accessory", "Head", "Armor" };
     static readonly string[] UseOptions = { "(not usable)", "Heal", "RestoreSP", "RestoreAP", "Damage", "Cure" };
     static readonly string[] TargetOptions = { "Self", "Ally", "Enemy" };
     static readonly string[] DamageTypeOptions = { "(wearer's natural type)", "Slashing", "Piercing", "Bludgeoning" };
