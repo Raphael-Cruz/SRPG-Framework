@@ -93,5 +93,28 @@ namespace Ritual
 
         /// <summary>Lowers the music while the bishop's voice plays so the voice stands out.</summary>
         public void SetVoice(bool on) { _voiceTarget = on ? voiceVolumeMultiplier : 1f; }
+
+        /// <summary>Ends the intro music (the next scene has its own): fades it out, then removes this object.</summary>
+        public void FadeOutAndStop(float seconds)
+        {
+            if (_stopping) return;
+            _stopping = true;
+            StartCoroutine(FadeOutRoutine(Mathf.Max(0.01f, seconds)));
+        }
+
+        bool _stopping;
+        System.Collections.IEnumerator FadeOutRoutine(float seconds)
+        {
+            enabled = false;                       // Update would push the volume back up
+            float from = _src != null ? _src.volume : 0f;
+            for (float t = 0f; t < seconds && _src != null; t += Time.unscaledDeltaTime)
+            {
+                _src.volume = Mathf.Lerp(from, 0f, t / seconds);
+                yield return null;
+            }
+            if (_src != null) _src.Stop();
+            if (Instance == this) Instance = null;
+            Destroy(gameObject);
+        }
     }
 }

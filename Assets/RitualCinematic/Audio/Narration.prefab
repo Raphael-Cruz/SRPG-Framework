@@ -182,24 +182,31 @@ MonoBehaviour:
   - start: 0.3
     end: 4
     text: In an old book, beneath layers of dust,
+    textPt: Num livro antigo, sob camadas de poeira,
   - start: 5.4
     end: 7.8
     text: there was a city that should have been forgotten.
+    textPt: havia uma cidade que deveria ter sido esquecida.
   - start: 9.6
     end: 12.6
     text: A city forged in iron and bound by faith.
+    textPt: Uma cidade forjada em ferro e presa pela fé.
   - start: 13.3
     end: 15
     text: where every prayer was heard
+    textPt: onde cada prece era ouvida
   - start: 15.6
     end: 18
     text: and every sin had already been written.
+    textPt: e cada pecado já estava escrito.
   - start: 19
     end: 22.6
     text: For years, the people obeyed.
+    textPt: Por anos, o povo obedeceu.
   - start: 28.8
     end: 34.5
     text: Until one night...
+    textPt: Até que, numa noite...
   label: {fileID: 8729193857677222045}
   group: {fileID: 8890916558397676247}
   fade: 0.25

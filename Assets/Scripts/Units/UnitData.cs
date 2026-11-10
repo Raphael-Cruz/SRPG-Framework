@@ -187,7 +187,9 @@ public class UnitData : ScriptableObject
     // Alcance Mínimo e Máximo (suporta 2-3, 2-4, 1-1, etc.)
     // Close-quarter fighter: can only hit adjacent tiles. Only these units
     // trigger opportunity attacks.
-    public bool IsMelee => MaxAttackRange <= 1;
+    // Melee = can hit the tile next to it. Reach/thrown weapons (spear, dagger, handaxe 1~2) stay melee;
+    // bows and crossbows (2~3) are ranged.
+    public bool IsMelee => MinAttackRange <= 1;
 
     // the worn weapon's reach replaces the class's when it has one (bows 2~3, spears 1~2...)
     public int MinAttackRange

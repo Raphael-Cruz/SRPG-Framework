@@ -14,6 +14,11 @@ namespace Ritual
         [Tooltip("Seconds into the narration audio.")] public float start;
         public float end;
         [TextArea(1, 3)] public string text;
+        [Tooltip("Portuguese text of this subtitle (empty = the English one is shown).")]
+        [TextArea(1, 3)] public string textPt;
+
+        public string Get(GameLanguage language)
+            => language == GameLanguage.Portuguese && !string.IsNullOrEmpty(textPt) ? textPt : text;
     }
 
     /// <summary>
@@ -33,6 +38,15 @@ namespace Ritual
         [Tooltip("Optional: a .srt file. When set, it replaces the Cues list at startup.")] public TextAsset srtFile;
         [TextArea(4, 12)] public string script;
         public List<SubtitleCue> cues = new List<SubtitleCue>();
+
+        public enum SubtitleLanguage { GameSetting, English, Portuguese }
+        [Tooltip("GameSetting = the player's language option. English / Portuguese force it here only (the saved setting is not changed).")]
+        public SubtitleLanguage language = SubtitleLanguage.Portuguese;
+
+        GameLanguage CurrentLanguage =>
+            language == SubtitleLanguage.English ? GameLanguage.English :
+            language == SubtitleLanguage.Portuguese ? GameLanguage.Portuguese :
+            LocalizationManager.CurrentLanguage;
 
         [Header("Look")]
         public Text label;
@@ -61,7 +75,7 @@ namespace Ritual
             if (active)
             {
                 float t = voice.time + timeOffset;
-                for (int i = 0; i < cues.Count; i++) if (t >= cues[i].start && t < cues[i].end) { shown = cues[i].text; break; }
+                for (int i = 0; i < cues.Count; i++) if (t >= cues[i].start && t < cues[i].end) { shown = cues[i].Get(CurrentLanguage); break; }
             }
             if (!string.IsNullOrEmpty(shown) && label.text != shown) label.text = shown;
             float target = string.IsNullOrEmpty(shown) ? 0f : 1f;
