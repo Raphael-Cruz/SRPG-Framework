@@ -82,7 +82,7 @@ public class BasicBehaviour : MonoBehaviour
 		anim.SetFloat(vFloat, v, 0.1f, Time.deltaTime);
 
 		// Toggle sprint by input.
-		sprint = Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
+		sprint = (Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed) || (Gamepad.current != null && (Gamepad.current.leftStickButton.isPressed || Gamepad.current.rightTrigger.isPressed));   // Shift | L3 / RT
 
 		// Set the correct camera FOV for sprint mode.
 		if(IsSprinting())

@@ -294,16 +294,14 @@ public class ShopUI : MonoBehaviour
     {
         if (!IsOpen || Time.frameCount == _openFrame) return;      // the E that opened the shop does not count
         Keyboard kb = Keyboard.current;
-        if (kb == null) return;
-        bool e = kb.eKey.wasPressedThisFrame;
+        bool e = GameInput.InteractDown;
 
         if (!_onButtons)
         {
             if (e && _index >= 0 && _index < _rows.Count) EnterButtons();
             return;
         }
-        bool sw = kb.aKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame
-               || kb.wKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame;
+        bool sw = GameInput.NavStep != Vector2Int.zero;
         if (sw) FocusButton(_button == 0 ? 1 : 0);
         if (e)
         {

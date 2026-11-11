@@ -25,8 +25,13 @@ private Coroutine fadeCoroutine;
         // Singleton pattern to prevent duplicates
         if (instance == null) {
             instance = this;
+            if (transform.parent != null) transform.SetParent(null, true);      // DontDestroyOnLoad only works on a root object
             DontDestroyOnLoad(gameObject);
-            if (audioSource != null) audioSource.volume *= GameSettings.MusicVolume;   // Settings > Audio > Music Volume
+            if (audioSource != null)
+            {
+                baseVolume = audioSource.volume;                                // the mix level; the Settings slider is the mixer's Music group
+                if (audioSource.outputAudioMixerGroup == null) AudioManager.Route(audioSource, AudioCategory.Music);
+            }
         } else {
             Destroy(gameObject);
             return;
@@ -35,13 +40,45 @@ private Coroutine fadeCoroutine;
 
     void OnEnable() {
         SceneManager.sceneLoaded += OnSceneLoaded;
+        SceneManager.activeSceneChanged += OnActiveSceneChanged;
     }
 
     void OnDisable() {
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+    }
+
+    float baseVolume = 1f;
+
+    AudioClip TrackFor(string sceneName) {
+        if (playlist == null) return null;
+        foreach (var item in playlist) if (item.sceneName == sceneName) return item.track;
+        return null;
+    }
+
+    // A battle loaded on top of another scene becomes the ACTIVE scene; when it is unloaded the scene below is active
+    // again: play its track, or let the battle music fade out if it has none (a cutscene playing its own music).
+    void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
+        if (this != instance) return;
+        var t = TrackFor(newScene.name);
+        if (t != null) PlayTrack(t);
+        else if (audioSource != null && audioSource.isPlaying && TrackFor(oldScene.name) == audioSource.clip) StopMusic();
+    }
+
+    /// <summary>Fades the current track out and stops it.</summary>
+    public void StopMusic(float seconds = 1.5f) {
+        if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
+        fadeCoroutine = StartCoroutine(FadeOutRoutine(seconds));
+    }
+
+    IEnumerator FadeOutRoutine(float seconds) {
+        float from = audioSource.volume;
+        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) { audioSource.volume = Mathf.Lerp(from, 0f, t / seconds); yield return null; }
+        audioSource.Stop(); audioSource.clip = null; audioSource.volume = baseVolume;
     }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode) {
+        if (this != instance) return;
         // Find the track for the current scene
         foreach (var item in playlist) {
             if (item.sceneName == scene.name) {
@@ -113,7 +150,7 @@ public void PlayTrack(AudioClip newTrack, float startTime = 0f)
 
 private IEnumerator Crossfade(AudioClip newTrack, float startTime = 0f)
 {
-    float startVolume = audioSource.volume;
+    float startVolume = duckRequests > 0 ? volumeBeforeDuck : baseVolume;
 
     // Fade OUT
     while (audioSource.volume > 0f)

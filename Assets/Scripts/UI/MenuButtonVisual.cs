@@ -24,6 +24,7 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
     private Image targetImage;
     private Vector3 baseScale = Vector3.one;
+    private bool baseCaptured;          // SetFocused can come before Awake (button still inactive): never lose the real size
     private bool isFocused = false;     // set by code (e.g. the shop's keyboard focus), without the EventSystem
     private Button button;
 
@@ -34,7 +35,7 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
     {
         targetImage = GetComponent<Image>();
         button = GetComponent<Button>();
-        baseScale = transform.localScale;
+        CaptureBase();
 
         if (normalSprite == null && targetImage != null)
         {
@@ -64,7 +65,7 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
         isSelected = false;
         isFocused = false;
         ApplySprite(normalSprite);
-        transform.localScale = baseScale;
+        if (baseCaptured) transform.localScale = baseScale;
     }
 
     // --- MOUSE HOVER ---
@@ -122,8 +123,16 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
         UpdateVisual();
     }
 
+    private void CaptureBase()
+    {
+        if (baseCaptured) return;
+        baseCaptured = true;
+        baseScale = transform.localScale;
+    }
+
     private void UpdateVisual()
     {
+        CaptureBase();
         bool lit = (isHovered || isSelected || isFocused) && (button == null || button.interactable);
         transform.localScale = baseScale * (lit ? highlightScale : 1f);
         if (targetImage == null) return;

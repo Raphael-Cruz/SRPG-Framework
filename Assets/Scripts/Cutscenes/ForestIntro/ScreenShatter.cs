@@ -147,7 +147,7 @@ namespace ForestIntro
 
             if (s.sound != null)
             {
-                var src = root.AddComponent<AudioSource>();
+                var src = AudioManager.Route(root.AddComponent<AudioSource>(), AudioCategory.SFX);
                 src.spatialBlend = 0f; src.volume = s.soundVolume; src.PlayOneShot(s.sound);
             }
 

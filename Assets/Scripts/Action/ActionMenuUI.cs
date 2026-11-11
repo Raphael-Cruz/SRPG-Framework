@@ -40,6 +40,10 @@ public class ActionMenuUI : MonoBehaviour
 
     private Unit currentUnit;
     private int menuIndex = -1;
+    // the cursor starts on: the action last chosen by this unit (e.g. back from the Skill window), else the first one available
+    private Button lastChosen;
+    private Unit lastChosenUnit;
+    private Button pendingFocus;
     private Vector2Int lastDir;
     private float nextRepeat;
     private int shownFrame;
@@ -72,6 +76,13 @@ public class ActionMenuUI : MonoBehaviour
         if (confirmButtonGroup != null) confirmButtonGroup.SetActive(false);
 
         // Botões de Ação → chamam o ActionMenuController
+        Button[] remember = { moveButton, attackButton, skillButton, itemButton, waitButton };
+        foreach (Button rb in remember)
+        {
+            if (rb == null) continue;
+            Button captured = rb;
+            rb.onClick.AddListener(() => { lastChosen = captured; lastChosenUnit = currentUnit; });
+        }
         moveButton.onClick.AddListener(() => ActionMenuController.Instance.SelectMove());
         attackButton.onClick.AddListener(() => ActionMenuController.Instance.SelectAttack());
         if (skillButton != null)
@@ -121,6 +132,9 @@ public class ActionMenuUI : MonoBehaviour
         shownFrame = Time.frameCount;
         HideSelector();
 
+        if (lastChosenUnit != unit) { lastChosen = null; lastChosenUnit = null; }
+        pendingFocus = (lastChosen != null && lastChosen.interactable) ? lastChosen : FirstAvailable();
+
         if (autoSelectOnOpen)
             FocusFirstAvailableButton();
     }
@@ -130,6 +144,19 @@ public class ActionMenuUI : MonoBehaviour
     // =========================================================
     private void Update()
     {
+        // Movement confirmation: the Confirm button is lit and selected right away, Enter / A presses it
+        if (confirmButtonGroup != null && confirmButtonGroup.activeInHierarchy && confirmButton != null)
+        {
+            if (InputManager.Instance != null && InputManager.Instance.GameplayBlocked) return;
+            ClearFocusIfOwnedByThisMenu();                 // no double press through the EventSystem's Submit
+            UpdateSelector(confirmButton);
+            var cv = confirmButton.GetComponent<MenuButtonVisual>();
+            if (cv != null) cv.SetFocused(true);
+            if (Time.frameCount > shownFrame && confirmButton.interactable && ConfirmPressed())
+                confirmButton.onClick.Invoke();
+            return;
+        }
+
         if (actionButtonsGroup == null || !actionButtonsGroup.activeInHierarchy) return;
         if (InputManager.Instance != null && InputManager.Instance.GameplayBlocked) return;
 
@@ -139,10 +166,21 @@ public class ActionMenuUI : MonoBehaviour
         // Com uma janela de skill/item aberta, ela Ã© quem recebe W/S e Enter.
         bool windowOpen = (SkillWindowUI.Find() != null && SkillWindowUI.Find().IsOpen) ||
                           (ItemWindowUI.Find() != null && ItemWindowUI.Find().IsOpen);
-        if (windowOpen) { HideSelector(); return; }
+        if (windowOpen) { HideSelector(); UnfocusAll(); return; }
 
         System.Collections.Generic.List<Button> buttons = ActionButtons();
         if (buttons.Count == 0) return;
+
+        // back from a window (or just opened): put the cursor on the remembered / first available action
+        if (pendingFocus == null && menuIndex < 0 && lastChosen != null && lastChosenUnit == currentUnit && lastChosen.interactable)
+            pendingFocus = lastChosen;
+        if (pendingFocus != null)
+        {
+            int i = buttons.IndexOf(pendingFocus);
+            if (i < 0) i = buttons.IndexOf(FirstAvailable());
+            if (i >= 0) menuIndex = i;
+            pendingFocus = null;
+        }
 
         int dir = ReadVertical();
         if (dir != 0)
@@ -164,6 +202,12 @@ public class ActionMenuUI : MonoBehaviour
 
         if (menuIndex >= buttons.Count) menuIndex = -1;
         UpdateSelector(menuIndex >= 0 ? buttons[menuIndex] : null);
+        // the same glow + scale the mouse hover gives (MenuButtonVisual)
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            var v = buttons[i] != null ? buttons[i].GetComponent<MenuButtonVisual>() : null;
+            if (v != null) v.SetFocused(i == menuIndex);
+        }
 
         // Never confirm on the same frame the menu opened (that Enter belonged to the grid).
         if (menuIndex >= 0 && Time.frameCount > shownFrame && ConfirmPressed())
@@ -253,8 +297,7 @@ public class ActionMenuUI : MonoBehaviour
         if (confirmPanel != null) confirmPanel.SetActive(true);
         if (confirmButtonGroup != null) confirmButtonGroup.SetActive(true);
 
-        if (autoSelectOnOpen && confirmButton != null && EventSystem.current != null)
-            EventSystem.current.SetSelectedGameObject(confirmButton.gameObject);
+        shownFrame = Time.frameCount;                  // the press that ended the move is not the confirm
     }
 
     // =========================================================
@@ -264,7 +307,7 @@ public class ActionMenuUI : MonoBehaviour
     {
         currentUnit = null;
         menuIndex = -1;
-        HideSelector();
+        HideSelector(); UnfocusAll();
 
         // Fecha as janelas de skill/item junto com o menu.
         SkillWindowUI.Find()?.Close();
@@ -295,6 +338,24 @@ public class ActionMenuUI : MonoBehaviour
             itemButton.interactable = currentUnit.CanAct;
 
         waitButton.interactable = true;
+    }
+
+    private void UnfocusAll()
+    {
+        Button[] all = { moveButton, attackButton, skillButton, itemButton, waitButton, confirmButton };
+        foreach (Button b in all)
+        {
+            var v = b != null ? b.GetComponent<MenuButtonVisual>() : null;
+            if (v != null) v.SetFocused(false);
+        }
+    }
+
+    private Button FirstAvailable()
+    {
+        Button[] all = { moveButton, attackButton, skillButton, itemButton, waitButton };
+        foreach (Button b in all)
+            if (b != null && b.interactable && b.gameObject.activeInHierarchy) return b;
+        return waitButton;
     }
 
     private void FocusFirstAvailableButton()

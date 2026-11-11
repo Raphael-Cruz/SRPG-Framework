@@ -43,7 +43,7 @@ namespace ForestIntro
                 _l = _anim.GetBoneTransform(HumanBodyBones.LeftFoot);
                 _r = _anim.GetBoneTransform(HumanBodyBones.RightFoot);
             }
-            _src = gameObject.AddComponent<AudioSource>();
+            _src = AudioManager.Route(gameObject.AddComponent<AudioSource>(), AudioCategory.SFX);
             _src.playOnAwake = false; _src.spatialBlend = spatial; _src.rolloffMode = AudioRolloffMode.Linear;
             _src.minDistance = minDistance; _src.maxDistance = maxDistance; _src.dopplerLevel = 0f;
             _lastPos = transform.position;
@@ -112,7 +112,7 @@ namespace ForestIntro
             var c = steps[(_next + Random.Range(0, steps.Count)) % steps.Count]; _next++;
             if (c == null) return;
             _src.pitch = Random.Range(0.92f, 1.08f);
-            _src.PlayOneShot(c, volume * Random.Range(0.85f, 1f) * GameSettings.SfxVolume);
+            _src.PlayOneShot(c, volume * Random.Range(0.85f, 1f));
         }
 
         // ------------------------------------------------------------------ cutting the recordings into single steps

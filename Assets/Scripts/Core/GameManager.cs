@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -26,15 +28,93 @@ public class GameManager : MonoBehaviour
         // Salva a cena atual antes de mudar
         PreviousSceneName = SceneManager.GetActiveScene().name;
         
-        // Carrega a cena de batalha
-        SceneManager.LoadScene(battleSceneName);
+        // Carrega a cena de batalha (com a tela de loading)
+        LoadingScreen.Load(battleSceneName);
+    }
+
+    // ------------------------------------------------------------------ battle on top of the current scene
+
+    /// <summary>True while a battle runs loaded additively over a scene that is waiting to continue.</summary>
+    public bool InAdditiveBattle { get; private set; }
+    string _battleScene;
+    Scene _returnScene;
+    Action<bool> _onBattleDone;
+    System.Collections.Generic.HashSet<GameObject> _strayCheck;
+
+    /// <summary>The GameManager, created if the scene has none (e.g. the intro cutscenes).</summary>
+    public static GameManager Ensure()
+    {
+        if (Instance == null) new GameObject("GameManager").AddComponent<GameManager>();
+        return Instance;
+    }
+
+    /// <summary>
+    /// Loads a battle scene ADDITIVELY: the current scene is not destroyed (the caller hides what it needs to) and
+    /// gets control back with the result when the battle ends (onDone(victory)).
+    /// </summary>
+    public void StartBattleAdditive(string battleSceneName, Action<bool> onDone)
+    {
+        StartCoroutine(LoadBattleRoutine(battleSceneName, onDone));
+    }
+
+    IEnumerator LoadBattleRoutine(string battleSceneName, Action<bool> onDone)
+    {
+        _returnScene = SceneManager.GetActiveScene();
+        PreviousSceneName = _returnScene.name;
+        _battleScene = battleSceneName;
+        _onBattleDone = onDone;
+        InAdditiveBattle = true;
+        // what the waiting scene has now: anything new that appears in it during the battle was made BY the battle
+        // (units spawned while it was still the active scene) and must leave with the battle
+        var before = new System.Collections.Generic.HashSet<GameObject>(_returnScene.GetRootGameObjects());
+        UnityEngine.Events.UnityAction<Scene, LoadSceneMode> onLoaded = (sc, m) => { if (sc.name == battleSceneName) SceneManager.SetActiveScene(sc); };
+        SceneManager.sceneLoaded += onLoaded;
+        LoadingScreen.ShowNow();                                    // the caller has already faded to black
+        var op = SceneManager.LoadSceneAsync(battleSceneName, LoadSceneMode.Additive);
+        while (!op.isDone) yield return null;
+        SceneManager.sceneLoaded -= onLoaded;
+        var battle = SceneManager.GetSceneByName(battleSceneName);
+        if (battle.IsValid()) SceneManager.SetActiveScene(battle);   // its lighting / render settings, and new objects go there
+        // a few frames for the battle's Start() to spawn its units, then move strays into the battle scene
+        for (int i = 0; i < 10; i++)
+        {
+            yield return null;
+            if (!battle.IsValid()) break;
+            foreach (var go in _returnScene.GetRootGameObjects())
+                if (!before.Contains(go)) SceneManager.MoveGameObjectToScene(go, battle);
+        }
+        _strayCheck = before;
+        yield return LoadingScreen.WaitUntilReady();
+        LoadingScreen.Hide();
+    }
+
+    /// <summary>Called by the BattleManager when the battle is over.</summary>
+    public void ReturnFromBattle(bool victory)
+    {
+        if (!InAdditiveBattle) { ReturnToExploration(); return; }
+        StartCoroutine(UnloadBattleRoutine(victory));
+    }
+
+    IEnumerator UnloadBattleRoutine(bool victory)
+    {
+        InAdditiveBattle = false;
+        yield return new WaitForSecondsRealtime(1.2f);                // let the last blow / result land
+        var battleScene = SceneManager.GetSceneByName(_battleScene);
+        if (_strayCheck != null && battleScene.IsValid() && _returnScene.IsValid())
+            foreach (var go in _returnScene.GetRootGameObjects())
+                if (!_strayCheck.Contains(go)) SceneManager.MoveGameObjectToScene(go, battleScene);   // leaves with the battle
+        var op = SceneManager.UnloadSceneAsync(_battleScene);
+        while (op != null && !op.isDone) yield return null;
+        if (_returnScene.IsValid() && _returnScene.isLoaded) SceneManager.SetActiveScene(_returnScene);
+        var done = _onBattleDone; _onBattleDone = null;
+        done?.Invoke(victory);
     }
 
     public void ReturnToExploration()
     {
         if (!string.IsNullOrEmpty(PreviousSceneName))
         {
-            SceneManager.LoadScene(PreviousSceneName);
+            LoadingScreen.Load(PreviousSceneName);
         }
         else
         {

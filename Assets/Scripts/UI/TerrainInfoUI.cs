@@ -70,6 +70,18 @@ public class TerrainInfoUI : MonoBehaviour
         if (TurnManager.Instance != null) TurnManager.Instance.OnUnitTurnStarted += HandleUnit;
     }
 
+    // the battle preview takes the screen: the terrain panel hides while it is up and comes back after
+    private CombatPreviewUI[] previews;
+    private void LateUpdate()
+    {
+        if (panel == null) return;
+        if (previews == null || previews.Length == 0) previews = FindObjectsByType<CombatPreviewUI>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        bool previewUp = false;
+        foreach (var p in previews) if (p != null && p.PanelVisible) { previewUp = true; break; }
+        bool want = !previewUp && shownTile != null;
+        if (panel.activeSelf != want) panel.SetActive(want);
+    }
+
     private void HandleUnit(Unit unit)
     {
         if (unit != null) Show(unit.CurrentTile);
@@ -80,7 +92,7 @@ public class TerrainInfoUI : MonoBehaviour
         if (tile == null) return;
         shownTile = tile;
 
-        if (panel != null && !panel.activeSelf) panel.SetActive(true);
+        // (the panel itself is switched on in LateUpdate, unless the battle preview is up)
 
         TerrainModifierZone zone = TerrainModifierZone.Find(tile);
 

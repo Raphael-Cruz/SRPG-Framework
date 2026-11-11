@@ -53351,7 +53351,7 @@
 		},
 		{
 			"name": "Dagger",
-			"description": "Melee weapon. Damage 1~4 piercing. Hit +10%, Crit +10%. Light: Initiative +1. Reach 1~2 tiles (thrown).",
+			"description": "Melee weapon. Damage 1~4 piercing. Hit +10%, Crit +10%. Light: Initiative +1. Reach 1 tile.",
 			"price": 2,
 			"class": [],
 			"slot": "Weapon",
@@ -53379,7 +53379,7 @@
 			"damageType": "Piercing",
 			"armorType": "",
 			"rangeMin": 1,
-			"rangeMax": 2,
+			"rangeMax": 1,
 			"twoHandDamageMin": 0,
 			"twoHandDamageMax": 0,
 			"twoHanded": false
@@ -53736,7 +53736,7 @@
 		},
 		{
 			"name": "Handaxe",
-			"description": "Melee weapon. Damage 1~6 slashing. Hit +10%, Crit +5%. Light: Initiative +1. Reach 1~2 tiles (thrown).",
+			"description": "Melee weapon. Damage 1~6 slashing. Hit +10%, Crit +5%. Light: Initiative +1. Reach 1 tile.",
 			"price": 5,
 			"class": [],
 			"slot": "Weapon",
@@ -53764,7 +53764,7 @@
 			"damageType": "Slashing",
 			"armorType": "",
 			"rangeMin": 1,
-			"rangeMax": 2,
+			"rangeMax": 1,
 			"twoHandDamageMin": 0,
 			"twoHandDamageMax": 0,
 			"twoHanded": false
@@ -53911,7 +53911,7 @@
 		},
 		{
 			"name": "Javelin",
-			"description": "Melee weapon. Damage 1~6 piercing. Reach 1~2 tiles (thrown).",
+			"description": "Melee weapon. Damage 1~6 piercing. Reach 1~2 tiles.",
 			"price": 1,
 			"class": [],
 			"slot": "Weapon",
@@ -54051,7 +54051,7 @@
 		},
 		{
 			"name": "Light Hammer",
-			"description": "Melee weapon. Damage 1~4 bludgeoning. Hit +10%, Crit +5%. Light: Initiative +1. Reach 1~2 tiles (thrown).",
+			"description": "Melee weapon. Damage 1~4 bludgeoning. Hit +10%, Crit +5%. Light: Initiative +1. Reach 1 tile.",
 			"price": 2,
 			"class": [],
 			"slot": "Weapon",
@@ -54079,7 +54079,7 @@
 			"damageType": "Bludgeoning",
 			"armorType": "",
 			"rangeMin": 1,
-			"rangeMax": 2,
+			"rangeMax": 1,
 			"twoHandDamageMin": 0,
 			"twoHandDamageMax": 0,
 			"twoHanded": false
@@ -54856,7 +54856,7 @@
 		},
 		{
 			"name": "Spear",
-			"description": "Melee weapon. Damage 1~6 piercing. With the off hand free: 1~8. Reach 1~2 tiles (thrown).",
+			"description": "Melee weapon. Damage 1~6 piercing. With the off hand free: 1~8. Reach 1~2 tiles.",
 			"price": 1,
 			"class": [],
 			"slot": "Weapon",
@@ -55031,7 +55031,7 @@
 		},
 		{
 			"name": "Trident",
-			"description": "Melee weapon. Damage 1~6 piercing. With the off hand free: 1~8. Reach 1~2 tiles (thrown).",
+			"description": "Melee weapon. Damage 1~6 piercing. With the off hand free: 1~8. Reach 1~2 tiles.",
 			"price": 5,
 			"class": [],
 			"slot": "Weapon",
@@ -55241,7 +55241,7 @@
 		},
 		{
 			"name": "Yklwa",
-			"description": "Melee weapon. Damage 1~8 piercing. Reach 1~2 tiles (thrown).\nA yklwa (pronounced YICK-ul-wah) is a simple melee weapon that is the traditional weapon of Chultan warriors. A yklwa consists of a 3-foot wooden shaft with a steel or stone blade up to 18 inches long. Although it has the thrown weapon property, the yklwa is not well balanced for throwing.",
+			"description": "Melee weapon. Damage 1~8 piercing. Reach 1~2 tiles.\nA yklwa (pronounced YICK-ul-wah) is a simple melee weapon that is the traditional weapon of Chultan warriors. A yklwa consists of a 3-foot wooden shaft with a steel or stone blade up to 18 inches long. Although it has the thrown weapon property, the yklwa is not well balanced for throwing.",
 			"price": 1,
 			"class": [],
 			"slot": "Weapon",

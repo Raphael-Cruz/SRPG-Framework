@@ -14,14 +14,29 @@ public class InputManager : MonoBehaviour
     // Exploration-mode movement/look, driven by the New Input System.
     // BasicBehaviour, MoveBehaviour and ThirdPersonOrbitCamBasic read
     // these instead of the legacy UnityEngine.Input axis calls.
-    public Vector2 MoveInput =>
-        inputActions.Player.Move.ReadValue<Vector2>();
+    public Vector2 MoveInput
+    {
+        get
+        {
+            // keyboard from the action; the controller's left stick (or D-pad) when it is the one being used
+            Vector2 v = inputActions.Player.Move.ReadValue<Vector2>();
+            Gamepad pad = Gamepad.current;
+            if (pad != null)
+            {
+                Vector2 s = pad.leftStick.ReadValue();
+                if (s.sqrMagnitude < 0.02f) s = pad.dpad.ReadValue();
+                if (s.sqrMagnitude > v.sqrMagnitude) v = Vector2.ClampMagnitude(s, 1f);
+            }
+            return v;
+        }
+    }
 
     public Vector2 LookInput =>
         inputActions.Player.Look.ReadValue<Vector2>();
 
     public bool JumpPressedThisFrame =>
-        inputActions.Player.Jump.WasPressedThisFrame();
+        inputActions.Player.Jump.WasPressedThisFrame() ||
+        (Gamepad.current != null && Gamepad.current.buttonNorth.wasPressedThisFrame);   // Y / Triangle
 
     // ------------------------------------------------------------------
     // Battle input scheme
@@ -200,7 +215,8 @@ public class InputManager : MonoBehaviour
     {
         bool keyboard = Keyboard.current != null &&
             (Keyboard.current.enterKey.wasPressedThisFrame ||
-             Keyboard.current.numpadEnterKey.wasPressedThisFrame);
+             Keyboard.current.numpadEnterKey.wasPressedThisFrame ||
+             Keyboard.current.eKey.wasPressedThisFrame);
 
         bool gamepad = Gamepad.current != null &&
             Gamepad.current.buttonSouth.wasPressedThisFrame;
@@ -211,7 +227,7 @@ public class InputManager : MonoBehaviour
     private bool WasCancelPressedThisFrame()
     {
         bool keyboard = Keyboard.current != null &&
-            Keyboard.current.escapeKey.wasPressedThisFrame;
+            (Keyboard.current.escapeKey.wasPressedThisFrame || Keyboard.current.qKey.wasPressedThisFrame);
 
         bool gamepad = Gamepad.current != null &&
             Gamepad.current.buttonEast.wasPressedThisFrame;

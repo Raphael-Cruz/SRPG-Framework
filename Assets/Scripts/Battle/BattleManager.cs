@@ -138,10 +138,10 @@ public class BattleManager : MonoBehaviour
         Debug.Log("Battle Won");
         OnVictory?.Invoke();
 
-        // Retorna para a cena de exploração usando o GameManager
+        // Retorna para a cena de exploração (ou para a cena que abriu a batalha por cima, como a intro)
         if (GameManager.Instance != null)
         {
-            GameManager.Instance.ReturnToExploration();
+            GameManager.Instance.ReturnFromBattle(true);
         }
     }
 
@@ -158,7 +158,7 @@ public class BattleManager : MonoBehaviour
         // Mas como ainda não foi criada, vamos apenas voltar para a cena de exploração
         if (GameManager.Instance != null)
         {
-            GameManager.Instance.ReturnToExploration();
+            GameManager.Instance.ReturnFromBattle(false);
         }
     }
 

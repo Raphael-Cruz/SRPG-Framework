@@ -111,11 +111,11 @@ namespace Title
         void Update()
         {
             if (!IsOpen || _group == null || _group.alpha < 0.5f) return;
-            int v = VerticalInput();
-            int h = HorizontalInput();
-            bool select = Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)
-                          || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0);
-            bool back = Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace) || Input.GetKeyDown(KeyCode.JoystickButton1);
+            // keyboard and controller through GameInput (D-pad / stick, A = select, B = back)
+            int v = GameInput.MenuVertical;
+            int h = GameInput.MenuHorizontal;
+            bool select = GameInput.TakeConfirm();
+            bool back = GameInput.TakeBack();
 
             if (!_inPanel)
             {
@@ -146,8 +146,8 @@ namespace Title
         void PlayUi(AudioClip c, float vol = 1f)
         {
             if (c == null) return;
-            if (_ui == null) { _ui = gameObject.AddComponent<AudioSource>(); _ui.playOnAwake = false; _ui.spatialBlend = 0f; _ui.ignoreListenerPause = true; }
-            _ui.PlayOneShot(c, vol * GameSettings.SfxVolume);
+            if (_ui == null) { _ui = AudioManager.Route(gameObject.AddComponent<AudioSource>(), AudioCategory.SFX); _ui.playOnAwake = false; _ui.spatialBlend = 0f; _ui.ignoreListenerPause = true; }
+            _ui.PlayOneShot(c, vol);
         }
 
         int NextRow(int from, int dir)

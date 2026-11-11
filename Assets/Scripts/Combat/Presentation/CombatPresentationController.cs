@@ -341,7 +341,7 @@ public class CombatPresentationController : MonoBehaviour
         if (profile.hitSound != null)
         {
             Vector3 at = combatCamera != null ? combatCamera.transform.position : Vector3.zero;
-            AudioSource.PlayClipAtPoint(profile.hitSound, at, profile.hitSoundVolume);
+            AudioManager.PlayAt(profile.hitSound, at, profile.hitSoundVolume);
         }
     }
 

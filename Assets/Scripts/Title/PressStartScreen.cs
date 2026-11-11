@@ -67,6 +67,8 @@ namespace Title
         public Color glowColor = new Color(1f, 0.62f, 0.28f, 0.85f);
         public Color disabledColor = new Color(0.42f, 0.39f, 0.35f, 0.45f);
         public AudioClip moveSound;
+        [Tooltip("Played when going back from the menu to PRESS START (OST/Sounds/back-pressed).")]
+        public AudioClip backSound;
         [Tooltip("The SETTINGS screen (enables the SETTINGS option).")]
         public SettingsMenu settings;
 
@@ -74,6 +76,8 @@ namespace Title
         [Tooltip("Scene loaded by NEW GAME (the intro).")]
         public string nextScene = "LogoIntro";
         public float fadeOutSeconds = 1.6f;
+        [Tooltip("Seconds the screen stays black after the fade, before the next scene loads.")]
+        public float blackBeforeNextScene = 1.5f;
 
         Camera _cam;
         Vector3 _camPos; Quaternion _camRot;
@@ -82,6 +86,7 @@ namespace Title
         TMP_Text _press;
         AudioSource _musicSrc;
         bool _ready, _leaving, _menuOpen;
+        float _menuReadyAt;
         CanvasGroup _menuGroup;
         readonly System.Collections.Generic.List<TMP_Text> _items = new System.Collections.Generic.List<TMP_Text>();
         RawImage _glow;
@@ -117,12 +122,12 @@ namespace Title
             yield return WaitUntilReady();
             if (music != null)
             {
-                _musicSrc = gameObject.AddComponent<AudioSource>();
+                _musicSrc = AudioManager.Route(gameObject.AddComponent<AudioSource>(), AudioCategory.Music);
                 _musicSrc.clip = music; _musicSrc.loop = true; _musicSrc.spatialBlend = 0f; _musicSrc.volume = 0f;
                 _musicSrc.Play();
             }
             _ready = true;
-            StartCoroutine(FadeMusic(musicVolume * GameSettings.MusicVolume, fadeInSeconds));
+            StartCoroutine(FadeMusic(musicVolume, fadeInSeconds));
             yield return Fade(1f, 0f, fadeInSeconds);
             yield return new WaitForSecondsRealtime(logoDelay);
             yield return FadeGroup(_logoGroup, 0f, 1f, logoFadeSeconds);
@@ -152,18 +157,31 @@ namespace Title
 
             if (_leaving || _t < inputLockSeconds) return;           // every input is blocked for the first seconds
             if (!_menuOpen) { if (_pressGroup.gameObject.activeSelf && Confirm()) StartCoroutine(OpenMenu()); return; }
-            if (_musicSrc != null && !_leaving) _musicSrc.volume = musicVolume * GameSettings.MusicVolume;
-            if (settings != null && settings.IsOpen) return;
+            if (settings != null && settings.IsOpen) { _menuReadyAt = Time.unscaledTime + 0.6f; return; }
+            // Back on the menu itself (not the one that just closed the Settings) -> PRESS START
+            if (Time.unscaledTime < _menuReadyAt || _menuGroup.alpha < 0.99f) return;    // the menu takes input only when fully back
+            if (GameInput.TakeBack()) { StartCoroutine(BackToPressStart()); return; }
             MenuInput();
         }
 
         // Start / Enter (keyboard or gamepad)
-        static bool Confirm() =>
-            Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E)
-            || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton0);
+        // keyboard and controller through GameInput: E / Enter / Space, A, and Start on the PRESS START prompt
+        static bool Confirm() => GameInput.TakeConfirm() || GameInput.MenuDown;
 
         // order on screen: 0 CONTINUE, 1 NEW GAME, 2 SETTINGS
         bool Enabled(int i) => i == 1 || (i == 0 && continueEnabled) || (i == 2 && (settingsEnabled || settings != null));
+
+        /// <summary>Back (Q / Esc / B) on the menu: the options fade out and PRESS START comes back.</summary>
+        IEnumerator BackToPressStart()
+        {
+            _menuOpen = false;
+            PlayUi(backSound);
+            yield return FadeGroup(_menuGroup, _menuGroup.alpha, 0f, 0.25f);
+            _menuGroup.gameObject.SetActive(false);
+            _press.color = textColor;
+            _pressGroup.alpha = 0f;
+            _pressGroup.gameObject.SetActive(true);
+        }
 
         IEnumerator OpenMenu()
         {
@@ -181,19 +199,12 @@ namespace Title
             _menuGroup.gameObject.SetActive(true);
             RefreshMenu(true);
             yield return FadeGroup(_menuGroup, 0f, 1f, 0.45f);
+            _menuReadyAt = Time.unscaledTime + 0.15f;
         }
 
         void MenuInput()
         {
-            int dir = 0;
-            if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) dir = -1;
-            if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)) dir = 1;
-            float axis = 0f;
-            bool keys = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.S);
-            if (!keys) try { axis = Input.GetAxisRaw("Vertical"); } catch (System.Exception) { }    // the keys drive this axis too
-            _axisCooldown -= Time.unscaledDeltaTime;
-            if (dir == 0 && Mathf.Abs(axis) > 0.6f && _axisCooldown <= 0f) { dir = axis > 0f ? -1 : 1; _axisCooldown = 0.25f; }
-            if (Mathf.Abs(axis) < 0.3f) _axisCooldown = 0f;
+            int dir = GameInput.MenuVertical;
             if (dir != 0)
             {
                 int n = _sel;
@@ -201,8 +212,12 @@ namespace Title
                 if (n != _sel) { _sel = n; PlayUi(moveSound, 0.7f); }
             }
             RefreshMenu(false);
-            if (Confirm() && Enabled(_sel) && _sel == 1) StartCoroutine(Leave());
-            else if (Confirm() && Enabled(_sel) && _sel == 2 && settings != null) { PlayUi(confirmSound); StartCoroutine(OpenSettings()); }
+            // read the press ONCE (it is used up when read), then act on the selected option
+            if (Confirm() && Enabled(_sel))
+            {
+                if (_sel == 1) StartCoroutine(Leave());
+                else if (_sel == 2 && settings != null) { PlayUi(confirmSound); StartCoroutine(OpenSettings()); }
+            }
         }
 
         System.Collections.IEnumerator OpenSettings()
@@ -216,6 +231,7 @@ namespace Title
         {
             StartCoroutine(FadeGroup(_logoGroup, 0f, 1f, 0.3f));
             yield return FadeGroup(_menuGroup, 0f, 1f, 0.3f);
+            _menuReadyAt = Time.unscaledTime + 0.15f;
         }
 
         // 2D UI sound, scaled by Settings > SFX Volume
@@ -223,8 +239,8 @@ namespace Title
         void PlayUi(AudioClip c, float vol = 1f)
         {
             if (c == null) return;
-            if (_ui == null) { _ui = gameObject.AddComponent<AudioSource>(); _ui.playOnAwake = false; _ui.spatialBlend = 0f; _ui.ignoreListenerPause = true; }
-            _ui.PlayOneShot(c, vol * GameSettings.SfxVolume);
+            if (_ui == null) { _ui = AudioManager.Route(gameObject.AddComponent<AudioSource>(), AudioCategory.SFX); _ui.playOnAwake = false; _ui.spatialBlend = 0f; _ui.ignoreListenerPause = true; }
+            _ui.PlayOneShot(c, vol);
         }
 
         void RefreshMenu(bool snap)
@@ -259,7 +275,7 @@ namespace Title
                 DontDestroyOnLoad(sfx);
                 var src = sfx.AddComponent<AudioSource>();
                 src.spatialBlend = 0f; src.ignoreListenerPause = true;
-                src.PlayOneShot(clip, GameSettings.SfxVolume);
+                AudioManager.Route(src, AudioCategory.SFX); src.PlayOneShot(clip, 1f);
                 Destroy(sfx, clip.length + 0.2f);
             }
             // quick bright flash of the text, then everything fades
@@ -271,7 +287,8 @@ namespace Title
             }
             StartCoroutine(FadeMusic(0f, fadeOutSeconds));
             yield return Fade(0f, 1f, fadeOutSeconds);
-            if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene)) SceneManager.LoadSceneAsync(nextScene);
+            yield return new WaitForSecondsRealtime(blackBeforeNextScene);     // a breath of black before the intro starts
+            if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene)) { LoadingScreen.ShowNow(); LoadingScreen.Load(nextScene); }
             else Debug.LogWarning("[PressStart] Next scene '" + nextScene + "' is not in the Build Settings.");
         }
 

@@ -159,6 +159,9 @@ public class CombatPreviewUI : MonoBehaviour
         }
     }
 
+    /// <summary>The preview window is on screen (other HUD pieces step aside, e.g. TerrainInfoUI).</summary>
+    public bool PanelVisible => previewPanel != null && previewPanel.activeInHierarchy;
+
     public void Hide()
     {
         Debug.Log($"[CombatPreviewUI] Hide called! StackTrace: {System.Environment.StackTrace}");

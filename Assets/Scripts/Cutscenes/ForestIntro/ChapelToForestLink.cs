@@ -48,7 +48,8 @@ namespace ForestIntro
                 return;
             }
             // async: the chapel stays on its black frame while the forest loads (no frozen picture)
-            SceneManager.LoadSceneAsync(ForestScene);
+            LoadingScreen.ShowNow();                    // the chapel has faded to black
+            var op = SceneManager.LoadSceneAsync(ForestScene);   // the forest hides the loading screen when it is ready
         }
     }
 }

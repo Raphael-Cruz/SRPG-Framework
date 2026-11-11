@@ -80,7 +80,7 @@ public class SceneDoor : MonoBehaviour
     {
         if (!playerInside || useOnEnter || busy) return;
         if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return;
-        if (!UIFocus.Blocked && (Input.GetKeyDown(actionKey) || (gamepadKey != KeyCode.None && Input.GetKeyDown(gamepadKey)))) Use();
+        if (!UIFocus.Blocked && (Input.GetKeyDown(actionKey) || GameInput.InteractDown)) Use();
     }
 
     private static bool IsPlayer(Collider other)
@@ -112,6 +112,7 @@ public class SceneDoor : MonoBehaviour
 
         yield return SceneFader.Fade(1f, fadeOutTime, fadeColor);
 
+        LoadingScreen.ShowNow();                       // the door's fade is black already
         foreach (var go in off) if (go != null) go.SetActive(false);
         foreach (var go in on) if (go != null) go.SetActive(true);
 
@@ -141,6 +142,8 @@ public class SceneDoor : MonoBehaviour
             else Debug.LogWarning("[SceneDoor] Spawn point '" + spawnName + "' nao encontrado.");
         }
         if (spawn != null) MovePlayer(spawn);
+        yield return LoadingScreen.WaitUntilReady();
+        LoadingScreen.HideNow();                       // the door fades the picture back in itself
 
         yield return new WaitForSecondsRealtime(hold);
         yield return SceneFader.Fade(0f, inTime, Color.clear);

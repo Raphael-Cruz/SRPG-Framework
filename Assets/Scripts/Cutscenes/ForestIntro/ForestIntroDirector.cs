@@ -69,7 +69,7 @@ namespace ForestIntro
     ///  5. back in the forest (bandits gone), the after dialogue plays;
     ///  6. the camera rises to the aerial view of the city, the game logo fades in, fade to black, end.
     /// Every position is an object in the scene (path points, stop points, camera shots) so it can be moved by hand.
-    /// Captions auto-advance; E / Space / Enter advances a line sooner. Escape skips the whole cutscene.
+    /// Captions auto-advance; E / Space / Enter advances a line sooner. The cutscene cannot be skipped.
     /// </summary>
     public class ForestIntroDirector : MonoBehaviour
     {
@@ -417,6 +417,46 @@ namespace ForestIntro
 
         Coroutine _banditWalk;
 
+        [Header("Battle")]
+        [Tooltip("Battle scene played after the screen shatters (must be in the Build Settings). Empty = the placeholder card.")]
+        public string battleScene = "BattleMap1";
+        public bool BattleWon { get; private set; } = true;
+
+        /// <summary>
+        /// The real battle: loaded ON TOP of this scene. Everything here is hidden (not destroyed) while it runs, and
+        /// comes back exactly as it was when the battle ends; then the cutscene goes on with the after-battle part.
+        /// </summary>
+        IEnumerator PlayBattle()
+        {
+            // the cutscene music fades out and PAUSES (it continues from here after the battle)
+            yield return FadeMusicRoutine(0f, 0.8f);
+            if (_music != null) _music.Pause();
+            ReleaseMusicManager();                       // the battle's track plays through the MusicManager
+            LoadingScreen.ShowNow();                     // black + LOADING before our camera goes away
+            var hidden = new List<GameObject>();
+            foreach (var root in gameObject.scene.GetRootGameObjects())
+                if (root != gameObject && root.activeSelf) { root.SetActive(false); hidden.Add(root); }
+            foreach (Transform c in transform)
+                if (c.gameObject.activeSelf) { c.gameObject.SetActive(false); hidden.Add(c.gameObject); }
+            bool fogWasOn = RenderSettings.fog;
+
+            bool done = false;
+            GameManager.Ensure().StartBattleAdditive(battleScene, won => { BattleWon = won; done = true; });
+            while (!done) yield return null;
+
+            foreach (var go in hidden) if (go != null) go.SetActive(true);
+            RenderSettings.fog = fogWasOn;
+            SetBlack(1f);
+            if (_music != null)
+            {
+                _music.UnPause();
+                FadeMusic(musicVolume * musicUnderEffects, 1.5f);
+                if (muteMusicManager && MusicManager.instance != null && MusicManager.instance.audioSource != null && !_ducked)
+                { _ducked = true; MusicManager.instance.DuckStart(0f, 1f); }
+            }
+            else StartMusic();
+        }
+
         IEnumerator LayBanditsDead()
         {
 #if UNITY_EDITOR
@@ -467,7 +507,7 @@ namespace ForestIntro
                 _ducked = true;
                 MusicManager.instance.DuckStart(0f, 1f);
             }
-            _music = gameObject.AddComponent<AudioSource>();
+            _music = AudioManager.Route(gameObject.AddComponent<AudioSource>(), AudioCategory.Music);
             _music.playOnAwake = false;
             _music.spatialBlend = 0f;
             _music.loop = loopMusic;
@@ -475,7 +515,7 @@ namespace ForestIntro
             _music.volume = 0f;
             _music.time = Mathf.Clamp(musicStartTime, 0f, Mathf.Max(0f, music.length - 0.1f));
             _music.Play();
-            FadeMusic(musicVolume * musicUnderEffects * GameSettings.MusicVolume, musicFadeInSeconds);
+            FadeMusic(musicVolume * musicUnderEffects, musicFadeInSeconds);
         }
 
         void FadeMusic(float to, float seconds)
@@ -487,6 +527,7 @@ namespace ForestIntro
 
         IEnumerator FadeMusicRoutine(float to, float seconds)
         {
+            if (_music == null) yield break;
             float from = _music.volume;
             for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
             {
@@ -579,8 +620,8 @@ namespace ForestIntro
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)) _advance = true;
-            if (!_skipping && !_finished && Input.GetKeyDown(skipKey)) { _skipping = true; StopAllCoroutines(); StartCoroutine(SkipToEnd()); }
+            if (GameInput.ConfirmDown) _advance = true;                         // E / Enter / Space / A
+            // (no skip: no intro can be skipped unless the designer decides so)
         }
 
         void LateUpdate()
@@ -601,6 +642,7 @@ namespace ForestIntro
         {
             yield return new WaitForSeconds(startBlackSeconds);
             yield return WaitUntilReady();
+            LoadingScreen.HideNow();                     // our own black is under it: no flash
             if (musicStartsAt == MusicStart.SceneStart) StartMusic();
             StartCoroutine(Letterbox(true, 1.5f));
             // 1. walk + walk dialogue (already walking when the picture fades in)
@@ -636,9 +678,15 @@ namespace ForestIntro
             }
             else yield return Fade(0f, 1f, fadeOutSeconds);
             onBattle?.Invoke();
-            yield return ShowCard(true, 0.6f);
-            yield return new WaitForSeconds(battleCardSeconds);
-            yield return ShowCard(false, 0.6f);
+            if (!string.IsNullOrEmpty(battleScene) && Application.CanStreamedLevelBeLoaded(battleScene))
+                yield return PlayBattle();
+            else
+            {
+                // no battle scene in the Build Settings: the old placeholder card
+                yield return ShowCard(true, 0.6f);
+                yield return new WaitForSeconds(battleCardSeconds);
+                yield return ShowCard(false, 0.6f);
+            }
 
             // 4. after the battle: the bandits lie dead where they stood, party facing the camera (regular, unarmed models from here on)
             if (_banditWalk != null) StopCoroutine(_banditWalk);
@@ -688,7 +736,7 @@ namespace ForestIntro
             ReleaseMusicManager();
             RestorePerformance();
             onFinished?.Invoke();
-            if (!string.IsNullOrEmpty(nextScene)) { SceneManager.LoadScene(nextScene); return; }
+            if (!string.IsNullOrEmpty(nextScene)) { LoadingScreen.ShowNow(); LoadingScreen.Load(nextScene); return; }
 #if UNITY_EDITOR
             if (stopPlayModeInEditor) UnityEditor.EditorApplication.isPlaying = false;
 #endif
@@ -864,7 +912,7 @@ namespace ForestIntro
                         var go = new GameObject("BushRustle"); go.transform.position = b.actor.position + Vector3.up;
                         var src = go.AddComponent<AudioSource>();
                         src.spatialBlend = 0.5f; src.minDistance = 8f; src.maxDistance = 50f; src.rolloffMode = AudioRolloffMode.Linear;
-                        src.clip = bushRustle; src.volume = bushRustleVolume * GameSettings.SfxVolume; src.pitch = UnityEngine.Random.Range(0.92f, 1.08f);
+                        src.clip = bushRustle; src.volume = bushRustleVolume; AudioManager.Route(src, AudioCategory.SFX); src.pitch = UnityEngine.Random.Range(0.92f, 1.08f);
                         // three bandits: one after the other, ~0.3 s apart, so it reads as three bodies breaking out
                         float delay = order++ * 0.3f + UnityEngine.Random.Range(0f, 0.08f);
                         src.PlayDelayed(delay);
@@ -997,7 +1045,7 @@ namespace ForestIntro
             go.transform.position = where != null ? where.position + Vector3.up : transform.position;
             var src = go.AddComponent<AudioSource>();
             src.spatialBlend = 0.4f; src.minDistance = 8f; src.maxDistance = 50f; src.rolloffMode = AudioRolloffMode.Linear;
-            src.PlayOneShot(clip, 0.95f * GameSettings.SfxVolume);
+            AudioManager.Route(src, AudioCategory.SFX); src.PlayOneShot(clip, 0.95f);
             Destroy(go, clip.length + 0.3f);
         }
 

@@ -53,6 +53,7 @@ namespace Ritual
             Instance = this;
             if (transform.parent == null) DontDestroyOnLoad(gameObject);
             _src = GetComponent<AudioSource>();
+            if (_src.outputAudioMixerGroup == null) AudioManager.Route(_src, AudioCategory.Music);
             _src.playOnAwake = false; _src.loop = loop; _src.spatialBlend = 0f;
             _src.ignoreListenerVolume = true;      // the church ducks the listener during the flash; the music handles itself
         }
@@ -85,7 +86,7 @@ namespace Ritual
             float fade = fadeInSeconds > 0f ? Mathf.Clamp01(_t / fadeInSeconds) : 1f;
             _flashMul = Mathf.MoveTowards(_flashMul, _flashTarget, Time.unscaledDeltaTime / Mathf.Max(0.01f, flashBlendSeconds) * Mathf.Abs(1f - flashVolumeMultiplier));
             _voiceMul = Mathf.MoveTowards(_voiceMul, _voiceTarget, Time.unscaledDeltaTime / Mathf.Max(0.01f, voiceBlendSeconds));
-            _src.volume = ostVolume * GameSettings.MusicVolume * fade * _flashMul * _voiceMul;
+            _src.volume = ostVolume * fade * _flashMul * _voiceMul;
         }
 
         /// <summary>Called by the flash controller.</summary>

@@ -9,10 +9,11 @@ public static class GameSettings
 {
     const string P = "SRPG_Set_";
 
-    public static float MasterVolume { get => Get("Master", 0.8f); set { Set("Master", value); Apply(); } }
-    public static float MusicVolume { get => Get("Music", 0.7f); set => Set("Music", value); }
-    public static float SfxVolume { get => Get("Sfx", 0.8f); set => Set("Sfx", value); }
-    public static float AmbienceVolume { get => Get("Ambience", 0.7f); set => Set("Ambience", value); }
+    // volumes: applied to the GameMixer groups (AudioManager), so they affect every sound of their kind
+    public static float MasterVolume { get => Get("Master", 0.8f); set { Set("Master", value); AudioManager.ApplyVolumes(); } }
+    public static float MusicVolume { get => Get("Music", 0.7f); set { Set("Music", value); AudioManager.ApplyVolumes(); } }
+    public static float SfxVolume { get => Get("Sfx", 0.8f); set { Set("Sfx", value); AudioManager.ApplyVolumes(); } }
+    public static float AmbienceVolume { get => Get("Ambience", 0.7f); set { Set("Ambience", value); AudioManager.ApplyVolumes(); } }
     public static bool MuteOnFocusLoss { get => GetB("MuteFocus", false); set => SetB("MuteFocus", value); }
     public static bool Subtitles { get => GetB("Subtitles", true); set => SetB("Subtitles", value); }
     public static bool ShowDamageNumbers { get => GetB("DamageNumbers", true); set => SetB("DamageNumbers", value); }
@@ -31,7 +32,8 @@ public static class GameSettings
 
     public static void Apply()
     {
-        AudioListener.volume = MasterVolume;
+        AudioListener.volume = 1f;                       // the master volume is the mixer's Master group now
+        AudioManager.ApplyVolumes();
         if (PlayerPrefs.HasKey(P + "VSync")) QualitySettings.vSyncCount = GetB("VSync", true) ? 1 : 0;
     }
 

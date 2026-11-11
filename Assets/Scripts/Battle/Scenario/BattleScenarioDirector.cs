@@ -64,6 +64,44 @@ public class BattleScenarioDirector : MonoBehaviour
     // Wiring
     // ------------------------------------------------------------------
 
+    /// <summary>The unit that speaks the first line of the first battle-start dialogue (null if none / not found).</summary>
+    public static Unit FindFirstSpeakerUnit()
+    {
+        var dir = FindAnyObjectByType<BattleScenarioDirector>();
+        if (dir == null) return null;
+        foreach (ScenarioEvent e in dir.events)
+        {
+            if (e == null || e.trigger != ScenarioTriggerType.OnBattleStart || e.actions == null) continue;
+            foreach (ScenarioAction a in e.actions)
+            {
+                if (a == null || a.type != ScenarioActionType.PlayDialogue || a.dialogue == null || a.dialogue.firstTimeLines == null) continue;
+                foreach (DialogueLine l in a.dialogue.firstTimeLines)
+                {
+                    if (l == null) continue;
+                    Unit u = MatchUnit(l.speakerID) ?? MatchUnit(l.speakerName);
+                    return u;   // only the very first line counts
+                }
+            }
+        }
+        return null;
+    }
+
+    static Unit MatchUnit(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        id = id.Trim();
+        Unit loose = null;
+        foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
+        {
+            if (u == null) continue;
+            string n = u.Data != null ? u.Data.UnitName : null, p = u.Data != null ? u.Data.PortraitId : null;
+            if (string.Equals(n, id, System.StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(p, id, System.StringComparison.OrdinalIgnoreCase)) return u;
+            if (loose == null && u.name.IndexOf(id, System.StringComparison.OrdinalIgnoreCase) >= 0) loose = u;
+        }
+        return loose;
+    }
+
     private void Start()
     {
         // Fresh battle: clear "already ran" flags (matters if domain reload is off).

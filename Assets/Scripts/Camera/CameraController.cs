@@ -68,6 +68,7 @@ public class CameraController : MonoBehaviour
 
     private bool initialized;
     private bool startPlaced;
+    private float startTime = -1f;   // own clock: Time.timeSinceLevelLoad is wrong when the battle loads additively
 
     // Guarda qual foi o último time que jogou para só mover quando o time MUDAR
     private UnitTeam? lastActiveTeam = null;
@@ -175,19 +176,23 @@ public class CameraController : MonoBehaviour
     // The first frame the battle has units: put the camera behind the main character.
     private void PlaceBehindMainCharacter()
     {
-        if (!startBehindMainCharacter || Time.timeSinceLevelLoad > 3f) { startPlaced = true; return; }
+        if (startTime < 0f) startTime = Time.time;
+        if (!startBehindMainCharacter || Time.time - startTime > 3f) { startPlaced = true; return; }
 
+        Unit main = null;
         foreach (Unit u in FindObjectsOfType<Unit>())
-        {
-            if (u == null || !u.IsPlayerControlled || !u.IsMainCharacter) continue;
+            if (u != null && u.IsPlayerControlled && u.IsMainCharacter) { main = u; break; }
+        if (main == null) return;                           // units not spawned yet
 
-            startPlaced = true;
-            baseYaw = u.transform.eulerAngles.y;
-            yawIndex = StartYawSteps;
-            yaw = targetYaw = baseYaw + StartYawSteps * yawStep;
-            if (lastActiveTeam == null) SetFocusImmediate(u.transform.position);
-            return;
-        }
+        // the battle-start dialogue's first speaker, if there is one; otherwise the main character
+        Unit target = BattleScenarioDirector.FindFirstSpeakerUnit() ?? main;
+
+        startPlaced = true;
+        baseYaw = main.transform.eulerAngles.y;
+        yawIndex = StartYawSteps;
+        yaw = targetYaw = baseYaw + StartYawSteps * yawStep;
+        SetFocusImmediate(target.transform.position);
+        lastActiveTeam = target.Team;                       // the first turn of that team does not pull the camera away
     }
 
     private void Update()
