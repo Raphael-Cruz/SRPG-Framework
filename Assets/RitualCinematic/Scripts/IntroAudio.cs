@@ -85,7 +85,7 @@ namespace Ritual
             float fade = fadeInSeconds > 0f ? Mathf.Clamp01(_t / fadeInSeconds) : 1f;
             _flashMul = Mathf.MoveTowards(_flashMul, _flashTarget, Time.unscaledDeltaTime / Mathf.Max(0.01f, flashBlendSeconds) * Mathf.Abs(1f - flashVolumeMultiplier));
             _voiceMul = Mathf.MoveTowards(_voiceMul, _voiceTarget, Time.unscaledDeltaTime / Mathf.Max(0.01f, voiceBlendSeconds));
-            _src.volume = ostVolume * fade * _flashMul * _voiceMul;
+            _src.volume = ostVolume * GameSettings.MusicVolume * fade * _flashMul * _voiceMul;
         }
 
         /// <summary>Called by the flash controller.</summary>

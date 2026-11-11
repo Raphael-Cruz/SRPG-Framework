@@ -26,6 +26,7 @@ private Coroutine fadeCoroutine;
         if (instance == null) {
             instance = this;
             DontDestroyOnLoad(gameObject);
+            if (audioSource != null) audioSource.volume *= GameSettings.MusicVolume;   // Settings > Audio > Music Volume
         } else {
             Destroy(gameObject);
             return;

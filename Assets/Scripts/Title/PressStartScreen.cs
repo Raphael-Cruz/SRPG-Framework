@@ -50,7 +50,10 @@ namespace Title
         [Header("Sound")]
         public AudioClip music;
         [Range(0f, 1f)] public float musicVolume = 0.7f;
+        [Tooltip("Played on every confirm (E / Enter): PRESS START, SETTINGS... (OST/Sounds/button-pressmp3)")]
         public AudioClip confirmSound;
+        [Tooltip("Played when NEW GAME is chosen (OST/Sounds/new game confirm)")]
+        public AudioClip newGameSound;
 
         [Header("Menu")]
         [Tooltip("Seconds on this screen before any input is accepted.")]
@@ -64,6 +67,8 @@ namespace Title
         public Color glowColor = new Color(1f, 0.62f, 0.28f, 0.85f);
         public Color disabledColor = new Color(0.42f, 0.39f, 0.35f, 0.45f);
         public AudioClip moveSound;
+        [Tooltip("The SETTINGS screen (enables the SETTINGS option).")]
+        public SettingsMenu settings;
 
         [Header("Next")]
         [Tooltip("Scene loaded by NEW GAME (the intro).")]
@@ -117,7 +122,7 @@ namespace Title
                 _musicSrc.Play();
             }
             _ready = true;
-            StartCoroutine(FadeMusic(musicVolume, fadeInSeconds));
+            StartCoroutine(FadeMusic(musicVolume * GameSettings.MusicVolume, fadeInSeconds));
             yield return Fade(1f, 0f, fadeInSeconds);
             yield return new WaitForSecondsRealtime(logoDelay);
             yield return FadeGroup(_logoGroup, 0f, 1f, logoFadeSeconds);
@@ -147,20 +152,23 @@ namespace Title
 
             if (_leaving || _t < inputLockSeconds) return;           // every input is blocked for the first seconds
             if (!_menuOpen) { if (_pressGroup.gameObject.activeSelf && Confirm()) StartCoroutine(OpenMenu()); return; }
+            if (_musicSrc != null && !_leaving) _musicSrc.volume = musicVolume * GameSettings.MusicVolume;
+            if (settings != null && settings.IsOpen) return;
             MenuInput();
         }
 
         // Start / Enter (keyboard or gamepad)
         static bool Confirm() =>
-            Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)
+            Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.E)
             || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton0);
 
-        bool Enabled(int i) => i == 0 || (i == 1 && continueEnabled) || (i == 2 && settingsEnabled);
+        // order on screen: 0 CONTINUE, 1 NEW GAME, 2 SETTINGS
+        bool Enabled(int i) => i == 1 || (i == 0 && continueEnabled) || (i == 2 && (settingsEnabled || settings != null));
 
         IEnumerator OpenMenu()
         {
             _menuOpen = true;
-            if (confirmSound != null) AudioSource.PlayClipAtPoint(confirmSound, _cam != null ? _cam.transform.position : Vector3.zero, 1f);
+            PlayUi(confirmSound);
             for (float t = 0f; t < 0.3f; t += Time.unscaledDeltaTime)
             {
                 float f = Mathf.Abs(Mathf.Sin(t / 0.3f * Mathf.PI * 2f));
@@ -169,7 +177,7 @@ namespace Title
             }
             yield return FadeGroup(_pressGroup, _pressGroup.alpha, 0f, 0.35f);
             _pressGroup.gameObject.SetActive(false);
-            _sel = 0;
+            _sel = 1;
             _menuGroup.gameObject.SetActive(true);
             RefreshMenu(true);
             yield return FadeGroup(_menuGroup, 0f, 1f, 0.45f);
@@ -181,7 +189,8 @@ namespace Title
             if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) dir = -1;
             if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)) dir = 1;
             float axis = 0f;
-            try { axis = Input.GetAxisRaw("Vertical"); } catch (System.Exception) { }
+            bool keys = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.S);
+            if (!keys) try { axis = Input.GetAxisRaw("Vertical"); } catch (System.Exception) { }    // the keys drive this axis too
             _axisCooldown -= Time.unscaledDeltaTime;
             if (dir == 0 && Mathf.Abs(axis) > 0.6f && _axisCooldown <= 0f) { dir = axis > 0f ? -1 : 1; _axisCooldown = 0.25f; }
             if (Mathf.Abs(axis) < 0.3f) _axisCooldown = 0f;
@@ -189,10 +198,33 @@ namespace Title
             {
                 int n = _sel;
                 for (int i = 0; i < _items.Count; i++) { n = (n + dir + _items.Count) % _items.Count; if (Enabled(n)) break; }
-                if (n != _sel) { _sel = n; if (moveSound != null) AudioSource.PlayClipAtPoint(moveSound, _cam != null ? _cam.transform.position : Vector3.zero, 0.7f); }
+                if (n != _sel) { _sel = n; PlayUi(moveSound, 0.7f); }
             }
             RefreshMenu(false);
-            if (Confirm() && Enabled(_sel) && _sel == 0) StartCoroutine(Leave());
+            if (Confirm() && Enabled(_sel) && _sel == 1) StartCoroutine(Leave());
+            else if (Confirm() && Enabled(_sel) && _sel == 2 && settings != null) { PlayUi(confirmSound); StartCoroutine(OpenSettings()); }
+        }
+
+        System.Collections.IEnumerator OpenSettings()
+        {
+            yield return FadeGroup(_menuGroup, _menuGroup.alpha, 0f, 0.2f);
+            yield return FadeGroup(_logoGroup, _logoGroup.alpha, 0f, 0.2f);
+            settings.Open(() => StartCoroutine(BackFromSettings()));
+        }
+
+        System.Collections.IEnumerator BackFromSettings()
+        {
+            StartCoroutine(FadeGroup(_logoGroup, 0f, 1f, 0.3f));
+            yield return FadeGroup(_menuGroup, 0f, 1f, 0.3f);
+        }
+
+        // 2D UI sound, scaled by Settings > SFX Volume
+        AudioSource _ui;
+        void PlayUi(AudioClip c, float vol = 1f)
+        {
+            if (c == null) return;
+            if (_ui == null) { _ui = gameObject.AddComponent<AudioSource>(); _ui.playOnAwake = false; _ui.spatialBlend = 0f; _ui.ignoreListenerPause = true; }
+            _ui.PlayOneShot(c, vol * GameSettings.SfxVolume);
         }
 
         void RefreshMenu(bool snap)
@@ -219,7 +251,17 @@ namespace Title
         IEnumerator Leave()
         {
             _leaving = true;
-            if (confirmSound != null) AudioSource.PlayClipAtPoint(confirmSound, _cam != null ? _cam.transform.position : Vector3.zero, 1f);
+            var clip = newGameSound != null ? newGameSound : confirmSound;
+            if (clip != null)
+            {
+                // on its own object that survives the scene change, so the sound plays to the end over the intro
+                var sfx = new GameObject("NewGameSfx");
+                DontDestroyOnLoad(sfx);
+                var src = sfx.AddComponent<AudioSource>();
+                src.spatialBlend = 0f; src.ignoreListenerPause = true;
+                src.PlayOneShot(clip, GameSettings.SfxVolume);
+                Destroy(sfx, clip.length + 0.2f);
+            }
             // quick bright flash of the text, then everything fades
             for (float t = 0f; t < 0.35f; t += Time.unscaledDeltaTime)
             {
@@ -311,7 +353,7 @@ namespace Title
             _glow.transform.SetParent(mrt, false);
             _glow.rectTransform.sizeDelta = new Vector2(620f, 92f);
             _glow.texture = GlowTexture(); _glow.raycastTarget = false; _glow.color = glowColor;
-            LocalizedText[] labels = { newGameLabel, continueLabel, settingsLabel };
+            LocalizedText[] labels = { continueLabel, newGameLabel, settingsLabel };
             for (int i = 0; i < labels.Length; i++)
             {
                 var go = new GameObject("Item_" + i, typeof(RectTransform));
@@ -342,7 +384,7 @@ namespace Title
         void Relocalize(GameLanguage _)
         {
             if (_press != null) _press.text = pressStart.Current;
-            LocalizedText[] labels = { newGameLabel, continueLabel, settingsLabel };
+            LocalizedText[] labels = { continueLabel, newGameLabel, settingsLabel };
             for (int i = 0; i < _items.Count && i < labels.Length; i++) _items[i].text = labels[i].Current;
         }
 

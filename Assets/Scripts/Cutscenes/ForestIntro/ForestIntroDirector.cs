@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -13,6 +14,9 @@ namespace ForestIntro
     [Serializable]
     public class CutsceneLine
     {
+        [Tooltip("Animations of this line (DialogueActor IDs here: Mads, Ingrid, Gunnar, Ivar, Bandit_Leader, Bandit_Left, Bandit_Right).")]
+        public List<DialogueAnimation> animations = new List<DialogueAnimation>();
+
         public LocalizedText speaker;
         public LocalizedText text;
         [Tooltip("Extra seconds this line stays on screen (added to the automatic time).")]
@@ -30,16 +34,20 @@ namespace ForestIntro
     [Serializable]
     public class PartyMember
     {
-        [Tooltip("Model used after the battle (unarmed).")]
+        [Tooltip("Model used after the battle (the battle prefab copy).")]
         public Transform actor;
-        [Tooltip("Model used from the start until the battle (armed, e.g. Ivar_Intro). Empty = 'actor' all the time.")]
+        [Tooltip("Model used until the battle (e.g. Ivar_Intro, with Idle / Walking / Equip_Weapon; its weapons are switched on by animation events). Empty = 'actor' all the time.")]
         public Transform introActor;
         public float trail;
         public float side;
+        [Tooltip("Sound when this character draws the weapon (Equip_Weapon), e.g. OST/Sounds/draw-sword.")]
+        public AudioClip equipSound;
+        [Tooltip("Seconds into Equip_Weapon when the blade leaves the sheath.")]
+        public float equipSoundDelay = 0.35f;
 
-        [NonSerialized] public bool afterBattle;
+        [NonSerialized] public bool armed;
         /// <summary>The model on screen right now.</summary>
-        public Transform Current => !afterBattle && introActor != null ? introActor : actor;
+        public Transform Current => !armed && introActor != null ? introActor : actor;
     }
 
     /// <summary>A bandit: hidden at the start, walks out of the woods to its stop point when the ambush begins.</summary>
@@ -88,6 +96,18 @@ namespace ForestIntro
         [Header("Bandits")]
         public List<BanditEntry> bandits = new List<BanditEntry>();
         public float banditSpeed = 2.0f;
+        [Tooltip("How fast the bandits turn to face the party once they reach their spot.")]
+        public float banditFaceTurnSpeed = 14f;
+
+        [Header("Sounds")]
+        [Tooltip("Footsteps, synced to the walking feet of the party and the bandits (OST/Sounds/footsteps-on-the-nature-trail*).")]
+        public AudioClip[] footstepClips;
+        [Range(0f, 1f)] public float footstepVolume = 0.75f;
+        [Tooltip("Played where each bandit comes out of the bushes (OST/Sounds/bush_rustling).")]
+        public AudioClip bushRustle;
+        [Range(0f, 1f)] public float bushRustleVolume = 1f;
+        [Tooltip("Mix: the cutscene music sits this much under the sound effects (0.6 = about -4.5 dB), so steps and bushes read over it.")]
+        [Range(0.2f, 1f)] public float musicUnderEffects = 0.6f;
         [Tooltip("After the battle the bandits stay where they stood, dead (last frame of their death animation), in a pool of blood.")]
         public bool deadBanditsAfterBattle = true;
         [Tooltip("Same blood as the Industrial District dead NPC (Assets/Art/Blood).")]
@@ -261,12 +281,12 @@ namespace ForestIntro
         [Header("Language")]
         [Tooltip("Language of the captions in this cutscene. GameSetting = the player's language option. "
                + "English / Portuguese force it here only (the player's saved setting is not changed).")]
-        public CaptionLanguage captionLanguage = CaptionLanguage.Portuguese;
+        public CaptionLanguage captionLanguageOverride = CaptionLanguage.GameSetting;
 
         string Loc(LocalizedText t)
         {
 
-            switch (captionLanguage)
+            switch (captionLanguageOverride)
             {
                 case CaptionLanguage.English: return t.Get(GameLanguage.English);
                 case CaptionLanguage.Portuguese: return t.Get(GameLanguage.Portuguese);
@@ -423,19 +443,11 @@ namespace ForestIntro
         /// <summary>After the battle: the armed intro models give way to the regular ones, in the same spot.</summary>
         void SwapToAfterBattleModels()
         {
-            foreach (var m in party)
-            {
-                if (m.introActor == null || m.afterBattle) { m.afterBattle = true; continue; }
-                m.afterBattle = true;
-                if (m.actor != null)
-                {
-                    m.actor.SetPositionAndRotation(m.introActor.position, m.introActor.rotation);
-                    m.actor.gameObject.SetActive(true);
-                    SetWalking(m.actor, false);
-                }
-                m.introActor.gameObject.SetActive(false);
-            }
+            foreach (var m in party) if (!m.armed) ShowArmed(m);
+            KeepOffTheBodies();
+            FaceEachOtherAfterBattle();
         }
+
 
         // ================= music
         const string DefaultMusicPath = "Assets/OST/Ambush at Dusk.mp3";
@@ -463,7 +475,7 @@ namespace ForestIntro
             _music.volume = 0f;
             _music.time = Mathf.Clamp(musicStartTime, 0f, Mathf.Max(0f, music.length - 0.1f));
             _music.Play();
-            FadeMusic(musicVolume, musicFadeInSeconds);
+            FadeMusic(musicVolume * musicUnderEffects * GameSettings.MusicVolume, musicFadeInSeconds);
         }
 
         void FadeMusic(float to, float seconds)
@@ -497,6 +509,21 @@ namespace ForestIntro
         {
             ApplyFog();
             ApplyPerformance();
+#if UNITY_EDITOR
+            if (footstepClips == null || footstepClips.Length == 0)
+                footstepClips = new[] { "footsteps-on-the-nature-trail.mp3", "footsteps-on-the-nature-trail 2.mp3" }
+                    .Select(n => UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/OST/Sounds/" + n)).Where(c => c != null).ToArray();
+            foreach (var m in party)
+            {
+                if (m.equipSound != null) continue;
+                string who = m.actor != null ? m.actor.name : m.introActor != null ? m.introActor.name : "";
+                string file = who.StartsWith("Ivar") ? "draw-sword.mp3" : who.StartsWith("Mads") ? "draw-sword2.mp3" : null;
+                if (file != null) m.equipSound = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/OST/Sounds/" + file);
+            }
+            if (bushRustle == null)
+                foreach (var g in UnityEditor.AssetDatabase.FindAssets("bush t:AudioClip", new[] { "Assets/OST" }))
+                { bushRustle = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(UnityEditor.AssetDatabase.GUIDToAssetPath(g)); break; }
+#endif
             if (cam == null) cam = Camera.main;
             if (cam != null)
             {
@@ -520,14 +547,10 @@ namespace ForestIntro
             if (IntroAudioActive()) Ritual.IntroAudio.Instance.FadeOutAndStop(stopChapelMusicSeconds);   // the chapel's OST must not keep playing here
             foreach (var m in party)
             {
-                m.afterBattle = false;
+                m.armed = m.introActor == null;                   // 'armed' = the battle model is shown (after the battle)
                 PrepareActor(m.actor); PrepareActor(m.introActor);
-                if (m.introActor != null)
-                {
-                    m.introActor.gameObject.SetActive(true);
-                    if (m.actor != null) m.actor.gameObject.SetActive(false);
-                }
-                else if (m.actor != null) m.actor.gameObject.SetActive(true);
+                if (m.introActor != null) m.introActor.gameObject.SetActive(true);
+                if (m.actor != null) m.actor.gameObject.SetActive(m.introActor == null);
             }
             foreach (var b in bandits) { PrepareActor(b.actor); if (b.actor != null) b.actor.gameObject.SetActive(false); }
             _leaderDist = 0f;
@@ -593,6 +616,7 @@ namespace ForestIntro
             _banditWalk = StartCoroutine(BanditsWalkOut());
             if (ambushShot != null) { _followCam = false; StartCoroutine(BlendCamera(ambushShot.position, ambushShot.rotation, ambushBlendSeconds)); }
             StartCoroutine(PartyFaceBandits());
+            StartCoroutine(EquipWeapons());
             yield return new WaitForSeconds(1.2f);
             yield return PlayLines(ambushLines);
 
@@ -749,6 +773,19 @@ namespace ForestIntro
                 a.speed = 1f + UnityEngine.Random.Range(-animationSpeedVariation, animationSpeedVariation);
                 if (footIK && a.GetComponent<TerrainFootIK>() == null) a.gameObject.AddComponent<TerrainFootIK>();
             }
+            if (t.GetComponent<DialogueActor>() == null)
+            {
+                // dialogue animations find the characters by these IDs (both models of a person share it)
+                string n = t.name;
+                string id = n.StartsWith("Bandit_") ? n.Split(' ')[0] : n.Split('_', ' ')[0];
+                t.gameObject.AddComponent<DialogueActor>().actorID = id;
+                if (t.gameObject.activeInHierarchy) { var da = t.GetComponent<DialogueActor>(); da.enabled = false; da.enabled = true; }
+            }
+            if (footstepClips != null && footstepClips.Length > 0 && t.GetComponent<FootstepSounds>() == null)
+            {
+                var fs = t.gameObject.AddComponent<FootstepSounds>();
+                fs.clips = footstepClips; fs.volume = footstepVolume;
+            }
         }
 
         /// <summary>One frame after the start (the Animators are ready by then): every character at its own point of the step.</summary>
@@ -817,6 +854,23 @@ namespace ForestIntro
         IEnumerator BanditsWalkOut()
         {
             foreach (var b in bandits) SetWalking(b.actor, true);
+            if (bushRustle != null)
+            {
+                int order = 0;
+                foreach (var b in bandits)
+                    if (b.actor != null)
+                    {
+                        // the bushes rustle where each bandit breaks out, a little apart in time
+                        var go = new GameObject("BushRustle"); go.transform.position = b.actor.position + Vector3.up;
+                        var src = go.AddComponent<AudioSource>();
+                        src.spatialBlend = 0.5f; src.minDistance = 8f; src.maxDistance = 50f; src.rolloffMode = AudioRolloffMode.Linear;
+                        src.clip = bushRustle; src.volume = bushRustleVolume * GameSettings.SfxVolume; src.pitch = UnityEngine.Random.Range(0.92f, 1.08f);
+                        // three bandits: one after the other, ~0.3 s apart, so it reads as three bodies breaking out
+                        float delay = order++ * 0.3f + UnityEngine.Random.Range(0f, 0.08f);
+                        src.PlayDelayed(delay);
+                        Destroy(go, bushRustle.length + delay + 0.5f);
+                    }
+            }
             bool moving = true;
             while (moving)
             {
@@ -833,7 +887,13 @@ namespace ForestIntro
                         b.actor.position = Ground(step);
                         b.actor.rotation = Quaternion.Slerp(b.actor.rotation, Quaternion.LookRotation(to.normalized), 1f - Mathf.Exp(-turnSpeed * Time.deltaTime));
                     }
-                    else SetWalking(b.actor, false);
+                    else
+                    {
+                        SetWalking(b.actor, false);
+                        // arrived: turn to the party right away (the others may still be running in)
+                        Vector3 f = PartyCenter() - b.actor.position; f.y = 0f;
+                        if (f.sqrMagnitude > 0.01f) b.actor.rotation = Quaternion.Slerp(b.actor.rotation, Quaternion.LookRotation(f), 1f - Mathf.Exp(-banditFaceTurnSpeed * Time.deltaTime));
+                    }
                 }
                 yield return null;
             }
@@ -845,28 +905,148 @@ namespace ForestIntro
                 {
                     if (b.actor == null) continue;
                     Vector3 d = partyCenter - b.actor.position; d.y = 0f;
-                    if (d.sqrMagnitude > 0.01f) b.actor.rotation = Quaternion.Slerp(b.actor.rotation, Quaternion.LookRotation(d), 1f - Mathf.Exp(-turnSpeed * Time.deltaTime));
+                    if (d.sqrMagnitude > 0.01f) b.actor.rotation = Quaternion.Slerp(b.actor.rotation, Quaternion.LookRotation(d), 1f - Mathf.Exp(-banditFaceTurnSpeed * Time.deltaTime));
                 }
                 yield return null;
             }
         }
 
+        /// <summary>Who each party member faces at the ambush (matched by name): the rest face the leader.</summary>
+        Transform FaceTarget(PartyMember m)
+        {
+            string who = m.actor != null ? m.actor.name : m.introActor != null ? m.introActor.name : "";
+            string want = who.StartsWith("Ingrid") ? "Bandit_Left" : who.StartsWith("Ivar") ? "Bandit_Right" : "Bandit_Leader";
+            Transform fallback = null;
+            foreach (var b in bandits)
+            {
+                if (b.actor == null) continue;
+                Transform spot = b.stopPoint != null ? b.stopPoint : b.actor;
+                if (b.actor.name.StartsWith(want)) return spot;
+                if (b.actor.name.StartsWith("Bandit_Leader")) fallback = spot;
+            }
+            return fallback;
+        }
+
         IEnumerator PartyFaceBandits()
         {
-            Vector3 center = Vector3.zero; int n = 0;
-            foreach (var b in bandits) if (b.stopPoint != null) { center += b.stopPoint.position; n++; }
-            if (n == 0) yield break;
-            center /= n;
-            for (float t = 0f; t < 1.2f; t += Time.deltaTime)
+            for (float t = 0f; t < 2.5f; t += Time.deltaTime)
             {
                 foreach (var m in party)
                 {
-                    Transform a = m.Current;
-                    if (a == null) continue;
-                    Vector3 d = center - a.position; d.y = 0f;
+                    Transform a = m.Current, target = FaceTarget(m);
+                    if (a == null || target == null) continue;
+                    Vector3 d = target.position - a.position; d.y = 0f;
                     if (d.sqrMagnitude > 0.01f) a.rotation = Quaternion.Slerp(a.rotation, Quaternion.LookRotation(d), 1f - Mathf.Exp(-turnSpeed * Time.deltaTime));
                 }
                 yield return null;
+            }
+        }
+
+        [Header("Equip at the ambush")]
+        [Tooltip("Animator state played on the unarmed model when the bandits come out; when it ends the armed model takes over.")]
+        public string equipState = "Equip_Weapon";
+        [Tooltip("Seconds after the bandits appear before the party reacts.")]
+        public float equipDelay = 0.4f;
+        [Tooltip("Small differences so the four don't move as one.")]
+        public float equipStagger = 0.15f;
+
+        /// <summary>After the battle: the battle model takes over in the same spot and direction, standing still.</summary>
+        [Tooltip("After the battle, party members closer than this to a dead bandit are moved away from the body.")]
+        public float clearanceFromBodies = 1.6f;
+
+        /// <summary>After the battle (still black): everyone turns to Mads, and Mads to Ivar.</summary>
+        void FaceEachOtherAfterBattle()
+        {
+            Transform Who(string n) { foreach (var m in party) { var t = m.Current; if (t != null && (m.actor != null && m.actor.name.StartsWith(n) || m.introActor != null && m.introActor.name.StartsWith(n))) return t; } return null; }
+            Transform mads = Who("Mads"), ivar = Who("Ivar");
+            foreach (var m in party)
+            {
+                Transform a = m.Current;
+                if (a == null) continue;
+                Transform target = a == mads ? ivar : mads;
+                if (target == null) continue;
+                Vector3 d = target.position - a.position; d.y = 0f;
+                if (d.sqrMagnitude > 0.01f) a.rotation = Quaternion.LookRotation(d);
+            }
+        }
+
+        void KeepOffTheBodies()
+        {
+            if (!deadBanditsAfterBattle) return;
+            foreach (var m in party)
+            {
+                Transform a = m.Current;
+                if (a == null) continue;
+                for (int pass = 0; pass < 3; pass++)
+                    foreach (var b in bandits)
+                    {
+                        if (b.actor == null) continue;
+                        Vector3 body = b.stopPoint != null ? b.stopPoint.position : b.actor.position;
+                        Vector3 d = a.position - body; d.y = 0f;
+                        if (d.magnitude >= clearanceFromBodies) continue;
+                        Vector3 away = d.sqrMagnitude > 0.0001f ? d.normalized : -a.forward;
+                        a.position = Ground(body + away * clearanceFromBodies);
+                    }
+            }
+        }
+
+        IEnumerator PlayAt(AudioClip clip, Transform where, float delay)
+        {
+            if (delay > 0f) yield return new WaitForSeconds(delay);
+            var go = new GameObject("SFX_" + clip.name);
+            go.transform.position = where != null ? where.position + Vector3.up : transform.position;
+            var src = go.AddComponent<AudioSource>();
+            src.spatialBlend = 0.4f; src.minDistance = 8f; src.maxDistance = 50f; src.rolloffMode = AudioRolloffMode.Linear;
+            src.PlayOneShot(clip, 0.95f * GameSettings.SfxVolume);
+            Destroy(go, clip.length + 0.3f);
+        }
+
+        void ShowArmed(PartyMember m)
+        {
+            m.armed = true;
+            if (m.actor == null || m.introActor == null) return;
+            m.actor.SetPositionAndRotation(m.introActor.position, m.introActor.rotation);
+            m.actor.gameObject.SetActive(true);
+            m.introActor.gameObject.SetActive(false);
+            SetWalking(m.actor, false, true);
+        }
+
+        IEnumerator EquipWeapons()
+        {
+            yield return new WaitForSeconds(equipDelay);
+            int i = 0;
+            foreach (var m in party) StartCoroutine(EquipOne(m, i++ * equipStagger + UnityEngine.Random.Range(0f, 0.08f)));
+        }
+
+        IEnumerator EquipOne(PartyMember m, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (m.armed || m.introActor == null) yield break;
+            var anim = m.introActor.GetComponentInChildren<Animator>();
+            int hash = anim != null && anim.runtimeAnimatorController != null ? FindState(anim, equipState) : 0;
+            if (hash != 0)
+            {
+                anim.CrossFadeInFixedTime(hash, 0.15f, 0);
+                if (m.equipSound != null) StartCoroutine(PlayAt(m.equipSound, m.introActor, m.equipSoundDelay));
+                // wait until the state has started, then until it has played to the end
+                float guard = 0f;
+                while (guard < 1f && !(anim.GetCurrentAnimatorStateInfo(0).shortNameHash == hash || anim.GetCurrentAnimatorStateInfo(0).fullPathHash == hash)) { guard += Time.deltaTime; yield return null; }
+                guard = 0f;
+                while (guard < 8f)
+                {
+                    var st = anim.GetCurrentAnimatorStateInfo(0);
+                    bool inEquip = st.shortNameHash == hash || st.fullPathHash == hash;
+                    if (!inEquip || st.normalizedTime >= 0.98f) break;
+                    guard += Time.deltaTime; yield return null;
+                }
+            }
+            else Debug.LogWarning($"[ForestIntro] '{m.introActor.name}' has no '{equipState}' state in its Animator.");
+
+            // back to Idle on the same model (the weapons are switched on by the animation's own events)
+            if (anim != null)
+            {
+                int idle = FindState(anim, idleState);
+                if (idle != 0) anim.CrossFadeInFixedTime(idle, 0.25f, 0);
             }
         }
 
@@ -962,6 +1142,8 @@ namespace ForestIntro
 
         // ================= captions
 
+        static float TextSpeedFactor => GameSettings.TextSpeed == 0 ? 0.6f : GameSettings.TextSpeed == 2 ? 1.7f : 1f;
+
         IEnumerator PlayLines(List<CutsceneLine> lines)
         {
             if (lines == null) yield break;
@@ -973,6 +1155,7 @@ namespace ForestIntro
                 _speaker.text = Loc(l.speaker);
                 _line.text = text;
                 _line.maxVisibleCharacters = 0;
+                DialogueAnimator.LineStarted(l.animations, null);
                 _line.ForceMeshUpdate();
                 yield return FadeGroup(_captionGroup, _captionGroup.alpha, 1f, 0.2f);
 
@@ -982,7 +1165,7 @@ namespace ForestIntro
                 while (shown < total)
                 {
                     if (_advance) { _advance = false; break; }
-                    shown += charactersPerSecond * Time.deltaTime;
+                    shown += charactersPerSecond * TextSpeedFactor * Time.deltaTime;
                     _line.maxVisibleCharacters = Mathf.Min(total, Mathf.FloorToInt(shown));
                     yield return null;
                 }
@@ -994,6 +1177,7 @@ namespace ForestIntro
                     if (_advance) { _advance = false; break; }
                     yield return null;
                 }
+                DialogueAnimator.LineEnded(l.animations, null);
                 yield return FadeGroup(_captionGroup, 1f, 0f, 0.2f);
                 yield return new WaitForSeconds(pauseBetweenLines);
             }

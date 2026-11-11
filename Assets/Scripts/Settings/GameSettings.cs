@@ -1,0 +1,47 @@
+using UnityEngine;
+
+/// <summary>
+/// The player's options, saved in PlayerPrefs and applied at startup.
+/// Volumes are 0..1. Master volume drives AudioListener.volume; the others are read by whatever plays that kind of
+/// sound (GameSettings.MusicVolume etc.). Video options are applied directly to Screen / QualitySettings.
+/// </summary>
+public static class GameSettings
+{
+    const string P = "SRPG_Set_";
+
+    public static float MasterVolume { get => Get("Master", 0.8f); set { Set("Master", value); Apply(); } }
+    public static float MusicVolume { get => Get("Music", 0.7f); set => Set("Music", value); }
+    public static float SfxVolume { get => Get("Sfx", 0.8f); set => Set("Sfx", value); }
+    public static float AmbienceVolume { get => Get("Ambience", 0.7f); set => Set("Ambience", value); }
+    public static bool MuteOnFocusLoss { get => GetB("MuteFocus", false); set => SetB("MuteFocus", value); }
+    public static bool Subtitles { get => GetB("Subtitles", true); set => SetB("Subtitles", value); }
+    public static bool ShowDamageNumbers { get => GetB("DamageNumbers", true); set => SetB("DamageNumbers", value); }
+    /// <summary>0 slow, 1 normal, 2 fast.</summary>
+    public static int TextSpeed { get => PlayerPrefs.GetInt(P + "TextSpeed", 1); set { PlayerPrefs.SetInt(P + "TextSpeed", value); PlayerPrefs.Save(); } }
+    public static float CameraSensitivity { get => Get("CamSens", 0.5f); set => Set("CamSens", value); }
+    public static bool InvertY { get => GetB("InvertY", false); set => SetB("InvertY", value); }
+
+    public static bool Fullscreen { get => Screen.fullScreen; set => Screen.fullScreen = value; }
+    public static bool VSync { get => QualitySettings.vSyncCount > 0; set { QualitySettings.vSyncCount = value ? 1 : 0; SetB("VSync", value); } }
+
+    static float Get(string k, float d) => PlayerPrefs.GetFloat(P + k, d);
+    static void Set(string k, float v) { PlayerPrefs.SetFloat(P + k, Mathf.Clamp01(v)); PlayerPrefs.Save(); }
+    static bool GetB(string k, bool d) => PlayerPrefs.GetInt(P + k, d ? 1 : 0) == 1;
+    static void SetB(string k, bool v) { PlayerPrefs.SetInt(P + k, v ? 1 : 0); PlayerPrefs.Save(); }
+
+    public static void Apply()
+    {
+        AudioListener.volume = MasterVolume;
+        if (PlayerPrefs.HasKey(P + "VSync")) QualitySettings.vSyncCount = GetB("VSync", true) ? 1 : 0;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Init()
+    {
+        Apply();
+        var go = new GameObject("GameSettings (focus)");
+        go.hideFlags = HideFlags.HideInHierarchy;
+        Object.DontDestroyOnLoad(go);
+        go.AddComponent<GameSettingsFocus>();
+    }
+}

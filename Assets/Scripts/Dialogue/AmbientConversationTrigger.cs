@@ -97,6 +97,7 @@ public class AmbientConversationTrigger : MonoBehaviour
                 }
 
                 bubble.ShowSpeech(line.GetText());
+                DialogueAnimator.LineStarted(line.animations, line.speakerID);
                 
                 if (!activeBubbles.Contains(bubble)) activeBubbles.Add(bubble);
                 lastBubble = bubble;
@@ -104,6 +105,7 @@ public class AmbientConversationTrigger : MonoBehaviour
                 // Espera o tempo de digitação + o displayTime configurado na fala
                 float waitTime = (line.GetText().Length * bubble.typingSpeed) + line.displayTime;
                 yield return new WaitForSeconds(waitTime);
+                DialogueAnimator.LineEnded(line.animations, line.speakerID);
 
                 // Pausa entre falas (se não for a última)
                 if (i < lines.Count - 1)

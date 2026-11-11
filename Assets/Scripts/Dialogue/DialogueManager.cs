@@ -118,6 +118,7 @@ public class DialogueManager : MonoBehaviour
     private void NextLine()
     {
         DialogueLine finished = currentLines[currentLineIndex];
+        DialogueAnimator.LineEnded(finished.animations, finished.speakerID);
         currentLineIndex++;
         if (currentLineIndex < currentLines.Count)
         {
@@ -152,6 +153,7 @@ public class DialogueManager : MonoBehaviour
 
     private void ShowLine(DialogueLine line)
     {
+        DialogueAnimator.LineStarted(line.animations, line.speakerID);
         playerBox.Hide();
         npcBox.Hide();
 

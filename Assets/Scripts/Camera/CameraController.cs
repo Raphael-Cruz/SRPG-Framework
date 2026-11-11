@@ -63,6 +63,9 @@ public class CameraController : MonoBehaviour
     private float yawVelocity;
     private float pitch;
 
+    // Settings > Controls > Camera Sensitivity: 50% = the speeds tuned here, 0% = half, 100% = 1.5x
+    private static float Sensitivity => Mathf.Lerp(0.5f, 1.5f, GameSettings.CameraSensitivity);
+
     private bool initialized;
     private bool startPlaced;
 
@@ -203,10 +206,11 @@ public class CameraController : MonoBehaviour
             }
 
             float tilt = InputManager.Instance.CameraPitchAxis;
+            if (GameSettings.InvertY) tilt = -tilt;                 // Settings > Controls > Invert Y Axis
             if (Mathf.Abs(tilt) > 0.01f)
             {
                 // Up arrow lowers the camera (smaller X), down arrow goes toward top-down (90).
-                pitch = Mathf.Clamp(pitch - tilt * pitchSpeed * Time.unscaledDeltaTime, minPitch, maxPitch);
+                pitch = Mathf.Clamp(pitch - tilt * pitchSpeed * Sensitivity * Time.unscaledDeltaTime, minPitch, maxPitch);
             }
         }
     }
@@ -220,7 +224,7 @@ public class CameraController : MonoBehaviour
 
         focus = Vector3.SmoothDamp(focus, targetFocus, ref focusVelocity, Mathf.Max(0.001f, followSmoothTime),
                                    Mathf.Infinity, Time.unscaledDeltaTime);
-        yaw = Mathf.SmoothDampAngle(yaw, targetYaw, ref yawVelocity, Mathf.Max(0.001f, yawSmoothTime),
+        yaw = Mathf.SmoothDampAngle(yaw, targetYaw, ref yawVelocity, Mathf.Max(0.001f, yawSmoothTime / Sensitivity),
                                     Mathf.Infinity, Time.unscaledDeltaTime);
 
         ApplyTransform();

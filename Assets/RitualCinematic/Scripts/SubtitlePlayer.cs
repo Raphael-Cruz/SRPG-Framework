@@ -41,11 +41,11 @@ namespace Ritual
 
         public enum SubtitleLanguage { GameSetting, English, Portuguese }
         [Tooltip("GameSetting = the player's language option. English / Portuguese force it here only (the saved setting is not changed).")]
-        public SubtitleLanguage language = SubtitleLanguage.Portuguese;
+        public SubtitleLanguage languageOverride = SubtitleLanguage.GameSetting;
 
         GameLanguage CurrentLanguage =>
-            language == SubtitleLanguage.English ? GameLanguage.English :
-            language == SubtitleLanguage.Portuguese ? GameLanguage.Portuguese :
+            languageOverride == SubtitleLanguage.English ? GameLanguage.English :
+            languageOverride == SubtitleLanguage.Portuguese ? GameLanguage.Portuguese :
             LocalizationManager.CurrentLanguage;
 
         [Header("Look")]
@@ -72,7 +72,7 @@ namespace Ritual
             if (voice == null || voice.clip == null || label == null) return;
             bool active = voice.isPlaying || (narration != null && narration.IsPausedByFlash);
             string shown = null;
-            if (active)
+            if (active && GameSettings.Subtitles)
             {
                 float t = voice.time + timeOffset;
                 for (int i = 0; i < cues.Count; i++) if (t >= cues[i].start && t < cues[i].end) { shown = cues[i].Get(CurrentLanguage); break; }

@@ -422,17 +422,20 @@ namespace Ritual
             var canvas = go.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 31000;
+            var scaler = go.AddComponent<UnityEngine.UI.CanvasScaler>();          // same size on any resolution
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1f;
             var label = new GameObject("BishopCaption", typeof(RectTransform)).AddComponent<UnityEngine.UI.Text>();
             label.transform.SetParent(go.transform, false);
             label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = 34;
+            label.fontSize = 46;
             label.alignment = TextAnchor.LowerCenter;
             label.color = Color.white;
             label.raycastTarget = false;
             var shadow = label.gameObject.AddComponent<UnityEngine.UI.Shadow>();
             shadow.effectDistance = new Vector2(2f, -2f);
             var rt = label.rectTransform;
-            rt.anchorMin = new Vector2(0.1f, 0f); rt.anchorMax = new Vector2(0.9f, 0.18f);
+            rt.anchorMin = new Vector2(0.08f, 0.1f); rt.anchorMax = new Vector2(0.92f, 0.3f);
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             label.gameObject.SetActive(false);
             return label;

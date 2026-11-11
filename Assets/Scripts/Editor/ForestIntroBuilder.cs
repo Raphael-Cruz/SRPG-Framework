@@ -155,6 +155,68 @@ public static class ForestIntroBuilder
         Debug.Log("[ForestIntro] Logo: " + (director.logo != null ? director.logo.name : "NOT LOADED"));
     }
 
+    const string Models = "Assets/Art/3D assets/3D Models/";
+
+    static AnimationClip Clip(string path)
+    {
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(Models + path))
+            if (o is AnimationClip c && !c.name.StartsWith("__preview") && c.isHumanMotion) return c;
+        Debug.LogWarning("[ForestIntro] No Humanoid clip in " + path);
+        return null;
+    }
+
+    [MenuItem("Tools/Cutscenes/Forest Intro - Dialogue Animations")]
+    static void ApplyDialogueAnimations()
+    {
+        Scene scene = SceneManager.GetActiveScene();
+        ForestIntroDirector director = null;
+        foreach (var go in scene.GetRootGameObjects())
+            if (go.name == "ForestIntro" && go.activeSelf) { director = go.GetComponent<ForestIntroDirector>(); break; }
+        if (director == null) { EditorUtility.DisplayDialog("Forest Intro", "No active 'ForestIntro' in the open scene.", "OK"); return; }
+        Undo.RecordObject(director, "Dialogue animations");
+        SetupDialogueAnimations(director);
+        EditorUtility.SetDirty(director);
+        EditorSceneManager.MarkSceneDirty(scene);
+    }
+
+    /// <summary>
+    /// Gestures for the intro lines (the walk lines have none: they are spoken while walking).
+    /// Ambush: Gunnar and Ivar talk, Ingrid nods to her order, Mads lets out a battle cry, the leader points at them.
+    /// After the battle: whoever speaks talks with gestures; Gunnar nods at the end.
+    /// Replaces only the animations of these lines; the texts are untouched.
+    /// </summary>
+    static void SetupDialogueAnimations(ForestIntroDirector d)
+    {
+        var talkGunnar = Clip("Gunnar/Gunnar@Talking (1).fbx");
+        var talkGunnar2 = Clip("Gunnar/Talking.fbx");
+        var talkIngrid = Clip("Ingrid 1/Talking.fbx");
+        var talkMads = Clip("Mads/Talking.fbx");
+        var talkMads2 = Clip("Mads/Talking2.fbx");          // also used for Ivar (his own talking clip is not Humanoid)
+        var battlecry = Clip("Mads/Mads@Standing Taunt Battlecry.fbx");
+        var point = Clip("NPCS/Slums/Raged_Woman/Angry Point.fbx");
+        var nod = Clip("NPCS/Polyzia/Animation/Oversargent/yes_NOD.fbx");
+        const DialogueAnimTiming Start = DialogueAnimTiming.LineStart, End = DialogueAnimTiming.LineEnd, Talk = DialogueAnimTiming.WhileSpeaking;
+
+        DialogueAnimation Then(DialogueAnimation a, string state) { a.thenState = state; return a; }
+
+        void Set(System.Collections.Generic.List<CutsceneLine> lines, string speakerEn, params DialogueAnimation[] anims)
+        {
+            foreach (var l in lines)
+                if (l != null && l.speaker.en == speakerEn) { l.animations = new System.Collections.Generic.List<DialogueAnimation>(anims.Where(a => a.clip != null)); return; }
+        }
+
+        foreach (var l in d.walkLines) if (l != null) l.animations = new System.Collections.Generic.List<DialogueAnimation>();
+        Set(d.ambushLines, "Bandit Leader", new DialogueAnimation("Bandit_Leader", point, Start, 2.2f));   // mid-line, once he has stopped
+        Set(d.ambushLines, "Gunnar", Then(new DialogueAnimation("Gunnar", talkGunnar, Talk), "IdleAfterGesture"));
+        Set(d.ambushLines, "Ivar", new DialogueAnimation("Ivar", talkMads2, Talk), new DialogueAnimation("Ingrid", nod, End));
+        Set(d.ambushLines, "Mads", new DialogueAnimation("Mads", battlecry, Start));
+        Set(d.afterLines, "Ingrid", new DialogueAnimation("Ingrid", talkIngrid, Talk));
+        Set(d.afterLines, "Mads", new DialogueAnimation("Mads", talkMads, Talk));
+        Set(d.afterLines, "Gunnar", Then(new DialogueAnimation("Gunnar", talkGunnar2, Talk), "IdleAfterGesture"));
+        Set(d.afterLines, "Ivar", new DialogueAnimation("Ivar", talkMads2, Talk), Then(new DialogueAnimation("Gunnar", nod, End, 0.1f), "IdleAfterGesture"));
+        Debug.Log("[ForestIntro] Dialogue animations set on the ambush and after-battle lines.");
+    }
+
     [MenuItem("Tools/Cutscenes/Forest Intro - Screen Shatter Setup")]
     static void ApplyShatterSetup()
     {
@@ -317,6 +379,16 @@ public static class ForestIntroBuilder
 
         Undo.RecordObject(director, "Forest Intro music");
         director.music = clip;
+        director.footstepClips = new[] { "footsteps-on-the-nature-trail.mp3", "footsteps-on-the-nature-trail 2.mp3" }
+            .Select(n => AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/OST/Sounds/" + n)).Where(c => c != null).ToArray();
+        foreach (var g in AssetDatabase.FindAssets("bush t:AudioClip", new[] { "Assets/OST" }))
+        { director.bushRustle = AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(g)); break; }
+        foreach (var m in director.party)
+        {
+            string who = m.actor != null ? m.actor.name : m.introActor != null ? m.introActor.name : "";
+            if (who.StartsWith("Ivar")) m.equipSound = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/OST/Sounds/draw-sword.mp3");
+            if (who.StartsWith("Mads")) m.equipSound = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/OST/Sounds/draw-sword2.mp3");
+        }
         director.letterboxSize = Mathf.Max(director.letterboxSize, 0.13f);
         EditorUtility.SetDirty(director);
         EditorSceneManager.MarkSceneDirty(scene);
@@ -428,6 +500,7 @@ public static class ForestIntroBuilder
         director.music = AssetDatabase.LoadAssetAtPath<AudioClip>(MusicPath);
 
         FillDialogue(director);
+        SetupDialogueAnimations(director);
 
         EditorSceneManager.MarkSceneDirty(scene);
         Selection.activeGameObject = root;

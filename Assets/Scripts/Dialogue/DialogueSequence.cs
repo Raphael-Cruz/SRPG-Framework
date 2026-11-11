@@ -41,6 +41,12 @@ public class DialogueLine
     
     public float displayTime = 3f;
 
+    [Header("Animações (opcional)")]
+    [Tooltip("Animações desta fala: de quem fala (Actor ID vazio) ou de outros personagens (Actor ID deles). "
+           + "Cada uma toca no início da fala, no fim, ou em loop enquanto a fala estiver na tela. "
+           + "Os personagens precisam do componente DialogueActor.")]
+    public List<DialogueAnimation> animations = new List<DialogueAnimation>();
+
     [Header("Evento (opcional)")]
     [Tooltip("Algo que acontece quando esta fala termina (ao apertar para passar da fala). Se for a última fala, acontece depois que a caixa fecha.")]
     public DialogueEventType eventType = DialogueEventType.None;
