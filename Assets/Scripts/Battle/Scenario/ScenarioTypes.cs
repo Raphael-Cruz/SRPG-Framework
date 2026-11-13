@@ -22,7 +22,8 @@ public enum ScenarioActionType
     Delay,              // waits some seconds
     FocusCamera,        // moves the camera to a unit and waits until it arrives
     PlaySFX,            // plays a sound effect once
-    ShowBattleStart     // the "TO ARMS!" battle start banner (BattleStartBanner)
+    ShowBattleStart,    // the "TO ARMS!" battle start banner (BattleStartBanner)
+    ShowTip             // full-screen tip / tutorial (TipsUI), waits until the player closes it
 }
 
 public enum ScenarioPhase
@@ -78,6 +79,10 @@ public class ScenarioAction
     // ShowBattleStart
     [Tooltip("Seconds the TO ARMS! logo stays after its impact (look and sound: Resources/UI/BattleStart/BattleStartBanner).")]
     public float battleStartHold = 1.4f;
+
+    // ShowTip
+    [Tooltip("The tip to show (Create > SRPG > UI > Tip).")]
+    public TipData tip;
 
     // FocusCamera
     [Tooltip("Unit to focus on (by its UnitData asset). Put this action BEFORE the PlayDialogue.")]

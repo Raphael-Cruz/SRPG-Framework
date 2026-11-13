@@ -46,10 +46,66 @@ public class CombatPreviewUI : MonoBehaviour
 
     private void Awake()
     {
+        // the texts the game fills stay on one line and shrink only when they are wider than their space
+        // (the fixed labels - LVL, HP, DMG, HIT%, CRIT% - keep exactly the look set in the prefab)
+        WidenNameToLevel(attackerStats);
+        WidenNameToLevel(defenderStats);
+        AddFit(attackerStats);
+        AddFit(defenderStats);
+
         // Se o painel estiver aberto na cena ao dar Play e não estiver em processo de Show, esconde.
         if (!isShowing && previewPanel != null && previewPanel.activeSelf)
         {
             previewPanel.SetActive(false);
+        }
+    }
+
+    [Tooltip("Space kept between the end of the name and the LVL label (preview canvas units).")]
+    [SerializeField] private float nameToLevelGap = 60f;
+
+    private static void AddFit(CombatantUIStats side)
+    {
+        if (side == null) return;
+        Fit(side.NameText, 1f);
+        // number boxes reach a little into the frame border: keep the numbers inside 90% of them
+        Fit(side.LevelText, 0.9f);
+        Fit(side.HPText, 0.9f);
+        Fit(side.DamageText, 0.9f);
+        Fit(side.HitOrAvoidText, 0.9f);
+        Fit(side.CritText, 0.9f);
+        Fit(side.CritMultiplierText, 0.9f);
+    }
+
+    private static void Fit(TMP_Text t, float usable)
+    {
+        if (t == null) return;
+        var f = t.GetComponent<FitTextToWidth>();
+        if (f == null) f = t.gameObject.AddComponent<FitTextToWidth>();
+        f.usableWidth = usable;
+    }
+
+    // The name may use the plate up to the LVL label (its right margin is extended to there); a longer name shrinks.
+    private void WidenNameToLevel(CombatantUIStats side)
+    {
+        if (side == null || side.NameText == null || side.LevelText == null) return;
+        var name = side.NameText;
+        // the level number may sit inside its "LVL" label: the name must stop before the label
+        TMP_Text lvl = side.LevelText;
+        var label = lvl.transform.parent != null ? lvl.transform.parent.GetComponent<TMP_Text>() : null;
+        if (label != null) lvl = label;
+        Transform frame = name.transform.parent;
+        if (frame == null || !lvl.transform.IsChildOf(frame)) return;
+
+        var n = new Vector3[4]; var l = new Vector3[4];
+        name.rectTransform.GetWorldCorners(n);
+        lvl.rectTransform.GetWorldCorners(l);
+        float nameRight = frame.InverseTransformPoint(n[2]).x;                            // right edge of the name box
+        float lvlTextLeft = frame.InverseTransformPoint(l[0]).x + lvl.margin.x;           // where "LVL" starts
+        float scale = Mathf.Max(0.0001f, name.rectTransform.localScale.x);
+        float wantedRightMargin = -((lvlTextLeft - nameToLevelGap) - nameRight) / scale;
+        if (wantedRightMargin < name.margin.z)                                            // only ever gives MORE room
+        {
+            var m = name.margin; m.z = wantedRightMargin; name.margin = m;
         }
     }
 

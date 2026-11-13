@@ -81,7 +81,7 @@ public class ActionMenuUI : MonoBehaviour
         {
             if (rb == null) continue;
             Button captured = rb;
-            rb.onClick.AddListener(() => { lastChosen = captured; lastChosenUnit = currentUnit; if (captured == waitButton) UiSounds.Wait(); else UiSounds.Confirm(); });
+            rb.onClick.AddListener(() => { lastChosen = captured; lastChosenUnit = currentUnit; UiSounds.Confirm(); });
         }
         moveButton.onClick.AddListener(() => ActionMenuController.Instance.SelectMove());
         attackButton.onClick.AddListener(() => ActionMenuController.Instance.SelectAttack());

@@ -53,6 +53,12 @@ public class GridTile : MonoBehaviour
     private bool isAttackRange;
     private bool isHealingRange;
     private bool isBlocked;
+    // an ENEMY unit's ranges (hover preview): their own colors, so they never read as yours
+    private bool isEnemyMovementRange;
+    private bool isEnemyAttackRange;
+
+    public static readonly Color EnemyMoveColor = new Color(0.15f, 0.8f, 0.3f, 0.5f);     // green
+    public static readonly Color EnemyAttackColor = new Color(0.62f, 0.18f, 0.95f, 0.5f); // purple
 
 
     private void Awake()
@@ -108,6 +114,20 @@ public class GridTile : MonoBehaviour
     }
 
 
+    public void SetEnemyMovementRange(bool value)
+    {
+        isEnemyMovementRange = value;
+        UpdateColor();
+    }
+
+
+    public void SetEnemyAttackRange(bool value)
+    {
+        isEnemyAttackRange = value;
+        UpdateColor();
+    }
+
+
     public void SetHealingRange(bool value)
     {
         isHealingRange = value;
@@ -129,6 +149,8 @@ public class GridTile : MonoBehaviour
         isAttackRange = false;
         isHealingRange = false;
         isBlocked = false;
+        isEnemyMovementRange = false;
+        isEnemyAttackRange = false;
 
         UpdateColor();
     }
@@ -195,6 +217,20 @@ public class GridTile : MonoBehaviour
         {
             tileRenderer.enabled = true;
             tileRenderer.material.color = new Color(0f, 0.4f, 1f, 0.5f); // Blue with alpha
+            return;
+        }
+
+        if (isEnemyAttackRange)
+        {
+            tileRenderer.enabled = true;
+            tileRenderer.material.color = EnemyAttackColor;
+            return;
+        }
+
+        if (isEnemyMovementRange)
+        {
+            tileRenderer.enabled = true;
+            tileRenderer.material.color = EnemyMoveColor;
             return;
         }
 

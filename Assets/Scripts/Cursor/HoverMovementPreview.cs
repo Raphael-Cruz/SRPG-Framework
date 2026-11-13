@@ -66,16 +66,24 @@ public class HoverMovementPreview : MonoBehaviour
         if (tile == null) return;
         Unit unit = tile.Occupant;
         if (unit == null || unit.CurrentTile == null) return;
+        if (unit.IsExhaustedLook) return;                 // finished its turn: no move / attack preview
 
         hoveredUnit = unit;
+        bool enemy = unit.Team == UnitTeam.Enemy;          // enemies: green move / purple attack
+        attackIsEnemy = enemy;
 
-        // blue: where it can go
+        // blue (green for enemies): where it can go
         reach.Clear();
         reach.Add(unit.CurrentTile);
         if (unit.CanMove)
         {
-            movementRange.ShowMovementRange(unit);
-            foreach (var t in movementRange.CalculateRange(unit).costs.Keys) reach.Add(t);
+            var moves = movementRange.CalculateRange(unit).costs.Keys;
+            if (enemy)
+            {
+                foreach (var t in moves) { t.SetEnemyMovementRange(true); enemyMoveTiles.Add(t); }
+            }
+            else movementRange.ShowMovementRange(unit);
+            foreach (var t in moves) reach.Add(t);
         }
 
         // red: what it can hit from any of those tiles (not over the blue ones, nor its own tile)
@@ -92,15 +100,21 @@ public class HoverMovementPreview : MonoBehaviour
                     if (dist < min || dist > max) continue;
                     GridTile t = GridManager.Instance.GetTile(from.X + dx, from.Y + dy);
                     if (t == null || reach.Contains(t) || !marked.Add(t)) continue;
-                    t.SetAttackRange(true);
+                    if (enemy) t.SetEnemyAttackRange(true); else t.SetAttackRange(true);
                     attackTiles.Add(t);
                 }
     }
 
+    private readonly List<GridTile> enemyMoveTiles = new List<GridTile>();
+    private bool attackIsEnemy;
+
     private void ClearAttackPreview()
     {
-        foreach (var t in attackTiles) if (t != null) t.SetAttackRange(false);
+        foreach (var t in attackTiles)
+            if (t != null) { if (attackIsEnemy) t.SetEnemyAttackRange(false); else t.SetAttackRange(false); }
         attackTiles.Clear();
+        foreach (var t in enemyMoveTiles) if (t != null) t.SetEnemyMovementRange(false);
+        enemyMoveTiles.Clear();
     }
 
     private void ClearPreview()

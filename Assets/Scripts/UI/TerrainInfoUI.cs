@@ -27,7 +27,7 @@ public class TerrainInfoUI : MonoBehaviour
     [SerializeField] private GameObject miniFlagRoot;
     [SerializeField] private TMP_Text miniFlagText;
 
-    private static readonly LocalizedText NeutralName = new LocalizedText("Grassland", "Pradaria");
+    private static readonly LocalizedText NeutralName = new LocalizedText("Grassland", "Grama");
     private static readonly LocalizedText NeutralDescription = new LocalizedText("Neutral terrain", "Terreno neutro");
     private static readonly LocalizedText NightWord = new LocalizedText("at night", "à noite");
 

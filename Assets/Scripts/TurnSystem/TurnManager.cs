@@ -14,6 +14,7 @@ public class TurnManager : MonoBehaviour
     private List<Unit> turnOrder = new();
     private int currentIndex = -1;
     private int roundNumber;
+    private bool anyTurnStarted;   // the very first turn of the battle gets no "turn passes" sound
 
     public Unit CurrentUnit =>
         (currentIndex >= 0 && currentIndex < turnOrder.Count)
@@ -79,6 +80,7 @@ public class TurnManager : MonoBehaviour
     {
         roundNumber = 0;
         currentIndex = -1;
+        anyTurnStarted = false;
 
         StartNewRound();
     }
@@ -97,6 +99,10 @@ public class TurnManager : MonoBehaviour
 
         roundNumber++;
         currentIndex = -1;
+
+        // a new round: everyone who had finished last round looks ready again
+        foreach (Unit u in turnOrder)
+            if (u != null) u.ClearExhaustedLook();
 
         OnRoundStarted?.Invoke(roundNumber);
 
@@ -124,6 +130,9 @@ public class TurnManager : MonoBehaviour
 
     private void StartUnitTurn(Unit unit)
     {
+        if (anyTurnStarted) UiSounds.TurnPass();   // the turn passes to the next unit
+        anyTurnStarted = true;
+
         unit.ResetTurn();
         unit.SetActiveTurn(true);
 

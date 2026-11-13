@@ -14,6 +14,8 @@ public class UnitVisual : MonoBehaviour
     [SerializeField] private Renderer[] additionalRenderers;
 
     private readonly System.Collections.Generic.List<Renderer> renderers = new System.Collections.Generic.List<Renderer>();
+    // every material of every tinted renderer (a mesh can have several), with its original color
+    private readonly System.Collections.Generic.List<Material> materials = new System.Collections.Generic.List<Material>();
     private readonly System.Collections.Generic.List<Color> baseColors = new System.Collections.Generic.List<Color>();
 
     [Header("Exhausted Look")]
@@ -24,6 +26,9 @@ public class UnitVisual : MonoBehaviour
     [Tooltip("Multiplies brightness when exhausted (1 = no darkening).")]
     [Range(0f, 1f)]
     [SerializeField] private float exhaustedBrightness = 0.6f;
+
+    [Tooltip("Color cast of the exhausted look (a cold grey reads as 'out of action').")]
+    [SerializeField] private Color exhaustedTint = new Color(0.78f, 0.84f, 1f);
 
     [Header("Selected Look")]
     [SerializeField] private Color selectionColor = Color.yellow;
@@ -97,17 +102,17 @@ public class UnitVisual : MonoBehaviour
             baseColor = targetRenderer.material.color;
             AddRenderer(targetRenderer);
         }
-        else
+
+        // Tint every mesh on the unit (body, weapon, shield...), not only the main one, so the
+        // exhausted / selected looks cover the whole character. Effects, sprites and world texts are left alone.
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
         {
-            // No explicit renderer assigned: tint every mesh on the unit
-            // (body, weapon, etc.) instead of only the first one found,
-            // which was often just a held item.
-            foreach (Renderer r in GetComponentsInChildren<Renderer>())
-            {
-                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer)
-                    continue;
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer || r is SpriteRenderer)
+                continue;
+            if (r.GetComponent<TMPro.TMP_Text>() != null || r.GetComponentInParent<Canvas>() != null)
+                continue;
+            if (!renderers.Contains(r))
                 AddRenderer(r);
-            }
         }
 
         if (additionalRenderers != null)
@@ -414,15 +419,20 @@ public class UnitVisual : MonoBehaviour
     private void AddRenderer(Renderer r)
     {
         renderers.Add(r);
-        baseColors.Add(r.material.color);
+        foreach (Material m in r.materials)          // instances: tinting one unit never changes another
+        {
+            if (m == null) continue;
+            materials.Add(m);
+            baseColors.Add(m.color);
+        }
     }
 
     private void UpdateVisual()
     {
-        for (int i = 0; i < renderers.Count; i++)
+        for (int i = 0; i < materials.Count; i++)
         {
-            if (renderers[i] != null)
-                ApplyVisual(renderers[i], baseColors[i]);
+            if (materials[i] != null)
+                ApplyVisual(materials[i], baseColors[i]);
         }
     }
 
@@ -436,11 +446,11 @@ public class UnitVisual : MonoBehaviour
         UpdateVisual();
     }
 
-    private void ApplyVisual(Renderer rend, Color baseColor)
+    private void ApplyVisual(Material mat, Color baseColor)
     {
         if (effectsSuppressed)
         {
-            Material plain = rend.material;
+            Material plain = mat;
             plain.color = baseColor;
             if (plain.HasProperty(EmissionColorId))
                 plain.SetColor(EmissionColorId, Color.black);
@@ -467,7 +477,6 @@ public class UnitVisual : MonoBehaviour
                 Mathf.Lerp(hoverTargetMinStrength, hoverTargetStrength, GetPulse(hoverPulseSpeed))
             );
 }
-        Material mat = rend.material;
         mat.color = color;
 
         if (mat.HasProperty(EmissionColorId))
@@ -511,6 +520,7 @@ public class UnitVisual : MonoBehaviour
 
         Color blended = Color.Lerp(color, desaturated, exhaustedStrength);
         blended *= exhaustedBrightness;
+        blended *= exhaustedTint;
         blended.a = color.a;
 
         return blended;

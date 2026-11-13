@@ -552,6 +552,10 @@ public class BattleScenarioDirector : MonoBehaviour
             case ScenarioActionType.ShowBattleStart:
                 yield return BattleStartBanner.Play(action.battleStartHold);
                 break;
+
+            case ScenarioActionType.ShowTip:
+                yield return TipsUI.Show(action.tip);
+                break;
         }
     }
 

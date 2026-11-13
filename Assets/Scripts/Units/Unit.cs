@@ -303,7 +303,18 @@ public class Unit : MonoBehaviour
 
     private void RefreshVisualState()
     {
-        visual?.SetExhausted(TurnFinished);
+        IsExhaustedLook = TurnFinished;
+        visual?.SetExhausted(IsExhaustedLook);
+    }
+
+    /// <summary>True while the unit shows the "finished its turn" look (greyed). Hover previews skip it.</summary>
+    public bool IsExhaustedLook { get; private set; }
+
+    /// <summary>New round: the unit looks ready again (its actions come back when its own turn starts).</summary>
+    public void ClearExhaustedLook()
+    {
+        IsExhaustedLook = false;
+        visual?.SetExhausted(false);
     }
 
     public void SetActiveTurn(bool value)

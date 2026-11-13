@@ -4,7 +4,7 @@ using UnityEngine;
 /// The game's menu click sounds, kept in one asset: Resources/Audio/UiSounds (swap the clips there).
 ///   UiSounds.Confirm() - a choice is confirmed (action menu, Confirm movement...)
 ///   UiSounds.Cancel()  - going back one step
-///   UiSounds.Wait()    - the Wait action
+///   UiSounds.TurnPass() - the turn passes to the next unit (the "roulette")
 ///   UiSounds.UpDown()  - the selection moved up / down in a menu
 /// They play on one 2D source routed to the SFX group (the Settings SFX slider controls them), alive in every scene.
 /// </summary>
@@ -15,7 +15,7 @@ public class UiSounds : ScriptableObject
     [Range(0f, 1f)] public float confirmVolume = 1f;
     public AudioClip cancel;
     [Range(0f, 1f)] public float cancelVolume = 1f;
-    [Tooltip("The Wait action (instead of the confirm click).")]
+    [Tooltip("Plays every time the turn passes to the next unit (the roulette).")]
     public AudioClip wait;
     [Range(0f, 1f)] public float waitVolume = 1f;
     [Tooltip("Moving the selection up / down in a menu.")]
@@ -32,7 +32,7 @@ public class UiSounds : ScriptableObject
 
     public static void Confirm() { var a = Asset; if (a != null) Play(a.confirm, a.confirmVolume); }
     public static void Cancel()  { var a = Asset; if (a != null) Play(a.cancel, a.cancelVolume); }
-    public static void Wait()    { var a = Asset; if (a != null) Play(a.wait != null ? a.wait : a.confirm, a.wait != null ? a.waitVolume : a.confirmVolume); }
+    public static void TurnPass() { var a = Asset; if (a != null) Play(a.wait, a.waitVolume); }
     public static void UpDown()  { var a = Asset; if (a != null) Play(a.upDown, a.upDownVolume); }
 
     static void Play(AudioClip clip, float volume)
