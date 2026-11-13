@@ -1,179 +1,238 @@
 using UnityEngine;
-using UnityEngine.SceneManagement; 
-using System.Collections;        
-using System.Collections.Generic; 
+using UnityEngine.SceneManagement;
+using System.Collections;
+using System.Collections.Generic;
 
+/// <summary>
+/// THE music player of the game: the only AudioSource that plays music. It is created at boot (before the first
+/// scene, so it already exists on the Press Start screen), lives on its own root object and is never destroyed.
+/// Every scene / cutscene asks it for music instead of playing its own:
+///
+///   MusicManager.Get().Play(clip, volume, fadeIn, startTime)   - crossfades to that track (same track = just adjusts)
+///   MusicManager.Get().SetVolume(volume, seconds)              - fades the current track's level
+///   MusicManager.Get().Stop(seconds)                           - fades out and stops
+///   CurrentClip / CurrentTime                                  - to resume a track later (e.g. after a battle)
+///   DuckStart / DuckEnd                                        - lowers it while a dialogue or sound plays
+///
+/// Scenes listed in the playlist start their track automatically when they load / become active.
+/// Final volume = track level (given by whoever plays it; playlist tracks use the prefab's volume) x duck. The Settings slider is the mixer's Music group.
+/// </summary>
 public class MusicManager : MonoBehaviour
 {
     public static MusicManager instance;
 
     [Header("Settings")]
     public AudioSource audioSource;
+    [Tooltip("Speed of the automatic scene-to-scene crossfade (volume per second).")]
     public float fadeSpeed = 0.5f;
 
     [System.Serializable]
-    public class SceneTrack {
+    public class SceneTrack
+    {
         public string sceneName;
         public AudioClip track;
     }
 
-private Coroutine fadeCoroutine;
-
     public List<SceneTrack> playlist;
 
-    void Awake() {
-        // Singleton pattern to prevent duplicates
-        if (instance == null) {
-            instance = this;
-            if (transform.parent != null) transform.SetParent(null, true);      // DontDestroyOnLoad only works on a root object
-            DontDestroyOnLoad(gameObject);
-            if (audioSource != null)
-            {
-                baseVolume = audioSource.volume;                                // the mix level; the Settings slider is the mixer's Music group
-                if (audioSource.outputAudioMixerGroup == null) AudioManager.Route(audioSource, AudioCategory.Music);
-            }
-        } else {
-            Destroy(gameObject);
-            return;
-        }
+    float playlistVolume = 1f;  // the prefab's AudioSource volume: the level of the scene playlist tracks
+    float level;                // the current track's level (fades in / out)
+    float duckMul = 1f;         // dialogue / sound ducking
+    Coroutine fadeCoroutine;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { instance = null; }
+
+    // Created before the first scene loads: it exists on the Press Start screen and in every scene after it.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Boot() { Get(); }
+
+    /// <summary>The music player (created if it does not exist yet).</summary>
+    public static MusicManager Get()
+    {
+        if (instance != null) return instance;
+        var prefab = Resources.Load<GameObject>("Audio/MusicManager");
+        var go = prefab != null ? Instantiate(prefab) : new GameObject("MusicManager", typeof(MusicManager));
+        go.name = "MusicManager";
+        if (instance == null) go.GetComponent<MusicManager>().Setup();
+        return instance;
     }
 
-    void OnEnable() {
+    public AudioClip CurrentClip => audioSource != null ? audioSource.clip : null;
+    public float CurrentTime => audioSource != null && audioSource.clip != null ? audioSource.time : 0f;
+    public bool IsPlaying(AudioClip clip) => audioSource != null && clip != null && audioSource.clip == clip && audioSource.isPlaying;
+
+    void Awake() { Setup(); }
+
+    void Setup()
+    {
+        if (instance == this) return;
+        if (instance != null) { Destroy(gameObject); return; }      // a scene copy: the boot one is the only player
+        instance = this;
+        if (transform.parent != null) transform.SetParent(null, true);  // DontDestroyOnLoad only works on a root object
+        DontDestroyOnLoad(gameObject);
+
+        if (audioSource == null) audioSource = GetComponent<AudioSource>();
+        if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
+        playlistVolume = audioSource.volume > 0.01f ? audioSource.volume : 1f;
+        audioSource.playOnAwake = false; audioSource.loop = true; audioSource.spatialBlend = 0f;
+        audioSource.ignoreListenerVolume = true;
+        if (audioSource.outputAudioMixerGroup == null) AudioManager.Route(audioSource, AudioCategory.Music);
+        audioSource.volume = 0f;
+    }
+
+    void OnEnable()
+    {
         SceneManager.sceneLoaded += OnSceneLoaded;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
     }
 
-    void OnDisable() {
+    void OnDisable()
+    {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
     }
 
-    float baseVolume = 1f;
+    void LateUpdate()
+    {
+        if (audioSource != null) audioSource.volume = level * duckMul;
+    }
 
-    AudioClip TrackFor(string sceneName) {
+    // ------------------------------------------------------------------ scene playlist
+
+    AudioClip TrackFor(string sceneName)
+    {
         if (playlist == null) return null;
-        foreach (var item in playlist) if (item.sceneName == sceneName) return item.track;
+        foreach (var item in playlist) if (item != null && item.sceneName == sceneName) return item.track;
         return null;
     }
 
+    void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (this != instance) return;
+        var t = TrackFor(scene.name);
+        if (t != null) PlayTrack(t);
+    }
+
     // A battle loaded on top of another scene becomes the ACTIVE scene; when it is unloaded the scene below is active
-    // again: play its track, or let the battle music fade out if it has none (a cutscene playing its own music).
-    void OnActiveSceneChanged(Scene oldScene, Scene newScene) {
+    // again: play its track, or fade the battle track out if it has none (the cutscene below asks for its own music).
+    void OnActiveSceneChanged(Scene oldScene, Scene newScene)
+    {
         if (this != instance) return;
         var t = TrackFor(newScene.name);
         if (t != null) PlayTrack(t);
-        else if (audioSource != null && audioSource.isPlaying && TrackFor(oldScene.name) == audioSource.clip) StopMusic();
+        else if (audioSource != null && audioSource.isPlaying && TrackFor(oldScene.name) == audioSource.clip) Stop();
+    }
+
+    // ------------------------------------------------------------------ playing
+
+    /// <summary>Crossfades to this track (the same track already playing only fades to the new volume).</summary>
+    public void Play(AudioClip clip, float volume = 1f, float fadeIn = 1.5f, float startTime = 0f, bool loop = true, float fadeOut = 1f)
+    {
+        if (clip == null || audioSource == null) return;
+        if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
+        fadeCoroutine = StartCoroutine(PlayRoutine(clip, Mathf.Clamp01(volume), fadeIn, startTime, loop, fadeOut));
+    }
+
+    /// <summary>The scene playlist's way: crossfade at fadeSpeed; nothing happens if that track is already playing.</summary>
+    public void PlayTrack(AudioClip newTrack, float startTime = 0f)
+    {
+        if (newTrack == null || audioSource == null) return;
+        if (IsPlaying(newTrack) && fadeCoroutine == null) return;
+        float secs = 1f / Mathf.Max(0.05f, fadeSpeed);
+        Play(newTrack, playlistVolume, secs, startTime, true, secs);
+    }
+
+    IEnumerator PlayRoutine(AudioClip clip, float volume, float fadeIn, float startTime, bool loop, float fadeOut)
+    {
+        bool same = IsPlaying(clip);
+        if (!same && audioSource.isPlaying && level > 0.001f) yield return FadeLevel(0f, fadeOut);
+        if (!same)
+        {
+            audioSource.Stop();
+            audioSource.clip = clip;
+            audioSource.loop = loop;
+            audioSource.time = Mathf.Clamp(startTime, 0f, Mathf.Max(0f, clip.length - 0.1f));
+            level = 0f;
+            audioSource.Play();
+        }
+        yield return FadeLevel(volume, fadeIn);
+        fadeCoroutine = null;
+    }
+
+    /// <summary>Fades the current track to this level (0..1).</summary>
+    public void SetVolume(float volume, float seconds = 1f)
+    {
+        if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
+        fadeCoroutine = StartCoroutine(SetVolumeRoutine(Mathf.Clamp01(volume), seconds));
+    }
+
+    IEnumerator SetVolumeRoutine(float volume, float seconds)
+    {
+        yield return FadeLevel(volume, seconds);
+        fadeCoroutine = null;
     }
 
     /// <summary>Fades the current track out and stops it.</summary>
-    public void StopMusic(float seconds = 1.5f) {
+    public void Stop(float seconds = 1.5f)
+    {
         if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
-        fadeCoroutine = StartCoroutine(FadeOutRoutine(seconds));
+        fadeCoroutine = StartCoroutine(StopRoutine(seconds));
     }
 
-    IEnumerator FadeOutRoutine(float seconds) {
-        float from = audioSource.volume;
-        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) { audioSource.volume = Mathf.Lerp(from, 0f, t / seconds); yield return null; }
-        audioSource.Stop(); audioSource.clip = null; audioSource.volume = baseVolume;
+    /// <summary>Same as Stop (older name).</summary>
+    public void StopMusic(float seconds = 1.5f) => Stop(seconds);
+
+    IEnumerator StopRoutine(float seconds)
+    {
+        yield return FadeLevel(0f, seconds);
+        audioSource.Stop();
+        audioSource.clip = null;
+        fadeCoroutine = null;
     }
 
-    void OnSceneLoaded(Scene scene, LoadSceneMode mode) {
-        if (this != instance) return;
-        // Find the track for the current scene
-        foreach (var item in playlist) {
-            if (item.sceneName == scene.name) {
-                PlayTrack(item.track);
-                break;
-            }
-        }
+    IEnumerator FadeLevel(float to, float seconds)
+    {
+        float from = level;
+        if (seconds > 0f)
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) { level = Mathf.Lerp(from, to, t / seconds); yield return null; }
+        level = to;
     }
 
-    // ---- Ducking: lower the current soundtrack while a sound effect plays ----
+    // ------------------------------------------------------------------ ducking
+
     private int duckRequests;
-    private float volumeBeforeDuck;
+    private float duckTarget = 1f;
     private Coroutine duckCoroutine;
 
-    // Lowers the music to `percentOfNormal` (0-1) of its current volume.
-    // Calls stack: the music comes back only after every DuckEnd.
+    /// <summary>Lowers the music to percentOfNormal (0..1). Calls stack: it comes back only after every DuckEnd.</summary>
     public void DuckStart(float percentOfNormal, float fadeTime = 0.25f)
     {
-        if (audioSource == null) return;
-
-        if (duckRequests == 0)
-            volumeBeforeDuck = audioSource.volume;
-
         duckRequests++;
-        FadeVolumeTo(volumeBeforeDuck * Mathf.Clamp01(percentOfNormal), fadeTime);
+        float l = Mathf.Clamp01(percentOfNormal);
+        duckTarget = duckRequests == 1 ? l : Mathf.Min(duckTarget, l);
+        FadeDuckTo(duckTarget, fadeTime);
     }
 
-    // Brings the music back to its volume from before DuckStart.
+    /// <summary>Brings the music back once every DuckStart has been ended.</summary>
     public void DuckEnd(float fadeTime = 0.5f)
     {
-        if (audioSource == null || duckRequests == 0) return;
-
+        if (duckRequests == 0) return;
         duckRequests--;
-        if (duckRequests == 0)
-            FadeVolumeTo(volumeBeforeDuck, fadeTime);
+        if (duckRequests == 0) { duckTarget = 1f; FadeDuckTo(1f, fadeTime); }
     }
 
-    private void FadeVolumeTo(float target, float fadeTime)
+    void FadeDuckTo(float target, float fadeTime)
     {
-        if (duckCoroutine != null)
-            StopCoroutine(duckCoroutine);
-
-        duckCoroutine = StartCoroutine(FadeVolumeRoutine(target, fadeTime));
+        if (duckCoroutine != null) StopCoroutine(duckCoroutine);
+        duckCoroutine = StartCoroutine(FadeDuckRoutine(target, fadeTime));
     }
 
-    private IEnumerator FadeVolumeRoutine(float target, float fadeTime)
+    IEnumerator FadeDuckRoutine(float target, float fadeTime)
     {
-        float start = audioSource.volume;
-        for (float t = 0f; t < fadeTime; t += Time.unscaledDeltaTime)
-        {
-            audioSource.volume = Mathf.Lerp(start, target, t / fadeTime);
-            yield return null;
-        }
-
-        audioSource.volume = target;
+        float start = duckMul;
+        for (float t = 0f; t < fadeTime; t += Time.unscaledDeltaTime) { duckMul = Mathf.Lerp(start, target, t / fadeTime); yield return null; }
+        duckMul = target;
         duckCoroutine = null;
     }
-
-public void PlayTrack(AudioClip newTrack, float startTime = 0f)
-{
-    if (audioSource.clip == newTrack)
-        return;
-
-    if (fadeCoroutine != null)
-        StopCoroutine(fadeCoroutine);
-
-    fadeCoroutine = StartCoroutine(Crossfade(newTrack, startTime));
-}
-
-private IEnumerator Crossfade(AudioClip newTrack, float startTime = 0f)
-{
-    float startVolume = duckRequests > 0 ? volumeBeforeDuck : baseVolume;
-
-    // Fade OUT
-    while (audioSource.volume > 0f)
-    {
-        audioSource.volume -= Time.deltaTime * fadeSpeed;
-        yield return null;
-    }
-
-    audioSource.volume = 0f;
-
-    audioSource.clip = newTrack;
-    audioSource.time = Mathf.Clamp(startTime, 0f, Mathf.Max(0f, newTrack.length - 0.1f));
-    audioSource.Play();
-
-    // Fade IN
-    while (audioSource.volume < startVolume)
-    {
-        audioSource.volume += Time.deltaTime * fadeSpeed;
-        yield return null;
-    }
-
-    audioSource.volume = startVolume;
-}
-
-
 }

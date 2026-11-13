@@ -44,6 +44,14 @@ namespace Ritual
             _src.playOnAwake = false; _src.loop = false; _src.spatialBlend = 0f;
         }
 
+        /// <summary>The chapel is over: the narration must not follow the player into the next scenes.</summary>
+        public void StopAndRemove()
+        {
+            if (_src != null) _src.Stop();
+            if (Instance == this) Instance = null;
+            Destroy(gameObject);
+        }
+
         void Update()
         {
             if (_src == null) return;

@@ -81,7 +81,7 @@ public class ActionMenuUI : MonoBehaviour
         {
             if (rb == null) continue;
             Button captured = rb;
-            rb.onClick.AddListener(() => { lastChosen = captured; lastChosenUnit = currentUnit; });
+            rb.onClick.AddListener(() => { lastChosen = captured; lastChosenUnit = currentUnit; if (captured == waitButton) UiSounds.Wait(); else UiSounds.Confirm(); });
         }
         moveButton.onClick.AddListener(() => ActionMenuController.Instance.SelectMove());
         attackButton.onClick.AddListener(() => ActionMenuController.Instance.SelectAttack());
@@ -93,7 +93,7 @@ public class ActionMenuUI : MonoBehaviour
 
         // Botão de Confirmar Movimento → chama o ActionMenuController
         if (confirmButton != null)
-            confirmButton.onClick.AddListener(() => ActionMenuController.Instance.ConfirmMovement());
+            confirmButton.onClick.AddListener(() => { UiSounds.Confirm(); ActionMenuController.Instance.ConfirmMovement(); });
     }
 
     private void OnDestroy()
@@ -192,7 +192,9 @@ public class ActionMenuUI : MonoBehaviour
             if (fresh || Time.unscaledTime >= nextRepeat)
             {
                 nextRepeat = Time.unscaledTime + (fresh ? 0.35f : 0.12f);
+                int before = menuIndex;
                 menuIndex = NextIndex(buttons, menuIndex, -dir); // W (dir +1) goes up the list
+                if (menuIndex != before) UiSounds.UpDown();
             }
         }
         else
@@ -257,7 +259,7 @@ public class ActionMenuUI : MonoBehaviour
     {
         UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
         UnityEngine.InputSystem.Gamepad pad = UnityEngine.InputSystem.Gamepad.current;
-        return (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
+        return (kb != null && (kb.eKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
                (pad != null && pad.buttonSouth.wasPressedThisFrame);
     }
 

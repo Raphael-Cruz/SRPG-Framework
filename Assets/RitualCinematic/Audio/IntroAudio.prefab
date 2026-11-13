@@ -148,5 +148,5 @@ MonoBehaviour:
   loop: 1
   startWithFinalFade: 1
   startAtSeconds: 29
-  flashVolumeMultiplier: 0.5
+  flashVolumeMultiplier: 1
   flashBlendSeconds: 0.4

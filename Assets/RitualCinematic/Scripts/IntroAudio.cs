@@ -26,7 +26,7 @@ namespace Ritual
 
         [Header("During the alley flash")]
         [Tooltip("Music volume multiplier while the alley flash plays (1 = no change).")]
-        [Range(0f, 1f)] public float flashVolumeMultiplier = 0.5f;
+        [Range(0f, 1f)] public float flashVolumeMultiplier = 1f;    // 1 = the music does not dip in the alley
         public float flashBlendSeconds = 0.4f;
 
         [Header("During the bishop's voice (Per Luminus / Per Sanguinem)")]
@@ -37,25 +37,21 @@ namespace Ritual
         /// <summary>The music survives scene loads (logo scene -> chapel), so only one copy ever exists.</summary>
         public static IntroAudio Instance { get; private set; }
 
-        AudioSource _src;
-        float _t, _flashMul = 1f, _flashTarget = 1f, _voiceMul = 1f, _voiceTarget = 1f;
-        bool _started;
         float _clock;
         int _frames;
+        bool _started;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { Instance = null; }
 
         void Awake()
         {
-            if (Instance != null && Instance != this) { Debug.Log("[IntroAudio] duplicate '" + name + "' in scene '" + gameObject.scene.name + "' destroyed @" + Time.realtimeSinceStartup.ToString("F1")); Destroy(gameObject); return; }   // another scene already started the music
-            Debug.Log("[IntroAudio] active '" + name + "' in scene '" + gameObject.scene.name + "', clip=" + (ostClip ? ostClip.name : "NULL") + ", starts at " + startAtSeconds + "s");
+            if (Instance != null && Instance != this) { Destroy(gameObject); return; }   // another scene already started the music
             Instance = this;
             if (transform.parent == null) DontDestroyOnLoad(gameObject);
-            _src = GetComponent<AudioSource>();
-            if (_src.outputAudioMixerGroup == null) AudioManager.Route(_src, AudioCategory.Music);
-            _src.playOnAwake = false; _src.loop = loop; _src.spatialBlend = 0f;
-            _src.ignoreListenerVolume = true;      // the church ducks the listener during the flash; the music handles itself
+            // this object only decides WHEN the music starts: the MusicManager is the one that plays it
+            var own = GetComponent<AudioSource>();
+            if (own != null) { own.playOnAwake = false; own.Stop(); own.enabled = false; }
         }
 
         void Start() { TryStart(); }
@@ -68,52 +64,30 @@ namespace Ritual
 
         void TryStart()
         {
-            if (_src == null || ostClip == null || _src.isPlaying || _started || !ShouldStart()) return;
-            _src.clip = ostClip; _src.volume = fadeInSeconds > 0f ? 0f : ostVolume; _src.Play();
-            _started = true; _t = 0f;
-            Debug.Log("[IntroAudio] PLAY '" + ostClip.name + "' clock=" + _clock.ToString("F1") + " realtime=" + Time.realtimeSinceStartup.ToString("F1"));
+            if (_started || ostClip == null || !ShouldStart()) return;
+            _started = true;
+            MusicManager.Get().Play(ostClip, ostVolume, fadeInSeconds, 0f, loop);
+            Debug.Log("[IntroAudio] PLAY '" + ostClip.name + "' through the MusicManager, clock=" + _clock.ToString("F1"));
         }
 
         void Update()
         {
-            if (!_started)
-            {
-                _frames++; _clock += LogoIntroSequence.SafeDelta(_frames);      // same clock as the logo, so the music lands exactly when the church begins
-                TryStart(); return;
-            }
-            if (_src == null || _src.clip == null) return;
-            _t += Time.unscaledDeltaTime;
-            float fade = fadeInSeconds > 0f ? Mathf.Clamp01(_t / fadeInSeconds) : 1f;
-            _flashMul = Mathf.MoveTowards(_flashMul, _flashTarget, Time.unscaledDeltaTime / Mathf.Max(0.01f, flashBlendSeconds) * Mathf.Abs(1f - flashVolumeMultiplier));
-            _voiceMul = Mathf.MoveTowards(_voiceMul, _voiceTarget, Time.unscaledDeltaTime / Mathf.Max(0.01f, voiceBlendSeconds));
-            _src.volume = ostVolume * fade * _flashMul * _voiceMul;
+            if (_started) return;
+            _frames++; _clock += LogoIntroSequence.SafeDelta(_frames);      // same clock as the logo
+            TryStart();
         }
 
-        /// <summary>Called by the flash controller.</summary>
-        public void SetFlash(bool on) { _flashTarget = on ? flashVolumeMultiplier : 1f; }
+        /// <summary>Called by the alley flash. The music no longer dips (kept so old calls still compile).</summary>
+        public void SetFlash(bool on) { }
 
-        /// <summary>Lowers the music while the bishop's voice plays so the voice stands out.</summary>
-        public void SetVoice(bool on) { _voiceTarget = on ? voiceVolumeMultiplier : 1f; }
+        /// <summary>Called during the bishop's voice. The music no longer dips (kept so old calls still compile).</summary>
+        public void SetVoice(bool on) { }
 
         /// <summary>Ends the intro music (the next scene has its own): fades it out, then removes this object.</summary>
         public void FadeOutAndStop(float seconds)
         {
-            if (_stopping) return;
-            _stopping = true;
-            StartCoroutine(FadeOutRoutine(Mathf.Max(0.01f, seconds)));
-        }
-
-        bool _stopping;
-        System.Collections.IEnumerator FadeOutRoutine(float seconds)
-        {
-            enabled = false;                       // Update would push the volume back up
-            float from = _src != null ? _src.volume : 0f;
-            for (float t = 0f; t < seconds && _src != null; t += Time.unscaledDeltaTime)
-            {
-                _src.volume = Mathf.Lerp(from, 0f, t / seconds);
-                yield return null;
-            }
-            if (_src != null) _src.Stop();
+            var m = MusicManager.instance;
+            if (m != null && ostClip != null && m.CurrentClip == ostClip) m.Stop(Mathf.Max(0.01f, seconds));
             if (Instance == this) Instance = null;
             Destroy(gameObject);
         }

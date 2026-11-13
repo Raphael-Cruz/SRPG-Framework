@@ -324,7 +324,7 @@ public class CutsceneTrigger : MonoBehaviour
     void StartMusic()
     {
         if (music == null) { Debug.LogWarning("[Cutscene] No music assigned (field 'Music').", this); return; }
-        if (MusicManager.instance != null)
+        if (MusicManager.Get() != null)
         {
             var src0 = MusicManager.instance.audioSource;
             if (src0 != null) { _prevClip = src0.clip; _prevTime = src0.time; }

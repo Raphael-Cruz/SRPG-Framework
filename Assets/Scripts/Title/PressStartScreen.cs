@@ -84,7 +84,6 @@ namespace Title
         CanvasGroup _logoGroup, _pressGroup;
         Image _black;
         TMP_Text _press;
-        AudioSource _musicSrc;
         bool _ready, _leaving, _menuOpen;
         float _menuReadyAt;
         CanvasGroup _menuGroup;
@@ -120,14 +119,8 @@ namespace Title
         {
             yield return new WaitForSecondsRealtime(startBlackSeconds);
             yield return WaitUntilReady();
-            if (music != null)
-            {
-                _musicSrc = AudioManager.Route(gameObject.AddComponent<AudioSource>(), AudioCategory.Music);
-                _musicSrc.clip = music; _musicSrc.loop = true; _musicSrc.spatialBlend = 0f; _musicSrc.volume = 0f;
-                _musicSrc.Play();
-            }
+            if (music != null) MusicManager.Get().Play(music, musicVolume, fadeInSeconds);   // the game's only music player
             _ready = true;
-            StartCoroutine(FadeMusic(musicVolume, fadeInSeconds));
             yield return Fade(1f, 0f, fadeInSeconds);
             yield return new WaitForSecondsRealtime(logoDelay);
             yield return FadeGroup(_logoGroup, 0f, 1f, logoFadeSeconds);
@@ -209,7 +202,7 @@ namespace Title
             {
                 int n = _sel;
                 for (int i = 0; i < _items.Count; i++) { n = (n + dir + _items.Count) % _items.Count; if (Enabled(n)) break; }
-                if (n != _sel) { _sel = n; PlayUi(moveSound, 0.7f); }
+                if (n != _sel) { _sel = n; UiSounds.UpDown(); }      // the game's up/down sound (Resources/Audio/UiSounds)
             }
             RefreshMenu(false);
             // read the press ONCE (it is used up when read), then act on the selected option
@@ -285,7 +278,7 @@ namespace Title
                 if (_sel < _items.Count) _items[_sel].color = Color.Lerp(textColor, Color.white, Mathf.Abs(f));
                 yield return null;
             }
-            StartCoroutine(FadeMusic(0f, fadeOutSeconds));
+            if (music != null && MusicManager.Get().CurrentClip == music) MusicManager.Get().Stop(fadeOutSeconds);
             yield return Fade(0f, 1f, fadeOutSeconds);
             yield return new WaitForSecondsRealtime(blackBeforeNextScene);     // a breath of black before the intro starts
             if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene)) { LoadingScreen.ShowNow(); LoadingScreen.Load(nextScene); }
@@ -511,12 +504,5 @@ namespace Title
             g.alpha = to;
         }
 
-        IEnumerator FadeMusic(float to, float seconds)
-        {
-            if (_musicSrc == null) yield break;
-            float from = _musicSrc.volume;
-            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) { _musicSrc.volume = Mathf.Lerp(from, to, t / seconds); yield return null; }
-            _musicSrc.volume = to;
-        }
     }
 }

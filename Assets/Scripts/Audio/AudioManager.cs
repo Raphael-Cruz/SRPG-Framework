@@ -38,11 +38,7 @@ public static class AudioManager
         }
 
         // the music player, for every scene
-        if (MusicManager.instance == null)
-        {
-            var prefab = Resources.Load<GameObject>("Audio/MusicManager");
-            if (prefab != null) { var go = Object.Instantiate(prefab); go.name = "MusicManager"; }
-        }
+        MusicManager.Get();
 
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
@@ -58,9 +54,19 @@ public static class AudioManager
         if (_mixer == null) return;
         _mixer.SetFloat("MasterVolume", ToDb(GameSettings.MasterVolume));
         _mixer.SetFloat("MusicVolume", ToDb(GameSettings.MusicVolume));
-        _mixer.SetFloat("SFXVolume", ToDb(GameSettings.SfxVolume));
-        _mixer.SetFloat("AmbienceVolume", ToDb(GameSettings.AmbienceVolume));
-        _mixer.SetFloat("VoiceVolume", 0f);
+        _mixer.SetFloat("SFXVolume", ToDb(GameSettings.SfxVolume * _effectsDuck));
+        _mixer.SetFloat("AmbienceVolume", ToDb(GameSettings.AmbienceVolume * _effectsDuck));
+        _mixer.SetFloat("VoiceVolume", 0f);                  // never ducked: the chapel narration track carries the music
+    }
+
+    static float _effectsDuck = 1f;
+
+    /// <summary>Lowers SFX and ambience only (0..1, 1 = normal); music and voice/narration are never touched. Use this instead of AudioListener.volume,
+    /// which also lowers the music now that it goes through the mixer.</summary>
+    public static void SetEffectsDuck(float level)
+    {
+        _effectsDuck = Mathf.Clamp01(level);
+        ApplyVolumes();
     }
 
     static float ToDb(float v) => v <= 0.0001f ? -80f : Mathf.Log10(v) * 20f;

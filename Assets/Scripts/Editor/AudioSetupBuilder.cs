@@ -54,30 +54,34 @@ public static class AudioSetupBuilder
         var addExposed = ctrlType.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).First(m => m.Name == "AddExposedParameter");
         var getVolGuid = groupType.GetMethod("GetGUIDForVolume", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-        void Expose(object group)
+        // each exposed parameter is named after the group whose volume it drives. NEVER by creation order: the
+        // controller does not keep that order (that once crossed them: "SFXVolume" was moving the Music group).
+        var volumeOwner = new System.Collections.Generic.Dictionary<string, string>();
+        void Expose(object group, string groupName)
         {
             var guid = getVolGuid.Invoke(group, null);
+            volumeOwner[guid.ToString()] = groupName;
             var p = Activator.CreateInstance(pathType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { group, guid }, null);
             addExposed.Invoke(ctrl, new[] { p });
         }
 
-        Expose(master);
+        Expose(master, "Master");
         foreach (var g in Groups)
         {
             var grp = createGroup.Invoke(ctrl, new object[] { g, false });
             addChild.Invoke(ctrl, new[] { grp, master });
-            Expose(grp);
+            Expose(grp, g);
         }
 
-        // name the exposed parameters (they are created in the order above)
         var prop = ctrlType.GetProperty("exposedParameters");
         var arr = (Array)prop.GetValue(ctrl);
-        string[] names = new[] { "MasterVolume" }.Concat(Groups.Select(g => g + "Volume")).ToArray();
         var nameField = exposedType.GetField("name");
-        for (int i = 0; i < arr.Length && i < names.Length; i++)
+        var guidField = exposedType.GetField("guid");
+        for (int i = 0; i < arr.Length; i++)
         {
             var e = arr.GetValue(i);
-            nameField.SetValue(e, names[i]);
+            if (!volumeOwner.TryGetValue(guidField.GetValue(e).ToString(), out string owner)) continue;
+            nameField.SetValue(e, owner + "Volume");
             arr.SetValue(e, i);
         }
         prop.SetValue(ctrl, arr);

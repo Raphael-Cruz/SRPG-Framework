@@ -58,11 +58,13 @@ namespace Ritual
         [Header("Voice")]
         public AudioSource voice;
         public NarrationPlayer narration;
+        public ChapelSpeech speech;
 
         void Awake()
         {
             if (voice == null) voice = GetComponent<AudioSource>();
             if (narration == null) narration = GetComponent<NarrationPlayer>();
+            if (speech == null) speech = GetComponent<ChapelSpeech>();
             if (srtFile != null) { var parsed = ParseSrt(srtFile.text); if (parsed.Count > 0) cues = parsed; }
             if (group != null) group.alpha = 0f;
         }
@@ -70,7 +72,7 @@ namespace Ritual
         void Update()
         {
             if (voice == null || voice.clip == null || label == null) return;
-            bool active = voice.isPlaying || (narration != null && narration.IsPausedByFlash);
+            bool active = voice.isPlaying || (narration != null && narration.IsPausedByFlash) || (speech != null && speech.IsPausedByFlash);
             string shown = null;
             if (active && GameSettings.Subtitles)
             {

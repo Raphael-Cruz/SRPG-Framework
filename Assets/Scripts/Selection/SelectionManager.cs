@@ -68,6 +68,7 @@ public class SelectionManager : MonoBehaviour
     // and returns to action choices.
     if (selectedUnit == unit)
     {
+        UiSounds.Confirm();
         UnitActionController.Instance.OpenActionSelection();
         return;
     }
@@ -83,6 +84,7 @@ public class SelectionManager : MonoBehaviour
 
 
         selectedUnit = unit;
+        UiSounds.Confirm();                 // the first click on the unit picks it
 
 
 

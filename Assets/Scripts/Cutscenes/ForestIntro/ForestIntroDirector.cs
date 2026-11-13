@@ -430,8 +430,7 @@ namespace ForestIntro
         {
             // the cutscene music fades out and PAUSES (it continues from here after the battle)
             yield return FadeMusicRoutine(0f, 0.8f);
-            if (_music != null) _music.Pause();
-            ReleaseMusicManager();                       // the battle's track plays through the MusicManager
+            _resumeAt = MusicManager.Get().CurrentClip == music ? MusicManager.Get().CurrentTime : 0f;   // the battle track replaces it
             LoadingScreen.ShowNow();                     // black + LOADING before our camera goes away
             var hidden = new List<GameObject>();
             foreach (var root in gameObject.scene.GetRootGameObjects())
@@ -447,13 +446,8 @@ namespace ForestIntro
             foreach (var go in hidden) if (go != null) go.SetActive(true);
             RenderSettings.fog = fogWasOn;
             SetBlack(1f);
-            if (_music != null)
-            {
-                _music.UnPause();
-                FadeMusic(musicVolume * musicUnderEffects, 1.5f);
-                if (muteMusicManager && MusicManager.instance != null && MusicManager.instance.audioSource != null && !_ducked)
-                { _ducked = true; MusicManager.instance.DuckStart(0f, 1f); }
-            }
+            if (_musicStarted && music != null)
+                MusicManager.Get().Play(music, musicVolume * musicUnderEffects, 1.5f, _resumeAt, loopMusic);   // continues where it was
             else StartMusic();
         }
 
@@ -491,9 +485,9 @@ namespace ForestIntro
 
         // ================= music
         const string DefaultMusicPath = "Assets/OST/Ambush at Dusk.mp3";
-        AudioSource _music;
-        bool _ducked;
-        Coroutine _musicFade;
+        // the music goes through the MusicManager (the game's only music player)
+        bool _musicStarted;
+        float _resumeAt;
 
         void StartMusic()
         {
@@ -501,50 +495,24 @@ namespace ForestIntro
             // the field was left empty in the scene: use the project's track (a build needs it assigned)
             if (music == null) music = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(DefaultMusicPath);
 #endif
-            if (music == null || _music != null) return;
-            if (muteMusicManager && MusicManager.instance != null && MusicManager.instance.audioSource != null && !_ducked)
-            {
-                _ducked = true;
-                MusicManager.instance.DuckStart(0f, 1f);
-            }
-            _music = AudioManager.Route(gameObject.AddComponent<AudioSource>(), AudioCategory.Music);
-            _music.playOnAwake = false;
-            _music.spatialBlend = 0f;
-            _music.loop = loopMusic;
-            _music.clip = music;
-            _music.volume = 0f;
-            _music.time = Mathf.Clamp(musicStartTime, 0f, Mathf.Max(0f, music.length - 0.1f));
-            _music.Play();
-            FadeMusic(musicVolume * musicUnderEffects, musicFadeInSeconds);
+            if (music == null || _musicStarted) return;
+            _musicStarted = true;
+            MusicManager.Get().Play(music, musicVolume * musicUnderEffects, musicFadeInSeconds, musicStartTime, loopMusic);
         }
 
         void FadeMusic(float to, float seconds)
         {
-            if (_music == null) return;
-            if (_musicFade != null) StopCoroutine(_musicFade);
-            _musicFade = StartCoroutine(FadeMusicRoutine(to, seconds));
+            if (!_musicStarted || MusicManager.Get().CurrentClip != music) return;
+            MusicManager.Get().SetVolume(to, seconds);
         }
 
         IEnumerator FadeMusicRoutine(float to, float seconds)
         {
-            if (_music == null) yield break;
-            float from = _music.volume;
-            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
-            {
-                if (_music == null) yield break;
-                _music.volume = Mathf.Lerp(from, to, t / seconds);
-                yield return null;
-            }
-            if (_music != null) _music.volume = to;
-            _musicFade = null;
+            FadeMusic(to, seconds);
+            yield return new WaitForSecondsRealtime(seconds);
         }
 
-        void ReleaseMusicManager()
-        {
-            if (!_ducked) return;
-            _ducked = false;
-            if (MusicManager.instance != null) MusicManager.instance.DuckEnd(1.5f);
-        }
+        void ReleaseMusicManager() { }   // nothing to release any more (kept for the old calls)
 
         void Start()
         {
@@ -586,6 +554,7 @@ namespace ForestIntro
 
             BuildPath();
             if (IntroAudioActive()) Ritual.IntroAudio.Instance.FadeOutAndStop(stopChapelMusicSeconds);   // the chapel's OST must not keep playing here
+            if (Ritual.NarrationPlayer.Instance != null) Ritual.NarrationPlayer.Instance.StopAndRemove();       // nor its narration
             foreach (var m in party)
             {
                 m.armed = m.introActor == null;                   // 'armed' = the battle model is shown (after the battle)
@@ -732,8 +701,7 @@ namespace ForestIntro
             if (_finished) return;
             _finished = true;
             foreach (var b in _disabledCamScripts) if (b != null) b.enabled = true;
-            if (_music != null) _music.Stop();
-            ReleaseMusicManager();
+            if (_musicStarted && MusicManager.Get().CurrentClip == music) MusicManager.Get().Stop(0.3f);
             RestorePerformance();
             onFinished?.Invoke();
             if (!string.IsNullOrEmpty(nextScene)) { LoadingScreen.ShowNow(); LoadingScreen.Load(nextScene); return; }

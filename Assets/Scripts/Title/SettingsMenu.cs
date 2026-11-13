@@ -120,7 +120,7 @@ namespace Title
             if (!_inPanel)
             {
                 // categories + BACK (index = tabs.Count)
-                if (v != 0) { _tab = (_tab + v + _tabs.Count + 1) % (_tabs.Count + 1); PlayUi(navigateSound, 0.8f); if (_tab < _tabs.Count) ShowTab(_tab, false); }
+                if (v != 0) { _tab = (_tab + v + _tabs.Count + 1) % (_tabs.Count + 1); UiSounds.UpDown(); if (_tab < _tabs.Count) ShowTab(_tab, false); }
                 if (select || h > 0)
                 {
                     if (_tab == _tabs.Count) { if (select) { PlayUi(backSound); Close(); } }
@@ -131,7 +131,7 @@ namespace Title
             else
             {
                 var rows = _tabs[_tab].rows;
-                if (v != 0) { int n = NextRow(_row, v); if (n >= 0 && n != _row) { _row = n; PlayUi(navigateSound, 0.8f); } }
+                if (v != 0) { int n = NextRow(_row, v); if (n >= 0 && n != _row) { _row = n; UiSounds.UpDown(); } }
                 var r = rows[_row];
                 if (h != 0) Change(r, h);
                 if (select && (r.kind == Kind.Toggle)) { PlayUi(pressSound); Change(r, 1); }

@@ -1492,7 +1492,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5011274049472455533, guid: 09e8de6f64740934b99d1be38ffe0398, type: 3}
       propertyPath: flashVolumeMultiplier
-      value: 0.75
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8027464576759800868, guid: 09e8de6f64740934b99d1be38ffe0398, type: 3}
       propertyPath: m_Name

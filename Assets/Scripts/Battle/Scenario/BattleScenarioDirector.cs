@@ -37,6 +37,12 @@ public class BattleScenarioDirector : MonoBehaviour
     [Tooltip("The player cannot move or zoom the camera.")]
     [SerializeField] private bool lockFreeCamera = true;
 
+    [Header("Phases")]
+    [Tooltip("ON = ally turns are not a phase of their own in this battle: they never change the phase, so no " +
+             "Ally Phase banner, and Player -> ally -> Player does not show the Player Phase banner again. " +
+             "Use it while an ally should look like part of the player's side.")]
+    [SerializeField] private bool hideAllyPhase = false;
+
     [Header("Events")]
     [SerializeField] private List<ScenarioEvent> events = new List<ScenarioEvent>();
 
@@ -209,6 +215,8 @@ public class BattleScenarioDirector : MonoBehaviour
 
     private void HandleUnitTurnStarted(Unit unit)
     {
+        if (hideAllyPhase && unit != null && unit.Team == UnitTeam.Ally) return;   // stays in the current phase
+
         ScenarioPhase phase = PhaseOf(unit);
         if (phase == lastPhase) return;
         lastPhase = phase;
@@ -539,6 +547,10 @@ public class BattleScenarioDirector : MonoBehaviour
 
             case ScenarioActionType.PlaySFX:
                 PlaySfx(action);
+                break;
+
+            case ScenarioActionType.ShowBattleStart:
+                yield return BattleStartBanner.Play(action.battleStartHold);
                 break;
         }
     }

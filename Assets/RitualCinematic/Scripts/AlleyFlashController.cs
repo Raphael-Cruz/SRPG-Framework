@@ -56,6 +56,7 @@ namespace Ritual
 
         /// <summary>True while the church is paused for the flash (the narration listens to this).</summary>
         public static bool Active { get; private set; }
+        void OnDestroy() { if (Active) { Active = false; AudioManager.SetEffectsDuck(1f); } }   // never leave the sound ducked
 
         public void PlayFlash()
         {
@@ -74,15 +75,15 @@ namespace Ritual
             Debug.Log($"[AlleyFlash] Fade to black starts (church frozen at {(churchDirector != null ? churchDirector.time : 0):0.00}s).", this);
 
             // 1) church dips to black and its sound ducks (the church keeps moving meanwhile)
-            float v0 = AudioListener.volume;
+            float v0 = 1f;   // the duck goes through the mixer (AudioManager.SetEffectsDuck): the music is never lowered
             float outTime = Mathf.Max(fadeOutTime, minFadeOutTime);
             for (float t = 0f; t < outTime; t += Time.unscaledDeltaTime)
             {
                 float k = Smooth(t / outTime);
-                SetOverlay(k); AudioListener.volume = Mathf.Lerp(v0, duckedVolume, Mathf.Clamp01(t / duckTime));
+                SetOverlay(k); AudioManager.SetEffectsDuck(Mathf.Lerp(v0, duckedVolume, Mathf.Clamp01(t / duckTime)));
                 yield return null;
             }
-            SetOverlay(1f); AudioListener.volume = duckedVolume;
+            SetOverlay(1f); AudioManager.SetEffectsDuck(duckedVolume);
             yield return new WaitForEndOfFrame();                           // the black is really on screen...
             yield return new WaitForEndOfFrame();
             yield return new WaitForSecondsRealtime(holdBlack);              // ...and stays for a moment, only then the cut
@@ -135,10 +136,10 @@ namespace Ritual
             for (float t = 0f; t < dur; t += Time.unscaledDeltaTime)
             {
                 SetOverlay(1f - Smooth(t / fadeInTime));
-                AudioListener.volume = Mathf.Lerp(duckedVolume, v0, Smooth(t / restoreVolumeTime));
+                AudioManager.SetEffectsDuck(Mathf.Lerp(duckedVolume, v0, Smooth(t / restoreVolumeTime)));
                 yield return null;
             }
-            SetOverlay(0f); AudioListener.volume = v0;
+            SetOverlay(0f); AudioManager.SetEffectsDuck(v0);
             _running = false;
         }
 

@@ -1,71 +1,111 @@
+using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// Hovering a unit (any side: yours, allies, enemies) while nothing is selected shows its threat range:
+///   blue = the tiles it can move to, red = the tiles it can attack after moving (weapon range from every tile
+///   it can reach, and from where it stands). A unit that already moved shows only what it can attack from where it is.
+/// </summary>
 public class HoverMovementPreview : MonoBehaviour
 {
     [SerializeField] private MouseSelector mouseSelector;
     [SerializeField] private MovementRangeCalculator movementRange;
-    
 
     private Unit hoveredUnit;
-
+    private readonly List<GridTile> attackTiles = new List<GridTile>();
+    private readonly HashSet<GridTile> reach = new HashSet<GridTile>();
+    private bool subscribedSelection;
 
     private void OnEnable()
     {
         mouseSelector.HoveredTileChanged += HandleHoverChanged;
+        SubscribeSelection();
     }
 
+    private void Start() { SubscribeSelection(); }
 
     private void OnDisable()
     {
-        if(mouseSelector != null)
+        if (mouseSelector != null)
             mouseSelector.HoveredTileChanged -= HandleHoverChanged;
+        if (subscribedSelection && SelectionManager.Instance != null)
+        {
+            SelectionManager.Instance.OnUnitSelected -= HandleUnitSelected;
+            SelectionManager.Instance.OnUnitDeselected -= HandleUnitDeselected;
+        }
+        subscribedSelection = false;
     }
 
-
-   private void HandleHoverChanged(GridTile tile)
-{
-    if(SelectionManager.Instance != null &&
-       SelectionManager.Instance.SelectedUnit != null)
+    private void SubscribeSelection()
     {
-        return;
+        if (subscribedSelection || SelectionManager.Instance == null) return;
+        SelectionManager.Instance.OnUnitSelected += HandleUnitSelected;
+        SelectionManager.Instance.OnUnitDeselected += HandleUnitDeselected;
+        subscribedSelection = true;
     }
 
+    // Let go of a unit: show the preview again for whatever the cursor is on (next frame, once the selection is cleared).
+    private void HandleUnitDeselected() { StartCoroutine(RefreshNextFrame()); }
 
-    ClearPreview();
+    private System.Collections.IEnumerator RefreshNextFrame()
+    {
+        yield return null;
+        if (mouseSelector != null) HandleHoverChanged(mouseSelector.CurrentTile);
+    }
 
+    // Selecting a unit shows its real move range (same calculator); only the red preview must go.
+    private void HandleUnitSelected(Unit unit) { ClearAttackPreview(); hoveredUnit = null; }
 
-        if(tile == null)
+    private void HandleHoverChanged(GridTile tile)
+    {
+        if (SelectionManager.Instance != null && SelectionManager.Instance.SelectedUnit != null)
             return;
 
+        ClearPreview();
 
+        if (tile == null) return;
         Unit unit = tile.Occupant;
-
-
-        if(unit == null)
-            return;
-
-
-        // Only preview the active player's unit
-        if(!unit.IsPlayerControlled)
-            return;
-
-
-        // Don't show if the unit already moved
-        if(!unit.CanMove)
-            return;
-
-
-     
-
+        if (unit == null || unit.CurrentTile == null) return;
 
         hoveredUnit = unit;
 
-        movementRange.ShowMovementRange(unit);
+        // blue: where it can go
+        reach.Clear();
+        reach.Add(unit.CurrentTile);
+        if (unit.CanMove)
+        {
+            movementRange.ShowMovementRange(unit);
+            foreach (var t in movementRange.CalculateRange(unit).costs.Keys) reach.Add(t);
+        }
+
+        // red: what it can hit from any of those tiles (not over the blue ones, nor its own tile)
+        int min = unit.Data != null ? unit.Data.MinAttackRange : 1;
+        int max = unit.Data != null ? unit.Data.MaxAttackRange : 1;
+        if (max <= 0 || GridManager.Instance == null) return;
+
+        var marked = new HashSet<GridTile>();
+        foreach (var from in reach)
+            for (int dx = -max; dx <= max; dx++)
+                for (int dy = -max; dy <= max; dy++)
+                {
+                    int dist = Mathf.Abs(dx) + Mathf.Abs(dy);
+                    if (dist < min || dist > max) continue;
+                    GridTile t = GridManager.Instance.GetTile(from.X + dx, from.Y + dy);
+                    if (t == null || reach.Contains(t) || !marked.Add(t)) continue;
+                    t.SetAttackRange(true);
+                    attackTiles.Add(t);
+                }
     }
 
+    private void ClearAttackPreview()
+    {
+        foreach (var t in attackTiles) if (t != null) t.SetAttackRange(false);
+        attackTiles.Clear();
+    }
 
     private void ClearPreview()
     {
+        ClearAttackPreview();
         movementRange.ClearMovementRange();
         hoveredUnit = null;
     }

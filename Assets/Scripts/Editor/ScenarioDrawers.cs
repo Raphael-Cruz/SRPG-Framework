@@ -43,6 +43,7 @@ public class ScenarioActionDrawer : PropertyDrawer
             case ScenarioActionType.TriggerUnityEvent: return new[] { "type", "unityEvent" };
             case ScenarioActionType.FocusCamera:       return new[] { "type", "cameraTarget", "cameraInstant" };
             case ScenarioActionType.PlaySFX:           return new[] { "type", "sfx", "sfxVolume", "duckMusic", "duckLevel" };
+            case ScenarioActionType.ShowBattleStart:   return new[] { "type", "battleStartHold" };
             default:                                   return new[] { "type", "delaySeconds" };
         }
     }

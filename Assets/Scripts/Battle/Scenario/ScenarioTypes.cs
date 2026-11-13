@@ -21,7 +21,8 @@ public enum ScenarioActionType
     TriggerUnityEvent,  // anything you wire in the inspector
     Delay,              // waits some seconds
     FocusCamera,        // moves the camera to a unit and waits until it arrives
-    PlaySFX             // plays a sound effect once
+    PlaySFX,            // plays a sound effect once
+    ShowBattleStart     // the "TO ARMS!" battle start banner (BattleStartBanner)
 }
 
 public enum ScenarioPhase
@@ -73,6 +74,10 @@ public class ScenarioAction
     public bool duckMusic = true;
     [Tooltip("Soundtrack volume during the sound, as a fraction of normal (0.25 = 25%).")]
     [Range(0f, 1f)] public float duckLevel = 0.25f;
+
+    // ShowBattleStart
+    [Tooltip("Seconds the TO ARMS! logo stays after its impact (look and sound: Resources/UI/BattleStart/BattleStartBanner).")]
+    public float battleStartHold = 1.4f;
 
     // FocusCamera
     [Tooltip("Unit to focus on (by its UnitData asset). Put this action BEFORE the PlayDialogue.")]

@@ -140,6 +140,7 @@ public void CancelAction()
     {
         bool cancelled = attackController != null && attackController.CancelAttack();
         if (!cancelled) return;
+        UiSounds.Cancel();
 
         State = UnitActionState.SelectingAction;
         actionMenu?.Show(selectedUnit);
@@ -150,6 +151,7 @@ public void CancelAction()
     // Cancel item targeting: back to the item list
     if (State == UnitActionState.SelectingItemTarget)
     {
+        UiSounds.Cancel();
         if (itemUse != null) itemUse.Cancel();
         State = UnitActionState.SelectingSkill;
         ItemWindowUI.Find()?.Open(selectedUnit, StartItem);
@@ -159,6 +161,7 @@ public void CancelAction()
     // Cancel skill selection (placeholder for future)
     if (State == UnitActionState.SelectingSkill)
     {
+        UiSounds.Cancel();
         SkillWindowUI.Find()?.Close();
         ItemWindowUI.Find()?.Close();
 
@@ -171,6 +174,7 @@ public void CancelAction()
     // Cancel from action menu → go back to movement selection
     if (State == UnitActionState.SelectingAction)
     {
+        UiSounds.Cancel();
         actionMenu?.Hide();
 
         // Só volta para seleção de movimento se a unidade AINDA pode mover
@@ -194,15 +198,31 @@ public void CancelAction()
     {
         bool cancelled = movementController != null && movementController.CancelMove();
         if (!cancelled) return;
+        UiSounds.Cancel();
 
         // Se o movimento foi cancelado em preview, o CancelMove já volta para SelectingDestination.
-        // Se foi cancelado completamente, volta para Selected.
+        // Se foi cancelado completamente, a unidade é desselecionada (volta ao estado livre, com o hover).
         if (movementController.State == MovementState.None)
-        {
-            State = UnitActionState.Selected;
-        }
+            DeselectUnit();
         Debug.Log("Movement cancelled.");
+        return;
     }
+
+    // Selected and not moved yet: cancel lets go of the unit
+    if (State == UnitActionState.Selected && selectedUnit != null && selectedUnit.CanMove)
+    {
+        UiSounds.Cancel();
+        DeselectUnit();
+    }
+}
+
+/// <summary>Lets go of the selected unit (nothing done yet): back to the free state, where hovering shows ranges.</summary>
+private void DeselectUnit()
+{
+    SelectionManager.Instance?.DeselectCurrentUnit();
+    selectedUnit = null;
+    State = UnitActionState.None;
+    Debug.Log("Unit deselected.");
 }
 
    public void FinishTurn()
