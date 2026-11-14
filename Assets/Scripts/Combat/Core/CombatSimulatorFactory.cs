@@ -15,8 +15,7 @@ public static class CombatSimulatorFactory
             },
             new List<ICombatEvaluator>
             {
-                new PositionEvaluator(),
-                new BackstabCritEvaluator()
+                new PositionEvaluator()          // flanking only (no attack-from-behind rule)
             },
             new CombatResolver()
         );

@@ -175,8 +175,13 @@ public class UnitMovementController : MonoBehaviour
 
     private void HandleConfirmPressed()
     {
-        if (State == MovementState.Previewing) ConfirmMove();
+        // The press that PICKED the destination must not also confirm it: the MouseSelector and this controller
+        // both listen to the same confirm key, and their order changes with how the battle scene was loaded
+        // (opened directly, or on top of the intro). Only a later press confirms.
+        if (State == MovementState.Previewing && Time.frameCount > previewStartFrame) ConfirmMove();
     }
+
+    private int previewStartFrame = -1;
 
     private void SelectDestination(GridTile tile)
     {
@@ -194,6 +199,7 @@ public class UnitMovementController : MonoBehaviour
         movementRange.ClearMovementRange();
         tile.SetSelected(true);
         State = MovementState.Previewing;
+        previewStartFrame = Time.frameCount;
 
         Debug.Log($"Destination selected ({tile.X},{tile.Y}), walk steps = {cachedPath.Count}");
         OnPreviewStarted?.Invoke(movingUnit);

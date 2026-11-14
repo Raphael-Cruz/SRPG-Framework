@@ -250,7 +250,40 @@ public class CameraController : MonoBehaviour
     {
         Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
         transform.rotation = rotation;
-        transform.position = focus - rotation * Vector3.forward * distance;
+        transform.position = focus - rotation * Vector3.forward * distance + rotation * ShakeOffset();
+    }
+
+    // ------------------------------------------------------------------ hit shake
+    // The position is rebuilt from the focus every frame, so the shake is just an extra offset on top:
+    // it never drifts and never fights the camera's own movement.
+    private float shakeAmplitude, shakeDuration, shakeTimeLeft, shakeFrequency, shakeSeed;
+
+    /// <summary>
+    /// Shakes the grid camera. amplitude is for a camera ~4 units away (like the old combat stage camera):
+    /// it grows with this camera's distance, so the hit reads the same on screen.
+    /// </summary>
+    public void Shake(float amplitude, float duration, float frequency)
+    {
+        if (amplitude <= 0f || duration <= 0f) return;
+        float current = shakeTimeLeft > 0f ? shakeAmplitude * Mathf.Clamp01(shakeTimeLeft / shakeDuration) : 0f;
+        float amp = amplitude * Mathf.Max(1f, distance / 4f);
+        if (amp < current) return;                       // a weaker shake never cuts a stronger one
+        shakeAmplitude = amp;
+        shakeDuration = duration;
+        shakeTimeLeft = duration;
+        shakeFrequency = frequency;
+        shakeSeed = Random.value * 100f;
+    }
+
+    private Vector3 ShakeOffset()
+    {
+        if (shakeTimeLeft <= 0f) return Vector3.zero;
+        shakeTimeLeft -= Time.unscaledDeltaTime;
+        float fade = Mathf.Clamp01(shakeTimeLeft / shakeDuration);
+        fade *= fade;                                    // strong at first, settles smoothly
+        float t = Time.unscaledTime * shakeFrequency;
+        return new Vector3((Mathf.PerlinNoise(t, shakeSeed) - 0.5f) * 2f,
+                           (Mathf.PerlinNoise(t, shakeSeed + 17f) - 0.5f) * 2f, 0f) * (shakeAmplitude * fade);
     }
 
     private void SetFocusImmediate(Vector3 worldPosition)

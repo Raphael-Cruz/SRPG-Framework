@@ -69,11 +69,14 @@ public class TurnOrderRouletteUI : MonoBehaviour
 
     private void Start()
     {
+        FindRoundTexts();
         if (TurnManager.Instance != null)
         {
             TurnManager.Instance.OnUnitTurnStarted += HandleUnitTurnStarted;
+            TurnManager.Instance.OnRoundStarted += HandleRoundStarted;
             RefreshRouletteImmediate();
         }
+        RefreshRound();
     }
 
     private void OnDestroy()
@@ -81,6 +84,49 @@ public class TurnOrderRouletteUI : MonoBehaviour
         if (TurnManager.Instance != null)
         {
             TurnManager.Instance.OnUnitTurnStarted -= HandleUnitTurnStarted;
+            TurnManager.Instance.OnRoundStarted -= HandleRoundStarted;
+        }
+    }
+
+    // ------------------------------------------------------------------ round counter
+    // "Round" label + its child "Output" (the number of the current round: 1, 2, 3...).
+
+    [Header("Round counter")]
+    [Tooltip("The 'Round' label. Empty = the child named 'Round' is found by itself.")]
+    [SerializeField] private TMPro.TMP_Text roundLabel;
+    [Tooltip("The round number. Empty = the child 'Output' of the Round label.")]
+    [SerializeField] private TMPro.TMP_Text roundOutput;
+
+    private static readonly LocalizedText RoundWord = new LocalizedText("Round", "Rodada");
+    private string roundLabelTail = "";      // keeps whatever followed the word in your label (e.g. a line break)
+
+    private void FindRoundTexts()
+    {
+        if (roundLabel == null)
+            foreach (var t in GetComponentsInChildren<TMPro.TMP_Text>(true))
+                if (t.name == "Round") { roundLabel = t; break; }
+        if (roundOutput == null && roundLabel != null)
+        {
+            var o = roundLabel.transform.Find("Output");
+            if (o != null) roundOutput = o.GetComponent<TMPro.TMP_Text>();
+        }
+        if (roundLabel != null)
+        {
+            string s = roundLabel.text ?? "";
+            int i = 0; while (i < s.Length && !char.IsWhiteSpace(s[i])) i++;
+            roundLabelTail = s.Substring(i);
+        }
+    }
+
+    private void HandleRoundStarted(int round) { RefreshRound(); }
+
+    private void RefreshRound()
+    {
+        if (roundLabel != null) roundLabel.text = RoundWord.Current + roundLabelTail;
+        if (roundOutput != null)
+        {
+            int r = TurnManager.Instance != null ? TurnManager.Instance.RoundNumber : 0;
+            roundOutput.text = r > 0 ? r.ToString() : "";
         }
     }
 

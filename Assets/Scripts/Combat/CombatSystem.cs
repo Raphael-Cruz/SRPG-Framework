@@ -8,6 +8,9 @@ public class CombatSystem : MonoBehaviour
 
     public static CombatSystem Instance { get; private set; }
 
+    [Tooltip("Seconds the red '!' shows over a unit before its attack of opportunity strikes.")]
+    [SerializeField] private float aooAlertSeconds = 0.6f;
+
     private void Awake()
 
     {
@@ -94,7 +97,10 @@ public class CombatSystem : MonoBehaviour
 
         CombatPresentationController presentation = FindObjectOfType<CombatPresentationController>();
 
-        bool useCombatStage = (presentation != null && !isSecondary);
+        // The Battlefloor stage only when the battle asks for it (Use Battlefloor) or a special skill does;
+        // otherwise everything plays on the grid with the real units.
+        bool useCombatStage = presentation != null && !isSecondary &&
+                              (presentation.UseBattlefloor || (ability != null && ability.UseBattlefloor));
 
         if (useCombatStage)
 
@@ -147,11 +153,31 @@ public class CombatSystem : MonoBehaviour
 
         }
 
+        else if (presentation != null)
+        {
+            // --- On the grid (normal attacks, counters, attacks of opportunity) ---
+            // A counter / opportunity attack happens out of its own turn: the Animator gate must let it attack.
+            if (isSecondary) attacker.Visual?.ForceAnimatorBool("isActiveTurn", true);
+
+            yield return presentation.GridAttackRoutine(attacker, target, isCrit, isMiss, ability, () =>
+            {
+                if (isMiss) Unit.RaiseMiss(target);
+                else target.TakeDamage(damage, isCrit);
+                Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {(isMiss ? "MISS" : damage.ToString())} on the grid (secondary: {isSecondary})");
+            });
+
+            if (isSecondary && attacker != null)
+            {
+                attacker.Visual?.ForceAnimatorBool("isActiveTurn", false);
+                attacker.Visual?.ClearPendingTriggers();
+            }
+        }
+
         else
 
         {
 
-            // --- Fallback / Secondary Attack: Luta direto no Grid Tático ---
+            // --- Fallback (no presentation controller in the scene): Luta direto no Grid Tático ---
 
             if (attacker != null && target != null)
 
@@ -211,46 +237,20 @@ public class CombatSystem : MonoBehaviour
 
             int dist = Mathf.Abs(target.CurrentTile.X - attacker.CurrentTile.X) + Mathf.Abs(target.CurrentTile.Y - attacker.CurrentTile.Y);
 
-            if (dist == 1) // Apenas Melee
-
+            if (dist == 1) // Apenas Melee (the defender's facing does not matter: no attack-from-behind rule)
             {
+                int roll = Random.Range(0, 100);
 
-                Vector3 dirToAttacker = (attacker.transform.position - target.transform.position).normalized;
-
-                float dot = Vector3.Dot(target.transform.forward, dirToAttacker);
-
-                bool wasBackstabbed = (dot < -0.2f);
-
-                if (!wasBackstabbed)
-
+                if (roll < target.Data.EffectiveCounterChance)
                 {
+                    Debug.Log($"{target.Data.UnitName} VAI CONTRA-ATACAR!");
 
-                    int roll = Random.Range(0, 100);
+                    bool counterFinished = false;
 
-                    if (roll < target.Data.EffectiveCounterChance)
+                    Attack(target, attacker, () => counterFinished = true, true);
 
-                    {
-
-                        Debug.Log($"{target.Data.UnitName} VAI CONTRA-ATACAR!");
-
-                        bool counterFinished = false;
-
-                        Attack(target, attacker, () => counterFinished = true, true);
-
-                        yield return new WaitUntil(() => counterFinished);
-
-                    }
-
+                    yield return new WaitUntil(() => counterFinished);
                 }
-
-                else
-
-                {
-
-                    Debug.Log($"{target.Data.UnitName} levou backstab e não pode contra-atacar.");
-
-                }
-
             }
 
         }
@@ -264,6 +264,10 @@ public class CombatSystem : MonoBehaviour
     {
 
         Debug.Log($"{attacker.Data.UnitName} executa ATAQUE DE OPORTUNIDADE em {target.Data.UnitName}!");
+
+        // a red "!" over the striker, and a short beat so the player sees who is punishing the move
+        StartCoroutine(AlertMark.Routine(attacker.transform, aooAlertSeconds + 0.8f));
+        yield return new WaitForSeconds(aooAlertSeconds);
 
         bool finished = false;
 

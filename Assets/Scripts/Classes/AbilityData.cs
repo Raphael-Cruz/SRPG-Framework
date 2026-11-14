@@ -66,10 +66,13 @@ public class AbilityData : ScriptableObject
         return !string.IsNullOrEmpty(localized) ? localized : Description;
     }
 
-    [Header("Apresentação no Battlefloor")]
-    [Tooltip("Como esta skill aparece no palco de combate (animação, avanço, volta, impacto). " +
+    [Header("Apresentação")]
+    [Tooltip("Como esta skill aparece (animação, impacto; no Battlefloor também avanço e volta). " +
              "Vazio = usa o ataque padrão da unidade.")]
     public AttackPresentation Presentation;
+    [Tooltip("ON = esta skill abre o Battlefloor (palco de combate) mesmo com a batalha jogando tudo no grid. " +
+             "Para skills especiais.")]
+    public bool UseBattlefloor = false;
 
     [Header("Tipo e Alvo")]
     public AbilityType SkillType = AbilityType.Active;

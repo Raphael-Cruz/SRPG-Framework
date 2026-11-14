@@ -7,6 +7,26 @@ public class CombatPresentationController : MonoBehaviour
 {
     public static CombatPresentationController Instance { get; private set; }
 
+    [Header("Battlefloor (combat stage)")]
+    [Tooltip("OFF (default): every attack plays on the grid, with the real units. ON: normal attacks open the " +
+             "Battlefloor stage (e.g. a boss battle). A skill can also open it on its own (AbilityData > Use Battlefloor).")]
+    [SerializeField] private bool useBattlefloor = false;
+    public bool UseBattlefloor => useBattlefloor;
+
+    [Header("Grid fights")]
+    [Tooltip("Seconds to wait after the animations of a grid attack before the game goes on.")]
+    [SerializeField] private float gridHoldAfterAnimations = 0.3f;
+    [Tooltip("Seconds the death animation is watched before the game goes on (the unit is removed by itself later).")]
+    [SerializeField] private float gridDeathWatch = 1.2f;
+    [Tooltip("Strength of the camera shake on grid hits (1 = same feel as the old combat stage; 0 = no shake).")]
+    [SerializeField] private float gridShakeStrength = 1f;
+    [Tooltip("Seconds the defender takes to turn and face the attacker.")]
+    [SerializeField] private float gridFaceTurnTime = 0.15f;
+
+    private bool isGridFight;
+    /// <summary>True while an attack is being shown, on the stage or on the grid.</summary>
+    private bool IsPresenting => isInCombatView || isGridFight;
+
     [Header("Setups")]
     [SerializeField] private GameObject tacticalSetup;
     [SerializeField] private GameObject combatSetup;
@@ -295,7 +315,7 @@ public class CombatPresentationController : MonoBehaviour
     // intensity: 1 = full hit, lower = lighter (see ImpactProfile thresholds).
     public void NotifyHit(float intensity = 1f)
     {
-        if (!isInCombatView) return;
+        if (!IsPresenting) return;
 
         hitCount++;
         PlayImpact(intensity);
@@ -305,7 +325,7 @@ public class CombatPresentationController : MonoBehaviour
     // still happens when damage is applied.
     public void EnsureImpactPlayed()
     {
-        if (isInCombatView && hitCount == 0 && !attackerHasHitEvents)
+        if (IsPresenting && hitCount == 0 && !attackerHasHitEvents)
         {
             hitCount++;
             PlayImpact(1f);
@@ -329,19 +349,25 @@ public class CombatPresentationController : MonoBehaviour
         // Defender: hit animation, backstep and flash (after an optional delay)
         StartCoroutine(DefenderReactionRoutine(profile, intensity, k));
 
-        // 2) Screen shake on the combat camera
-        if (combatCamera != null)
+        // 2) Screen shake: the combat camera on the stage; on the grid, the tactical camera's own shake
+        //    (CameraController adds it on top of its movement, so they never fight)
+        if (isInCombatView && combatCamera != null)
         {
             CameraShake shake = combatCamera.GetComponent<CameraShake>();
             if (shake == null) shake = combatCamera.gameObject.AddComponent<CameraShake>();
             shake.Shake(profile.shakeAmplitude * k, profile.shakeDuration, profile.shakeFrequency);
         }
+        else if (isGridFight && CameraController.Instance != null)
+        {
+            CameraController.Instance.Shake(profile.shakeAmplitude * k * gridShakeStrength, profile.shakeDuration, profile.shakeFrequency);
+        }
 
-        // 3) Sound
+        // 3) Sound (2D, at the camera that is showing the fight)
         if (profile.hitSound != null)
         {
-            Vector3 at = combatCamera != null ? combatCamera.transform.position : Vector3.zero;
-            AudioManager.PlayAt(profile.hitSound, at, profile.hitSoundVolume);
+            Camera cam = isInCombatView ? combatCamera : Camera.main;
+            Vector3 at = cam != null ? cam.transform.position : Vector3.zero;
+            AudioManager.PlayAt(profile.hitSound, at, profile.hitSoundVolume, AudioCategory.SFX, 0f);
         }
     }
 
@@ -352,7 +378,7 @@ public class CombatPresentationController : MonoBehaviour
         if (profile.defenderReactionDelay > 0f)
             yield return new WaitForSeconds(profile.defenderReactionDelay);
 
-        if (!isInCombatView) yield break;
+        if (!IsPresenting) yield break;
 
         // Reaction animation (Impact clip) only on hits strong enough
         if (profile.playHitAnimation && intensity >= profile.hitAnimMinIntensity && clonedDefenderVisual != null)
@@ -400,6 +426,79 @@ public class CombatPresentationController : MonoBehaviour
             yield return clonedDefenderVisual.WaitForTriggeredAnimation();
 
         yield return new WaitForSeconds(holdAfterAnimations);
+    }
+
+    // ------------------------------------------------------------------ grid fights
+
+    /// <summary>
+    /// Shows an attack ON THE GRID with the real units (no stage, no clones), using the same presentation as the
+    /// Battlefloor: the attacker's attack animation (its AttackPresentation / trigger), the damage landing on the
+    /// animation's hit event, the defender's hit reaction and flash, the impact sound. applyDamage is called at the
+    /// hit (damage / MISS numbers appear over the real unit); a unit that dies plays its own death animation.
+    /// </summary>
+    public IEnumerator GridAttackRoutine(Unit attacker, Unit defender, bool isCrit, bool isMiss, AbilityData ability, System.Action applyDamage)
+    {
+        if (attacker == null || defender == null) { applyDamage?.Invoke(); yield break; }
+
+        ActiveAttacker = attacker;
+        ActiveDefender = defender;
+        clonedAttackerVisual = attacker.Visual;          // the real units play the parts
+        clonedDefenderVisual = defender.Visual;
+        isGridFight = true;
+
+        // both turn to face each other (the defender stays facing the attacker afterwards).
+        // Facing has no combat rule (no attack-from-behind bonus), so this is only visual.
+        Vector3 dir = defender.transform.position - attacker.transform.position;
+        dir.y = 0f;
+        if (dir.sqrMagnitude > 0.001f)
+        {
+            Quaternion aFrom = attacker.transform.rotation, aTo = Quaternion.LookRotation(dir.normalized);
+            Quaternion dFrom = defender.transform.rotation, dTo = Quaternion.LookRotation(-dir.normalized);
+            for (float t = 0f; t < gridFaceTurnTime; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / gridFaceTurnTime);
+                if (attacker != null) attacker.transform.rotation = Quaternion.Slerp(aFrom, aTo, k);
+                if (defender != null) defender.transform.rotation = Quaternion.Slerp(dFrom, dTo, k);
+                yield return null;
+            }
+            if (attacker != null) attacker.transform.rotation = aTo;
+            if (defender != null) defender.transform.rotation = dTo;
+        }
+
+        PrepareImpact(isCrit, ability);
+        SetMiss(isMiss);
+
+        if (attacker.Visual != null)
+        {
+            attacker.Visual.AttackTarget = defender.transform;   // archers: where the arrow flies
+            attacker.Visual.TriggerAttack(currentPresentation);
+        }
+
+        // the damage lands on the animation's first hit (or after 0.5 s when the clip has no hit event)
+        yield return WaitForFirstHitRoutine(0.5f);
+        EnsureImpactPlayed();
+        applyDamage?.Invoke();
+
+        // let the attack finish (a lunge walks back to the tile)
+        if (attacker != null && attacker.Visual != null)
+        {
+            yield return attacker.Visual.WaitForTriggeredAnimation();
+            AttackHitEvent mover = attacker.Visual.GetComponentInChildren<AttackHitEvent>(true);
+            if (mover != null && mover.IsDisplaced) mover.SnapBack();
+        }
+
+        if (defender != null && defender.IsAlive && defender.Visual != null)
+            yield return defender.Visual.WaitForTriggeredAnimation();
+        else if (defender == null || !defender.IsAlive)
+            yield return new WaitForSeconds(gridDeathWatch);     // watch the fall (the unit removes itself)
+
+        yield return new WaitForSeconds(gridHoldAfterAnimations);
+
+        clonedAttackerVisual = null;
+        clonedDefenderVisual = null;
+        ActiveAttacker = null;
+        ActiveDefender = null;
+        isGridFight = false;
     }
 
     public void TriggerDefenderDeathAnimation()

@@ -25,16 +25,3 @@ public class PositionEvaluator : ICombatEvaluator
     }
 }
 
-public class BackstabCritEvaluator : ICombatEvaluator
-{
-    public CombatModifier Evaluate(CombatContext context, CombatFacts facts)
-    {
-        if (facts.Has("IsBackstabbed"))
-        {
-            // +30% Crit chance for backstabs
-            return new CombatModifier(CombatModifierType.CriticalChance, 30, "Backstab", "+30% CRIT");
-        }
-        
-        return null;
-    }
-}

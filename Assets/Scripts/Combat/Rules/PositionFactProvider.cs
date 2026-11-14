@@ -10,18 +10,9 @@ public class PositionFactProvider : ICombatFactProvider
 
         if (attacker == null || defender == null) return;
 
-        // 1. BACKSTAB CHECK
-        // Calcula a direção do defensor para o atacante
-        Vector3 dirToAttacker = (attacker.transform.position - defender.transform.position).normalized;
-        // Produto escalar com o 'forward' do defensor. 
-        // Se < -0.2f, o atacante está consideravelmente nas costas do defensor.
-        float dot = Vector3.Dot(defender.transform.forward, dirToAttacker);
-        if (dot < -0.2f)
-        {
-            facts.Set("IsBackstabbed", true);
-        }
+        // (No attack-from-behind rule: the defender's facing does not matter. Only flanking counts.)
 
-        // 2. FLANKING CHECK - close-quarter only: the attack must be melee, and
+        // FLANKING CHECK - close-quarter only: the attack must be melee, and
         // only melee allies count as flankers (a ranged unit next to the target
         // doesn't pin it down).
         if (attacker.Data == null || !attacker.Data.IsMelee) return;
