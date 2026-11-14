@@ -41,6 +41,11 @@ public class DialogueLine
     
     public float displayTime = 3f;
 
+    [Header("Voz (opcional)")]
+    [Tooltip("Áudio da fala (mp3/wav/ogg). Toca quando a fala aparece e para quando passa para a próxima.")]
+    public AudioClip voiceClip;
+    [Range(0f, 1.5f)] public float voiceVolume = 1f;
+
     [Header("Animações (opcional)")]
     [Tooltip("Animações desta fala: de quem fala (Actor ID vazio) ou de outros personagens (Actor ID deles). "
            + "Cada uma toca no início da fala, no fim, ou em loop enquanto a fala estiver na tela. "

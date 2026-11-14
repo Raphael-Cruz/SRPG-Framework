@@ -98,12 +98,14 @@ public class AmbientConversationTrigger : MonoBehaviour
 
                 bubble.ShowSpeech(line.GetText());
                 DialogueAnimator.LineStarted(line.animations, line.speakerID);
-                
+                DialogueVoice.Play(line);
+
                 if (!activeBubbles.Contains(bubble)) activeBubbles.Add(bubble);
                 lastBubble = bubble;
 
-                // Espera o tempo de digitação + o displayTime configurado na fala
+                // Espera o tempo de digitação + o displayTime configurado na fala (ou a voz inteira, se for mais longa)
                 float waitTime = (line.GetText().Length * bubble.typingSpeed) + line.displayTime;
+                waitTime = Mathf.Max(waitTime, DialogueVoice.Length(line) + 0.2f);
                 yield return new WaitForSeconds(waitTime);
                 DialogueAnimator.LineEnded(line.animations, line.speakerID);
 

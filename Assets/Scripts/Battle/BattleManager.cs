@@ -136,6 +136,7 @@ public class BattleManager : MonoBehaviour
         EndBattle();
 
         Debug.Log("Battle Won");
+        BattleVoices.OnVictory();   // one random party member's win line
         OnVictory?.Invoke();
 
         // Retorna para a cena de exploração (ou para a cena que abriu a batalha por cima, como a intro)

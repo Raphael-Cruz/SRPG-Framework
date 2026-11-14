@@ -131,7 +131,7 @@ public class CombatSystem : MonoBehaviour
             presentation.EnsureImpactPlayed();
 
             if (isMiss) Unit.RaiseMiss(target);
-            else target.TakeDamage(damage, isCrit);
+            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target); }
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Palco de Batalha!");
 
@@ -162,7 +162,7 @@ public class CombatSystem : MonoBehaviour
             yield return presentation.GridAttackRoutine(attacker, target, isCrit, isMiss, ability, () =>
             {
                 if (isMiss) Unit.RaiseMiss(target);
-                else target.TakeDamage(damage, isCrit);
+                else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target); }
                 Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {(isMiss ? "MISS" : damage.ToString())} on the grid (secondary: {isSecondary})");
             });
 
@@ -207,7 +207,7 @@ public class CombatSystem : MonoBehaviour
             yield return new WaitForSeconds(0.5f);
 
             if (isMiss) Unit.RaiseMiss(target);
-            else target.TakeDamage(damage, isCrit);
+            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target); }
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Grid! (Secondary: {isSecondary})");
 

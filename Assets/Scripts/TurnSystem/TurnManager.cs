@@ -81,6 +81,7 @@ public class TurnManager : MonoBehaviour
         roundNumber = 0;
         currentIndex = -1;
         anyTurnStarted = false;
+        BattleVoices.OnBattleStarted();
 
         StartNewRound();
     }
@@ -137,6 +138,7 @@ public class TurnManager : MonoBehaviour
         unit.SetActiveTurn(true);
 
         OnUnitTurnStarted?.Invoke(unit);
+        BattleVoices.OnTurnStarted(unit, roundNumber);   // round 1: the unit's battle-start line
         Debug.Log("TurnManager -> StartUnitTurn");
 
         RunWhenResumed(() =>

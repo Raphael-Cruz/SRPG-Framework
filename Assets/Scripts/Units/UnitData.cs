@@ -48,6 +48,11 @@ public class UnitData : ScriptableObject
     public int BonusRES = 0;
     public int BonusMOV = 0;
 
+    [Header("Voz na batalha")]
+    [Tooltip("As falas deste personagem na batalha (Battle Voice Set). Vazio: inimigos usam a voz genérica " +
+             "(Resources/Audio/BattleVoices/EnemyVoices); aliados ficam mudos.")]
+    public BattleVoiceSet BattleVoices;
+
     [Header("Equipamento")]
     [Tooltip("Itens que o personagem já usa no começo (nomes do banco de itens; use o botão Search).")]
     [ItemSearch] public System.Collections.Generic.List<string> StartingEquipment = new System.Collections.Generic.List<string>();

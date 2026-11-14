@@ -21,6 +21,9 @@ namespace ForestIntro
         public LocalizedText text;
         [Tooltip("Extra seconds this line stays on screen (added to the automatic time).")]
         public float extraHold;
+        [Tooltip("Voice of this line (optional). The caption stays at least until the voice ends.")]
+        public AudioClip voiceClip;
+        [Range(0f, 1.5f)] public float voiceVolume = 1f;
 
         public CutsceneLine() { }
         public CutsceneLine(string speakerEn, string speakerPt, string en, string pt)
@@ -1172,6 +1175,8 @@ namespace ForestIntro
                 _line.text = text;
                 _line.maxVisibleCharacters = 0;
                 DialogueAnimator.LineStarted(l.animations, null);
+                DialogueVoice.Play(l.voiceClip, l.voiceVolume);
+                float voiceEnd = Time.time + (l.voiceClip != null ? l.voiceClip.length + 0.15f : 0f);
                 _line.ForceMeshUpdate();
                 yield return FadeGroup(_captionGroup, _captionGroup.alpha, 1f, 0.2f);
 
@@ -1188,11 +1193,13 @@ namespace ForestIntro
                 _line.maxVisibleCharacters = 99999;
 
                 float hold = Mathf.Max(minLineSeconds, text.Length * readingSecondsPerCharacter) + l.extraHold;
+                hold = Mathf.Max(hold, voiceEnd - Time.time);   // never cut the voice
                 for (float t = 0f; t < hold; t += Time.deltaTime)
                 {
                     if (_advance) { _advance = false; break; }
                     yield return null;
                 }
+                DialogueVoice.Stop();
                 DialogueAnimator.LineEnded(l.animations, null);
                 yield return FadeGroup(_captionGroup, 1f, 0f, 0.2f);
                 yield return new WaitForSeconds(pauseBetweenLines);

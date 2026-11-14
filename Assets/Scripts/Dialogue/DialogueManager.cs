@@ -154,6 +154,7 @@ public class DialogueManager : MonoBehaviour
     private void ShowLine(DialogueLine line)
     {
         DialogueAnimator.LineStarted(line.animations, line.speakerID);
+        DialogueVoice.Play(line);   // the line's voice clip (if any); cuts the previous one
         playerBox.Hide();
         npcBox.Hide();
 
@@ -205,6 +206,7 @@ public class DialogueManager : MonoBehaviour
 
     private void EndDialogue()
     {
+        DialogueVoice.Stop();
         playerBox.Hide();
         npcBox.Hide();
         currentLines = null;
