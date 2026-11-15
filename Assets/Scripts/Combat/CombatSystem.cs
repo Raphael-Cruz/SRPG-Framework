@@ -130,8 +130,8 @@ public class CombatSystem : MonoBehaviour
             // (so cria um impacto padrao se a animacao NAO tem eventos OnHit)
             presentation.EnsureImpactPlayed();
 
-            if (isMiss) Unit.RaiseMiss(target);
-            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target); }
+            if (isMiss) { Unit.RaiseMiss(target); BattleVoices.OnDodged(target); }
+            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit); }
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Palco de Batalha!");
 
@@ -161,8 +161,8 @@ public class CombatSystem : MonoBehaviour
 
             yield return presentation.GridAttackRoutine(attacker, target, isCrit, isMiss, ability, () =>
             {
-                if (isMiss) Unit.RaiseMiss(target);
-                else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target); }
+                if (isMiss) { Unit.RaiseMiss(target); BattleVoices.OnDodged(target); }
+                else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit); }
                 Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {(isMiss ? "MISS" : damage.ToString())} on the grid (secondary: {isSecondary})");
             });
 
@@ -206,8 +206,8 @@ public class CombatSystem : MonoBehaviour
 
             yield return new WaitForSeconds(0.5f);
 
-            if (isMiss) Unit.RaiseMiss(target);
-            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target); }
+            if (isMiss) { Unit.RaiseMiss(target); BattleVoices.OnDodged(target); }
+            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit); }
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Grid! (Secondary: {isSecondary})");
 

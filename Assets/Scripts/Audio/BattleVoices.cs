@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// Plays the characters' battle voice lines (see BattleVoiceSet). Called by TurnManager (turn start),
-/// CombatSystem (hit landed / kill), BattleManager (victory) and Unit.AnyDamaged (hurt / dying).
+/// CombatSystem (critical / dodge / kill), BattleManager (victory) and Unit.AnyDamaged (dying).
 /// Every unit has its own voice: a new line of the same unit cuts its previous one. All voices go to the
 /// Voice mixer group, 2D.
 /// </summary>
@@ -55,15 +55,29 @@ public static class BattleVoices
     /// <summary>A new battle: everyone may say their battle-start line again.</summary>
     public static void OnBattleStarted() => _spokeBattleStart.Clear();
 
-    /// <summary>TurnManager: a unit's turn started. Round 1 only: its battle-start line (once per battle).</summary>
+    /// <summary>TurnManager: a unit's turn started. Round 1 only: its battle-start line (once per battle).
+    /// A unit listed in the scene's BattleVoiceRules (Battle Start On First Move) says it only when it first moves.</summary>
     public static void OnTurnStarted(Unit unit, int round)
     {
         if (round != 1 || unit == null || _spokeBattleStart.Contains(unit)) return;
         _spokeBattleStart.Add(unit);
         var set = SetFor(unit);
-        var clip = set != null ? BattleVoiceSet.Pick(set.battleStart) : null;
-        if (clip == null) return;
-        Run(BattleStartRoutine(unit, clip, set.volume));
+        if (set == null || !BattleVoiceSet.Has(set.battleStart)) return;
+        if (BattleVoiceRules.WaitsForFirstMove(unit)) { Run(FirstMoveRoutine(unit, set)); return; }
+        Run(BattleStartRoutine(unit, BattleVoiceSet.Pick(set.battleStart), set.volume));
+    }
+
+    // a unit that stays put for a while (e.g. Mads watching until round 5): its battle-start line when it starts walking
+    static IEnumerator FirstMoveRoutine(Unit unit, BattleVoiceSet set)
+    {
+        if (unit == null) yield break;
+        Vector3 start = unit.transform.position;
+        while (unit != null && unit.IsAlive)
+        {
+            Vector3 d = unit.transform.position - start; d.y = 0f;
+            if (d.sqrMagnitude > 0.09f) { Say(unit, BattleVoiceSet.Pick(set.battleStart), set.volume); yield break; }
+            yield return null;
+        }
     }
 
     static IEnumerator BattleStartRoutine(Unit unit, AudioClip clip, float vol)
@@ -85,25 +99,17 @@ public static class BattleVoices
         return false;
     }
 
-    /// <summary>Any damage (attacks, skills, items): hurt, or dying when it killed.</summary>
+    /// <summary>Any damage (attacks, skills, items): the dying line when it killed.</summary>
     static void OnDamaged(Unit target, int amount, bool crit)
     {
-        if (target == null || amount <= 0) return;
+        if (target == null || amount <= 0 || target.CurrentHP > 0) return;
         var set = SetFor(target);
-        if (set == null) return;
-        if (target.CurrentHP <= 0)
-        {
-            Say(target, BattleVoiceSet.Pick(set.dying), set.volume);
-        }
-        else
-        {
-            var clip = BattleVoiceSet.Pick(set.hurt);
-            if (clip != null) Run(Delayed(0.3f, () => { if (target != null && target.IsAlive) Say(target, clip, set.volume); }));
-        }
+        if (set != null) Say(target, BattleVoiceSet.Pick(set.dying), set.volume);
     }
 
-    /// <summary>CombatSystem: the attacker's hit landed (after the damage was applied).</summary>
-    public static void OnAttackLanded(Unit attacker, Unit target)
+    /// <summary>CombatSystem: the attacker's hit landed (after the damage was applied).
+    /// A kill: Enemy Killed (after the victim's dying line). A critical: Critical. A normal hit: nothing.</summary>
+    public static void OnAttackLanded(Unit attacker, Unit target, bool isCrit)
     {
         if (attacker == null) return;
         var set = SetFor(attacker);
@@ -115,7 +121,6 @@ public static class BattleVoices
             var clip = BattleVoiceSet.Pick(set.enemyKilled);
             if (clip != null)
             {
-                // after the victim's dying line
                 float wait = 0.6f;
                 if (target != null && _sources.TryGetValue(target, out var vs) && vs != null && vs.isPlaying && vs.clip != null)
                     wait = Mathf.Max(wait, vs.clip.length - vs.time + 0.15f);
@@ -123,7 +128,15 @@ public static class BattleVoices
                 return;
             }
         }
-        Say(attacker, BattleVoiceSet.Pick(set.hitting), set.volume);
+        if (isCrit && !killed) Say(attacker, BattleVoiceSet.Pick(set.critical), set.volume);
+    }
+
+    /// <summary>CombatSystem: the attack missed - the target dodged it.</summary>
+    public static void OnDodged(Unit target)
+    {
+        if (target == null || !target.IsAlive) return;
+        var set = SetFor(target);
+        if (set != null) Say(target, BattleVoiceSet.Pick(set.dodge), set.volume);
     }
 
     /// <summary>BattleManager: battle won. One random line from one random living party member who has win lines.</summary>

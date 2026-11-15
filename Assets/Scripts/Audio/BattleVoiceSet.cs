@@ -5,8 +5,8 @@ using UnityEngine;
 /// The voice lines of ONE character in battle (or the generic enemy voice).
 /// Each list is a pool: when the moment comes, one clip of that list is picked at random (add as many as you want).
 ///   Battle Start  - the character's first turn of the battle (round 1 only)
-///   Hurt          - takes damage and survives
-///   Hitting       - lands a hit
+///   Critical      - lands a critical hit
+///   Dodge         - dodges an attack (the attack missed)
 ///   Dying         - the hit that kills
 ///   Win           - end of a won battle: one random line of one random party member
 ///   Enemy Killed  - kills an enemy
@@ -20,10 +20,10 @@ public class BattleVoiceSet : ScriptableObject
 
     [Tooltip("Plays at the start of the character's first turn (round 1 only). Random pick.")]
     public List<AudioClip> battleStart = new List<AudioClip>();
-    [Tooltip("Every time the character takes damage and survives.")]
-    public List<AudioClip> hurt = new List<AudioClip>();
-    [Tooltip("Every time the character lands a hit.")]
-    public List<AudioClip> hitting = new List<AudioClip>();
+    [Tooltip("Every time the character lands a CRITICAL hit (a kill plays Enemy Killed instead).")]
+    public List<AudioClip> critical = new List<AudioClip>();
+    [Tooltip("Every time the character dodges an attack (the attack missed).")]
+    public List<AudioClip> dodge = new List<AudioClip>();
     [Tooltip("When the character's HP reaches 0.")]
     public List<AudioClip> dying = new List<AudioClip>();
     [Tooltip("End of a won battle (one random party member says one of these).")]
