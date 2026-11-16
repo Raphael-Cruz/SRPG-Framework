@@ -29,6 +29,8 @@ public class DbItem
     public int useRange = 1;
     [Tooltip("The item is used up (removed from the inventory) when used.")]
     public bool consumable = true;
+    [Tooltip("Effect played on the target when used: a prefab path inside a Resources folder (e.g. Effects/HealPotion/HealPotion_Red). Empty = the default of its effect (Heal -> red healing circle).")]
+    public string useVfx;
 
     /// <summary>True when the item can be used in battle.</summary>
     public bool IsUsable => !string.IsNullOrEmpty(useEffect);
@@ -41,6 +43,8 @@ public class DbItem
     public int rangeMax;
     [Tooltip("Needs both hands: no shield (Off Hand) at the same time.")]
     public bool twoHanded;
+    [Tooltip("Finesse / shooting weapon (daggers, rapiers, bows, crossbows...): the wielder attacks with the HIGHER of STR and DEX.")]
+    public bool finesse;
     [Tooltip("One or two hands: with the Off Hand empty this damage range is used instead (0 / 0 = none).")]
     public int twoHandDamageMin;
     public int twoHandDamageMax;

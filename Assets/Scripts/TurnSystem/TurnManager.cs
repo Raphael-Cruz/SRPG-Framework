@@ -88,6 +88,7 @@ public class TurnManager : MonoBehaviour
 
     private void StartNewRound()
     {
+        skippingPlayerPhase = false;   // End Turn only skips the rest of the CURRENT player phase
         turnOrder = initiativeOrder.GenerateOrder();
 
         if (turnOrder.Count == 0)
@@ -131,6 +132,19 @@ public class TurnManager : MonoBehaviour
 
     private void StartUnitTurn(Unit unit)
     {
+        // End Turn (battle menu): the player's remaining units of this phase pass without acting
+        if (skippingPlayerPhase)
+        {
+            if (unit.IsPlayerControlled)
+            {
+                unit.FinishTurn();
+                OnUnitTurnEnded?.Invoke(unit);
+                AdvanceTurn();
+                return;
+            }
+            skippingPlayerPhase = false;
+        }
+
         if (anyTurnStarted) UiSounds.TurnPass();   // the turn passes to the next unit
         anyTurnStarted = true;
 
@@ -177,6 +191,48 @@ public class TurnManager : MonoBehaviour
         OnUnitTurnEnded?.Invoke(unit);
 
         AdvanceTurn();
+    }
+
+    // ------------------------------------------------------------------ battle menu: End Turn
+
+    private bool skippingPlayerPhase;
+
+    /// <summary>The player ends the turn: the current player unit and the player's units right after it in the order
+    /// (the rest of this Player phase) pass without acting; the turn goes to the next Enemy / Ally unit.</summary>
+    public void EndPlayerPhase()
+    {
+        Unit cur = CurrentUnit;
+        if (cur == null || !cur.IsPlayerControlled || IsPaused) return;
+        skippingPlayerPhase = true;
+        EndTurn(cur);
+    }
+
+    // ------------------------------------------------------------------ quick-save
+
+    /// <summary>The order of this round and whose turn it is (for the quick-save).</summary>
+    public void GetSaveState(out List<Unit> order, out int index, out int round)
+    {
+        order = new List<Unit>(turnOrder); index = currentIndex; round = roundNumber;
+    }
+
+    /// <summary>Quick-resume: continues a saved battle at the saved round, order and unit (instead of StartBattle).
+    /// afterTurnStart runs right after that unit's turn started (to put back what it had already done).</summary>
+    public void ResumeBattle(List<Unit> order, int index, int round, Action afterTurnStart)
+    {
+        turnOrder = order;
+        roundNumber = round;
+        currentIndex = index - 1;
+        anyTurnStarted = true;
+        skippingPlayerPhase = false;
+        OnRoundStarted?.Invoke(roundNumber);
+        RunWhenResumed(() =>
+        {
+            currentIndex++;
+            while (currentIndex < turnOrder.Count && (turnOrder[currentIndex] == null || !turnOrder[currentIndex].IsAlive)) currentIndex++;
+            if (currentIndex >= turnOrder.Count) { StartNewRound(); return; }
+            StartUnitTurn(CurrentUnit);
+            afterTurnStart?.Invoke();
+        });
     }
 
     public void Halt()

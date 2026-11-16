@@ -116,6 +116,10 @@ private void ExecuteAttack()
 
     AbilityData ability = currentAbility;
 
+    // from here the attack is playing: no second confirm, and the player can't act with anyone until it ends
+    State = AttackState.Executing;
+    UnitActionController.Instance?.MarkActing();
+
     CombatSystem.Instance.Attack(
         attackingUnit,
         targetUnit,

@@ -612,6 +612,18 @@ namespace ForestIntro
 
         IEnumerator Run()
         {
+            // QUICK-RESUME of the battle: no walk, no ambush - everyone where the ambush left them, straight into the battle
+            if (QuickSave.IsResumingInto(gameObject.scene.name, battleScene))
+            {
+                yield return WaitUntilReady();
+                PlaceForResumedBattle();
+                StartCoroutine(Letterbox(true, 0.01f));
+                onBattle?.Invoke();
+                yield return PlayBattle();
+                yield return AfterBattle();
+                yield break;
+            }
+
             yield return new WaitForSeconds(startBlackSeconds);
             yield return WaitUntilReady();
             LoadingScreen.HideNow();                     // our own black is under it: no flash
@@ -660,6 +672,31 @@ namespace ForestIntro
                 yield return ShowCard(false, 0.6f);
             }
 
+            yield return AfterBattle();
+        }
+
+        // the party at the end of the walk, the bandits at their stop points facing it (as the ambush leaves them)
+        void PlaceForResumedBattle()
+        {
+            _leaderDist = _pathLength * ambushStopAt;
+            _partyWalking = false;
+            PlaceParty(_leaderDist, true);
+            SetPartyWalking(false);
+            Vector3 center = PartyCenter();
+            foreach (var b in bandits)
+            {
+                if (b.actor == null) continue;
+                b.actor.gameObject.SetActive(true);
+                if (b.stopPoint != null) b.actor.position = Ground(b.stopPoint.position);
+                SetWalking(b.actor, false);
+                Vector3 f = center - b.actor.position; f.y = 0f;
+                if (f.sqrMagnitude > 0.01f) b.actor.rotation = Quaternion.LookRotation(f);
+            }
+            SetBlack(1f);
+        }
+
+        IEnumerator AfterBattle()
+        {
             // 4. after the battle: the bandits lie dead where they stood, party facing the camera (regular, unarmed models from here on)
             if (_banditWalk != null) StopCoroutine(_banditWalk);
             if (deadBanditsAfterBattle) yield return LayBanditsDead();
@@ -1315,7 +1352,7 @@ namespace ForestIntro
             if (font != null) t.font = font;
             t.fontSize = size; t.color = color; t.alignment = align;
             t.textWrappingMode = TextWrappingModes.Normal; t.raycastTarget = false;
-            t.outlineWidth = 0.15f; t.outlineColor = new Color32(0, 0, 0, 200);
+            t.outlineWidth = 0.15f; t.outlineColor = new Color32(0, 0, 0, 200); TextFit.Auto(t);
             return t;
         }
 

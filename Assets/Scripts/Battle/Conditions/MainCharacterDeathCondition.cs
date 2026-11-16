@@ -3,6 +3,9 @@ using UnityEngine;
 [CreateAssetMenu(menuName = "SRPG/Battle Conditions/Main Character Death")]
 public class MainCharacterDeathCondition : BattleCondition
 {
+    protected override LocalizedText DefaultDescription =>
+        new LocalizedText("The main character falls", "O personagem principal cai");
+
     public override bool IsConditionMet(BattleManager manager)
     {
         // Procura entre todas as unidades do jogador

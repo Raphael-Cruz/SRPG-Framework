@@ -128,9 +128,26 @@ public class BattleItemUse : MonoBehaviour
         done?.Invoke(user);
     }
 
+    // default effect per use: healing items -> the red healing circle (Resources/Effects/HealPotion)
+    const string HealVfx = "Effects/HealPotion/HealPotion_Red";
+
+    /// <summary>The item's visual effect on the target (DbItem.useVfx, or the default of its effect).</summary>
+    public static void PlayVfx(DbItem item, Unit target)
+    {
+        if (item == null || target == null) return;
+        string path = item.useVfx;
+        if (string.IsNullOrEmpty(path) && (item.useEffect ?? "").ToLowerInvariant() == "heal") path = HealVfx;
+        if (string.IsNullOrEmpty(path)) return;
+        var prefab = Resources.Load<GameObject>(path);
+        if (prefab == null) { Debug.LogWarning("[Item] VFX not found in Resources: " + path); return; }
+        var fx = Instantiate(prefab, target.transform.position + Vector3.up * 0.02f, Quaternion.identity);
+        Destroy(fx, 6f);   // safety: the effect also removes itself when its particles end
+    }
+
     public static void Apply(DbItem item, Unit target)
     {
         if (item == null || target == null) return;
+        PlayVfx(item, target);
         switch ((item.useEffect ?? "").ToLowerInvariant())
         {
             case "heal": target.Heal(item.useAmount); break;

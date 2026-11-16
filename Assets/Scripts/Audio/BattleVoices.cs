@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// <summary>
 /// Plays the characters' battle voice lines (see BattleVoiceSet). Called by TurnManager (turn start),
-/// CombatSystem (critical / dodge / kill), BattleManager (victory) and Unit.AnyDamaged (dying).
+/// CombatSystem (critical / dodge / kill), BattleManager (victory).
 /// Every unit has its own voice: a new line of the same unit cuts its previous one. All voices go to the
 /// Voice mixer group, 2D.
 /// </summary>
@@ -31,7 +31,6 @@ public static class BattleVoices
     {
         if (_hooked) return;
         _hooked = true;
-        Unit.AnyDamaged += OnDamaged;
     }
 
     // ------------------------------------------------------------------ who speaks with what
@@ -99,16 +98,8 @@ public static class BattleVoices
         return false;
     }
 
-    /// <summary>Any damage (attacks, skills, items): the dying line when it killed.</summary>
-    static void OnDamaged(Unit target, int amount, bool crit)
-    {
-        if (target == null || amount <= 0 || target.CurrentHP > 0) return;
-        var set = SetFor(target);
-        if (set != null) Say(target, BattleVoiceSet.Pick(set.dying), set.volume);
-    }
-
     /// <summary>CombatSystem: the attacker's hit landed (after the damage was applied).
-    /// A kill: Enemy Killed (after the victim's dying line). A critical: Critical. A normal hit: nothing.</summary>
+    /// A kill: Enemy Killed (after the death dialogue, if any). A critical: Critical. A normal hit: nothing.</summary>
     public static void OnAttackLanded(Unit attacker, Unit target, bool isCrit)
     {
         if (attacker == null) return;
@@ -121,10 +112,8 @@ public static class BattleVoices
             var clip = BattleVoiceSet.Pick(set.enemyKilled);
             if (clip != null)
             {
-                float wait = 0.6f;
-                if (target != null && _sources.TryGetValue(target, out var vs) && vs != null && vs.isPlaying && vs.clip != null)
-                    wait = Mathf.Max(wait, vs.clip.length - vs.time + 0.15f);
-                Run(Delayed(wait, () => Say(attacker, clip, set.volume)));
+                // after the victim's death (and its death dialogue, if the battle has one)
+                Run(AfterScreenFree(0.6f, () => { if (attacker != null && attacker.IsAlive) Say(attacker, clip, set.volume); }));
                 return;
             }
         }
@@ -184,6 +173,16 @@ public static class BattleVoices
         return s;
     }
 
+    // waits a little, then until no dialogue / tip / banner / scenario pause is on screen (max 30 s)
+    static IEnumerator AfterScreenFree(float minDelay, System.Action a)
+    {
+        yield return new WaitForSeconds(minDelay);
+        float t = 0f;
+        while (t < 30f && Busy()) { t += Time.unscaledDeltaTime; yield return null; }
+        if (t > 0f) yield return new WaitForSeconds(0.2f);
+        a?.Invoke();
+    }
+
     static IEnumerator Delayed(float seconds, System.Action a)
     {
         yield return new WaitForSeconds(seconds);
@@ -204,7 +203,7 @@ public static class BattleVoices
     {
         void Update()
         {
-            // free the sources of units that are gone, once they finished speaking (the dying line keeps playing)
+            // free the sources of units that are gone, once they finished speaking
             List<Unit> dead = null;
             foreach (var kv in _sources)
                 if (kv.Key == null && (kv.Value == null || !kv.Value.isPlaying)) (dead ??= new List<Unit>()).Add(kv.Key);

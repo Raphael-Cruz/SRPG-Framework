@@ -202,6 +202,7 @@ public class ItemIconsWindow : EditorWindow
         it.rangeMax = Mathf.Max(it.rangeMin, EditorGUILayout.IntField(it.rangeMax, GUILayout.Width(60)));
         EditorGUILayout.EndHorizontal();
         it.twoHanded = EditorGUILayout.Toggle(new GUIContent("Two-handed", "No shield (Off Hand) at the same time"), it.twoHanded);
+        it.finesse = EditorGUILayout.Toggle(new GUIContent("Finesse", "Daggers, rapiers, bows, crossbows...: attacks with the higher of STR and DEX"), it.finesse);
         EditorGUILayout.BeginHorizontal();
         it.twoHandDamageMin = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("Free-hand damage", "One-or-two-hands weapons: this range is used when the Off Hand is empty (0 / 0 = none)"), it.twoHandDamageMin));
         it.twoHandDamageMax = Mathf.Max(it.twoHandDamageMin, EditorGUILayout.IntField(it.twoHandDamageMax, GUILayout.Width(60)));
@@ -240,6 +241,7 @@ public class ItemIconsWindow : EditorWindow
         it.useTarget = useIdx > 0 ? TargetOptions[tIdx] : "";
         it.useRange = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("Range (tiles)", "0 = only the user"), it.useRange));
         it.consumable = EditorGUILayout.Toggle(new GUIContent("Used up", "Removed from the inventory when used"), it.consumable);
+        it.useVfx = EditorGUILayout.TextField(new GUIContent("Use VFX", "Effect on the target when used: prefab path in a Resources folder (e.g. Effects/HealPotion/HealPotion_Red). Empty = default (Heal -> red healing circle)"), it.useVfx);
         GUI.enabled = true;
 
         if (EditorGUI.EndChangeCheck()) _dirty = true;

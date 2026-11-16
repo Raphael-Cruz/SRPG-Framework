@@ -138,7 +138,7 @@ public class CombatResolver
         ref int accuracy,
         ref int avoid)
     {
-        // O valor base (ou dinâmico, se for um terreno como a Grama à noite) é resolvido aqui
+        // O valor base (ou dinâmico, se o modifier depender do contexto) é resolvido aqui
         int modValue = modifier.GetContextualValue(context);
 
         switch (modifier.Type)

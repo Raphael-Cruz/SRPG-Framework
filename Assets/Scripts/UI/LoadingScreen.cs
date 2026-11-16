@@ -68,7 +68,7 @@ public class LoadingScreen : MonoBehaviour
         tr.anchoredPosition = new Vector2(-70f, 55f); tr.sizeDelta = new Vector2(600f, 60f);
         if (font != null) t.font = font;
         t.fontSize = 34; t.characterSpacing = 18f; t.alignment = TextAlignmentOptions.BottomRight;
-        t.color = textColor; t.raycastTarget = false; t.textWrappingMode = TextWrappingModes.NoWrap;
+        t.color = textColor; t.raycastTarget = false; t.textWrappingMode = TextWrappingModes.NoWrap; TextFit.Auto(t);
         _text = t;
 
         // a camera that draws only black while the loading screen is up: between the old scene's camera going away

@@ -61,6 +61,13 @@ namespace Title
         public LocalizedText newGameLabel = new LocalizedText("NEW GAME", "NOVO JOGO");
         public LocalizedText continueLabel = new LocalizedText("CONTINUE", "CONTINUAR");
         public LocalizedText settingsLabel = new LocalizedText("SETTINGS", "CONFIGURAÇÕES");
+        [Tooltip("Shown above CONTINUE only when a battle was quick-saved (Battle menu > Quick-Save).")]
+        public LocalizedText quickResumeLabel = new LocalizedText("QUICK-RESUME", "RETOMADA RÁPIDA");
+
+        // the menu's labels by index: 0 CONTINUE, 1 NEW GAME, 2 SETTINGS, 3 QUICK-RESUME (only with a quick-save; drawn on top)
+        LocalizedText[] MenuLabels() => QuickSave.Exists
+            ? new[] { continueLabel, newGameLabel, settingsLabel, quickResumeLabel }
+            : new[] { continueLabel, newGameLabel, settingsLabel };
         [Tooltip("Continue / Settings are shown but cannot be chosen yet.")]
         public bool continueEnabled = false, settingsEnabled = false;
         [Range(1f, 1.3f)] public float selectedScale = 1.1f;
@@ -161,8 +168,8 @@ namespace Title
         // keyboard and controller through GameInput: E / Enter / Space, A, and Start on the PRESS START prompt
         static bool Confirm() => GameInput.TakeConfirm() || GameInput.MenuDown;
 
-        // order on screen: 0 CONTINUE, 1 NEW GAME, 2 SETTINGS
-        bool Enabled(int i) => i == 1 || (i == 0 && continueEnabled) || (i == 2 && (settingsEnabled || settings != null));
+        // order on screen: (3 QUICK-RESUME,) 0 CONTINUE, 1 NEW GAME, 2 SETTINGS
+        bool Enabled(int i) => i == 1 || (i == 0 && continueEnabled) || (i == 2 && (settingsEnabled || settings != null)) || (i == 3 && QuickSave.Exists);
 
         /// <summary>Back (Q / Esc / B) on the menu: the options fade out and PRESS START comes back.</summary>
         IEnumerator BackToPressStart()
@@ -188,7 +195,7 @@ namespace Title
             }
             yield return FadeGroup(_pressGroup, _pressGroup.alpha, 0f, 0.35f);
             _pressGroup.gameObject.SetActive(false);
-            _sel = 1;
+            _sel = _items.Count > 3 && QuickSave.Exists ? 3 : 1;
             _menuGroup.gameObject.SetActive(true);
             RefreshMenu(true);
             yield return FadeGroup(_menuGroup, 0f, 1f, 0.45f);
@@ -209,6 +216,7 @@ namespace Title
             if (Confirm() && Enabled(_sel))
             {
                 if (_sel == 1) StartCoroutine(Leave());
+                else if (_sel == 3) StartCoroutine(Leave(QuickSave.Resume));
                 else if (_sel == 2 && settings != null) { PlayUi(confirmSound); StartCoroutine(OpenSettings()); }
             }
         }
@@ -257,7 +265,7 @@ namespace Title
             }
         }
 
-        IEnumerator Leave()
+        IEnumerator Leave(System.Action go = null)
         {
             _leaving = true;
             var clip = newGameSound != null ? newGameSound : confirmSound;
@@ -281,6 +289,7 @@ namespace Title
             if (music != null && MusicManager.Get().CurrentClip == music) MusicManager.Get().Stop(fadeOutSeconds);
             yield return Fade(0f, 1f, fadeOutSeconds);
             yield return new WaitForSecondsRealtime(blackBeforeNextScene);     // a breath of black before the intro starts
+            if (go != null) { go(); yield break; }
             if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene)) { LoadingScreen.ShowNow(); LoadingScreen.Load(nextScene); }
             else Debug.LogWarning("[PressStart] Next scene '" + nextScene + "' is not in the Build Settings.");
         }
@@ -363,20 +372,20 @@ namespace Title
             _glow.transform.SetParent(mrt, false);
             _glow.rectTransform.sizeDelta = new Vector2(620f, 92f);
             _glow.texture = GlowTexture(); _glow.raycastTarget = false; _glow.color = glowColor;
-            LocalizedText[] labels = { continueLabel, newGameLabel, settingsLabel };
+            LocalizedText[] labels = MenuLabels();
             for (int i = 0; i < labels.Length; i++)
             {
                 var go = new GameObject("Item_" + i, typeof(RectTransform));
                 go.transform.SetParent(mrt, false);
                 var rt = (RectTransform)go.transform;
                 rt.sizeDelta = new Vector2(800f, 70f);
-                rt.anchoredPosition = new Vector2(0f, 80f - i * 80f);
+                rt.anchoredPosition = new Vector2(0f, i == 3 ? 160f : 80f - i * 80f);   // QUICK-RESUME above CONTINUE
                 var t = go.AddComponent<TextMeshProUGUI>();
                 if (font != null) t.font = font;
                 t.fontSize = 44; t.alignment = TextAlignmentOptions.Center; t.characterSpacing = 16f;
                 t.textWrappingMode = TextWrappingModes.NoWrap; t.raycastTarget = false;
                 t.outlineWidth = 0.12f; t.outlineColor = new Color32(0, 0, 0, 180);
-                t.text = labels[i].Current;
+                t.text = labels[i].Current; TextFit.Auto(t);
                 _items.Add(t);
             }
             _menuGroup.alpha = 0f;
@@ -394,7 +403,7 @@ namespace Title
         void Relocalize(GameLanguage _)
         {
             if (_press != null) _press.text = pressStart.Current;
-            LocalizedText[] labels = { continueLabel, newGameLabel, settingsLabel };
+            LocalizedText[] labels = MenuLabels();
             for (int i = 0; i < _items.Count && i < labels.Length; i++) _items[i].text = labels[i].Current;
         }
 
@@ -445,7 +454,7 @@ namespace Title
             if (font != null) t.font = font;
             t.fontSize = size; t.color = color; t.alignment = TextAlignmentOptions.Center;
             t.textWrappingMode = TextWrappingModes.NoWrap; t.raycastTarget = false;
-            t.outlineWidth = 0.12f; t.outlineColor = new Color32(0, 0, 0, 180);
+            t.outlineWidth = 0.12f; t.outlineColor = new Color32(0, 0, 0, 180); TextFit.Auto(t);
             return t;
         }
 

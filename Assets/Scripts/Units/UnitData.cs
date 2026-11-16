@@ -160,8 +160,10 @@ public class UnitData : ScriptableObject
         }
     }
 
-    // STR mapeado diretamente para Attack
-    public int Attack => CurrentClassStats.Strength + BonusSTR + EquipBonus(i => i.bonusAttack);
+    // STR mapeado para Attack. Arma finesse / de disparo (adaga, rapieira, arcos, bestas...): usa o MAIOR entre STR e DEX.
+    public int Attack => (UsesFinesseWeapon ? Mathf.Max(BaseStrength, Dexterity) : BaseStrength) + EquipBonus(i => i.bonusAttack);
+    int BaseStrength => CurrentClassStats.Strength + BonusSTR;
+    public bool UsesFinesseWeapon { get { var w = PartyEquipment.Get(this, EquipSlot.Weapon); return w != null && w.finesse; } }
     public int Strength => Attack;
 
     // DEX

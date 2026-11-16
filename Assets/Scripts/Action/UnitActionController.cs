@@ -216,6 +216,9 @@ public void CancelAction()
     }
 }
 
+/// <summary>Nothing is being done with a unit: free cursor (None), or the last unit just ended its turn (Finished).</summary>
+public bool IsIdle => State == UnitActionState.None || State == UnitActionState.Finished;
+
 /// <summary>Lets go of the selected unit (nothing done yet): back to the free state, where hovering shows ranges.</summary>
 private void DeselectUnit()
 {
@@ -413,7 +416,16 @@ private void HandleMovementConfirmed(Unit unit)
 }
 private void HandleAttackConfirmed(Unit unit)
 {
+    // only the unit whose turn it still is (a late callback must never end someone else's turn)
+    if (unit == null || TurnManager.Instance == null || TurnManager.Instance.CurrentUnit != unit) return;
+    selectedUnit = unit;
     CheckRemainingActions(unit);
+}
+
+/// <summary>An attack started playing: no clicks / selections until it ends (HandleAttackConfirmed).</summary>
+public void MarkActing()
+{
+    State = UnitActionState.Acting;
 }
 
 private void CheckRemainingActions(Unit unit)

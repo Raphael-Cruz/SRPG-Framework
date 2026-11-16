@@ -428,7 +428,7 @@ namespace Ritual
             var label = new GameObject("BishopCaption", typeof(RectTransform)).AddComponent<UnityEngine.UI.Text>();
             label.transform.SetParent(go.transform, false);
             label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            label.fontSize = 46;
+            label.fontSize = 46; label.resizeTextForBestFit = true; label.resizeTextMaxSize = 46; label.resizeTextMinSize = 20;   // fits its box (shrinks if needed)
             label.alignment = TextAnchor.LowerCenter;
             label.color = Color.white;
             label.raycastTarget = false;

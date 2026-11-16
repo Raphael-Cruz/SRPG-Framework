@@ -307,6 +307,32 @@ public class Unit : MonoBehaviour
         visual?.SetExhausted(IsExhaustedLook);
     }
 
+    /// <summary>Quick-resume: puts back the saved state (tile, facing, HP / SP / AP, what it already did this round).</summary>
+    public void ApplySavedState(GridTile tile, float facingY, int hp, int sp, int ap, bool moved, bool acted)
+    {
+        if (tile != null)
+        {
+            if (currentTile != null && currentTile.Occupant == this) currentTile.ClearOccupant();
+            currentTile = tile;
+            tile.SetOccupant(this);
+            transform.position = tile.WorldPosition;
+        }
+        transform.rotation = Quaternion.Euler(0f, facingY, 0f);
+        if (data != null) { currentHP = Mathf.Clamp(hp, 1, data.MaxHP); currentSP = Mathf.Clamp(sp, 0, data.MaxSP); }
+        currentAP = Mathf.Max(0, ap); apInitialized = true;
+        hasMoved = moved; hasActed = acted;
+        RefreshVisualState();
+    }
+
+    /// <summary>Quick-resume: a unit that was already gone when the battle was saved leaves without dying again
+    /// (no death animation, no death events).</summary>
+    public void RemoveSilently()
+    {
+        if (currentTile != null && currentTile.Occupant == this) currentTile.ClearOccupant();
+        currentHP = 0;
+        Destroy(gameObject);
+    }
+
     /// <summary>True while the unit shows the "finished its turn" look (greyed). Hover previews skip it.</summary>
     public bool IsExhaustedLook { get; private set; }
 
@@ -588,6 +614,11 @@ public class Unit : MonoBehaviour
 
         // Wait for animation to finish + 1 second (adjust time as needed for your specific animation length)
         yield return new WaitForSeconds(2.5f);
+
+        // a death event (dialogue) of the BattleScenarioDirector is playing: the body stays until it ends
+        var director = FindFirstObjectByType<BattleScenarioDirector>();
+        float hold = 0f;
+        while (director != null && director.IsPlaying && hold < 120f) { hold += Time.deltaTime; yield return null; }
 
         BattleManager.Instance?.CheckBattleEnd();
         

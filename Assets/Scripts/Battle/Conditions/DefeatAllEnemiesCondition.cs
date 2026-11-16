@@ -3,6 +3,9 @@ using UnityEngine;
 [CreateAssetMenu(menuName = "SRPG/Battle Conditions/Defeat All Enemies")]
 public class DefeatAllEnemiesCondition : BattleCondition
 {
+    protected override LocalizedText DefaultDescription =>
+        new LocalizedText("Defeat all enemies", "Derrote todos os inimigos");
+
     public override bool IsConditionMet(BattleManager manager)
     {
         // Pega todos os inimigos na ordem de iniciativa e checa se algum está vivo.

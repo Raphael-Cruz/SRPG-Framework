@@ -27,14 +27,19 @@ public class DefaultMovementCostProvider : IMovementCostProvider
         int xDifference = Mathf.Abs(from.X - to.X);
         int yDifference = Mathf.Abs(from.Y - to.Y);
 
+        // terrain that slows the walk (TerrainModifierZone > Movement, e.g. -1 = one extra point to enter)
+        int terrain = 0;
+        TerrainModifierZone zone = TerrainModifierZone.Find(to);
+        if (zone != null) terrain = zone.ExtraMoveCost;
+
         // Diagonal
         if (xDifference == 1 && yDifference == 1)
         {
-            return 2;
+            return 2 + terrain;
         }
 
         // Cardinal
-        return 1;
+        return 1 + terrain;
     }
 }
 

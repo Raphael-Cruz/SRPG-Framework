@@ -4,9 +4,9 @@ using UnityEngine.UI;
 
 // Terrain info panel: shows the terrain under the cursor.
 //   - Flag (horizontal): the terrain name. Tiles with no TerrainModifierZone are "Grassland".
-//   - Scroll banner: the description. Neutral terrain says "Neutral terrain" and hides the mini flag.
-//   - Mini flag: what the modifier does (e.g. "+15% Avoid"), text only. Only for terrain with a modifier.
-//     The modifier ICON is shown under the unit's portrait (UnitMiniPreviewUI).
+//   - Description: what the terrain really does, e.g. "Avoid +15%" and "Mov -1" (neutral terrain: "No effects").
+//   - Terrain icon (the image TerrainIcon): the zone's Icon; Grassland uses Neutral Icon. No icon = the image's own sprite.
+//   - Mini flag (old layout, optional): the same effect text.
 //
 // Setup: put this on an always-active object (e.g. the panel itself, or a parent) and fill the fields.
 // It updates when the keyboard cursor moves, when the mouse hovers a unit, when a unit is selected and
@@ -23,13 +23,21 @@ public class TerrainInfoUI : MonoBehaviour
     [Header("Scroll banner")]
     [SerializeField] private TMP_Text bannerText;
 
-    [Header("Mini flag (modifier)")]
+    [Header("Terrain icon")]
+    [Tooltip("The image that shows the terrain's icon. Empty = finds a child named TerrainIcon.")]
+    [SerializeField] private Image terrainIcon;
+    [Tooltip("Icon for neutral terrain (Grassland, no zone). Empty = the image's own sprite.")]
+    [SerializeField] private Sprite neutralIcon;
+
+    [Header("Mini flag (modifier) - old layout, optional")]
     [SerializeField] private GameObject miniFlagRoot;
     [SerializeField] private TMP_Text miniFlagText;
 
     private static readonly LocalizedText NeutralName = new LocalizedText("Grassland", "Grama");
-    private static readonly LocalizedText NeutralDescription = new LocalizedText("Neutral terrain", "Terreno neutro");
-    private static readonly LocalizedText NightWord = new LocalizedText("at night", "à noite");
+    private static readonly LocalizedText NeutralDescription = new LocalizedText("No effects", "Sem efeitos");
+    private static readonly LocalizedText MovLabel = new LocalizedText("Mov", "Mov");
+    private Sprite defaultIcon;
+    private bool iconResolved;
 
     private GridTile shownTile;
     private MouseSelector mouseSelector;
@@ -95,22 +103,60 @@ public class TerrainInfoUI : MonoBehaviour
         // (the panel itself is switched on in LateUpdate, unless the battle preview is up)
 
         TerrainModifierZone zone = TerrainModifierZone.Find(tile);
+        ResolveIcon();
 
         if (zone == null)
         {
-            // Neutral terrain: no mini flag.
             SetText(flagTitle, NeutralName.Current);
             SetText(bannerText, NeutralDescription.Current);
-            if (miniFlagRoot != null) miniFlagRoot.SetActive(false);
+            SetIcon(neutralIcon);
+            if (miniFlagText != null && miniFlagRoot != null) miniFlagRoot.SetActive(false);
             return;
         }
 
+        string effects = DescribeEffects(zone);
         SetText(flagTitle, zone.TerrainName);
-        SetText(bannerText, zone.TerrainDescription);
+        SetText(bannerText, string.IsNullOrEmpty(effects) ? NeutralDescription.Current : effects);
+        SetIcon(zone.Icon);
+        if (miniFlagText != null)
+        {
+            if (miniFlagRoot != null) miniFlagRoot.SetActive(true);
+            SetText(miniFlagText, effects);
+        }
+    }
 
-        if (miniFlagRoot != null) miniFlagRoot.SetActive(true);
+    // the TerrainIcon image (field, or a child with that name) and the sprite it has in the UI
+    private void ResolveIcon()
+    {
+        if (iconResolved) return;
+        iconResolved = true;
+        if (terrainIcon == null)
+        {
+            Transform root = panel != null ? panel.transform : transform;
+            foreach (var img in root.GetComponentsInChildren<Image>(true))
+                if (img.name.Replace(" ", "").ToLowerInvariant() == "terrainicon") { terrainIcon = img; break; }
+        }
+        // the old layout used the icon object as the mini flag: it must stay on now
+        if (terrainIcon != null && miniFlagRoot == terrainIcon.gameObject) miniFlagRoot = null;
+        if (terrainIcon != null) { defaultIcon = terrainIcon.sprite; terrainIcon.gameObject.SetActive(true); }
+    }
 
-        SetText(miniFlagText, DescribeModifier(zone));
+    private void SetIcon(Sprite sprite)
+    {
+        if (terrainIcon == null) return;
+        terrainIcon.sprite = sprite != null ? sprite : defaultIcon;
+        terrainIcon.enabled = terrainIcon.sprite != null;
+    }
+
+    // every effect of the terrain, one per line: "Avoid +15%", "Mov -1"
+    private static string DescribeEffects(TerrainModifierZone zone)
+    {
+        var lines = new System.Collections.Generic.List<string>();
+        if (!Mathf.Approximately(zone.ModifierValue, 0f))
+            lines.Add(DescribeModifier(zone));
+        if (zone.Movement != 0)
+            lines.Add(MovLabel.Current + " " + Signed(zone.Movement, false));
+        return string.Join("\n", lines);
     }
 
     private static void SetText(TMP_Text text, string value)
@@ -118,14 +164,12 @@ public class TerrainInfoUI : MonoBehaviour
         if (text != null) text.text = value;
     }
 
-    // "+15% Avoid" / "+10% Avoid (+15% at night)"
+    // "Avoid +15%"
     private static string DescribeModifier(TerrainModifierZone zone)
     {
         string label = Label(zone.ModifierType, out bool percent).Current;
-        string text = Signed(zone.ModifierValue, percent) + " " + label;
+        string text = label + " " + Signed(zone.ModifierValue, percent);
 
-        if (!Mathf.Approximately(zone.NightBonus, 0f))
-            text += $" ({Signed(zone.NightBonus, percent)} {NightWord.Current})";
 
         return text;
     }

@@ -110,6 +110,43 @@ public class GameManager : MonoBehaviour
         done?.Invoke(victory);
     }
 
+    /// <summary>The battle running now (additive) and the scene waiting under it (empty when not additive).</summary>
+    public string AdditiveBattleScene => InAdditiveBattle ? _battleScene : "";
+    public string AdditiveReturnScene => InAdditiveBattle && _returnScene.IsValid() ? _returnScene.name : "";
+
+    /// <summary>Battle menu > Retreat: the battle starts again from the beginning (same scene, same result callback).</summary>
+    public void RestartBattle()
+    {
+        if (InAdditiveBattle) { StartCoroutine(RestartAdditiveRoutine()); return; }
+        LoadingScreen.ShowNow();
+        LoadingScreen.Load(SceneManager.GetActiveScene().name);
+    }
+
+    IEnumerator RestartAdditiveRoutine()
+    {
+        string scene = _battleScene;
+        var onDone = _onBattleDone;
+        LoadingScreen.ShowNow();
+        yield return null;
+        var battleScene = SceneManager.GetSceneByName(scene);
+        if (_strayCheck != null && battleScene.IsValid() && _returnScene.IsValid())
+            foreach (var go in _returnScene.GetRootGameObjects())
+                if (!_strayCheck.Contains(go)) SceneManager.MoveGameObjectToScene(go, battleScene);   // leaves with the battle
+        if (_returnScene.IsValid() && _returnScene.isLoaded) SceneManager.SetActiveScene(_returnScene);
+        var op = SceneManager.UnloadSceneAsync(scene);
+        while (op != null && !op.isDone) yield return null;
+        InAdditiveBattle = false;
+        yield return LoadBattleRoutine(scene, onDone);
+    }
+
+    /// <summary>Quick-Save: the battle is left for the title screen; nothing waits for its result any more.</summary>
+    public void AbandonAdditiveBattle()
+    {
+        InAdditiveBattle = false;
+        _onBattleDone = null;
+        _strayCheck = null;
+    }
+
     public void ReturnToExploration()
     {
         if (!string.IsNullOrEmpty(PreviousSceneName))

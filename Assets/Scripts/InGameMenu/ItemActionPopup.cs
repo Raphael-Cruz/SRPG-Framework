@@ -111,7 +111,7 @@ namespace InGameMenu.UI
             _note = noteGo.AddComponent<TextMeshProUGUI>();
             _note.fontSize = 20; _note.color = noteColor; _note.alignment = TextAlignmentOptions.Center;
             _note.textWrappingMode = TextWrappingModes.Normal;
-            _note.raycastTarget = false;
+            _note.raycastTarget = false; TextFit.Auto(_note);
             _panel.gameObject.SetActive(false);
         }
 
@@ -137,7 +137,7 @@ namespace InGameMenu.UI
             var rt = (RectTransform)labelGo.transform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
             var t = labelGo.AddComponent<TextMeshProUGUI>();
             t.text = o.label; t.fontSize = 26; t.alignment = TextAlignmentOptions.Center;
-            t.color = o.enabled ? textColor : disabledText; t.raycastTarget = false;
+            t.color = o.enabled ? textColor : disabledText; t.raycastTarget = false; TextFit.Auto(t);
             return btn;
         }
 

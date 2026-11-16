@@ -321,6 +321,29 @@ public class UnitVisual : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// After an attack while the unit's turn goes on (it can still move): the battle controllers only leave the attack
+    /// state with "isActiveTurn" off, checked once at the clip's exit time - so the unit stayed frozen on the attack's
+    /// last frame (and slid without walking). Once the one-shot has ended, this cross-fades it back to the state it was
+    /// in before the attack (its idle), whatever the controller calls it.
+    /// </summary>
+    public IEnumerator ReturnToIdleKeepingTurn(float maxWait = 2f)
+    {
+        if (animator == null || stateBeforeTrigger == 0) yield break;
+        float t = 0f;
+        while (t < maxWait)
+        {
+            AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
+            if (!animator.IsInTransition(0) && (info.loop || info.normalizedTime >= 0.98f)) break;
+            t += Time.deltaTime;
+            yield return null;
+        }
+        if (animator == null) yield break;
+        AnimatorStateInfo cur = animator.GetCurrentAnimatorStateInfo(0);
+        if (animator.IsInTransition(0) || cur.loop) yield break;       // already back in a looping state (idle / walk)
+        animator.CrossFadeInFixedTime(stateBeforeTrigger, 0.2f, 0);
+    }
+
     public void ForceAnimatorBool(string paramName, bool value)
     {
         if (animator != null)

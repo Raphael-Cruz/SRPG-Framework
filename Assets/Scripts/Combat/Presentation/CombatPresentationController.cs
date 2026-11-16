@@ -26,6 +26,8 @@ public class CombatPresentationController : MonoBehaviour
     private bool isGridFight;
     /// <summary>True while an attack is being shown, on the stage or on the grid.</summary>
     private bool IsPresenting => isInCombatView || isGridFight;
+    /// <summary>An attack is being shown right now (on the grid or at the Battlefloor).</summary>
+    public bool IsShowingAttack => IsPresenting;
 
     [Header("Setups")]
     [SerializeField] private GameObject tacticalSetup;
@@ -485,6 +487,10 @@ public class CombatPresentationController : MonoBehaviour
             yield return attacker.Visual.WaitForTriggeredAnimation();
             AttackHitEvent mover = attacker.Visual.GetComponentInChildren<AttackHitEvent>(true);
             if (mover != null && mover.IsDisplaced) mover.SnapBack();
+
+            // its turn goes on (it may still move): out of the attack's last frame, back to Idle
+            if (attacker.IsAlive && TurnManager.Instance != null && TurnManager.Instance.CurrentUnit == attacker)
+                StartCoroutine(attacker.Visual.ReturnToIdleKeepingTurn());
         }
 
         if (defender != null && defender.IsAlive && defender.Visual != null)

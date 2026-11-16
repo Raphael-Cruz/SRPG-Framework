@@ -16,13 +16,19 @@ public class TerrainModifierZone : MonoBehaviour
     [SerializeField] private CombatModifierType type = CombatModifierType.Avoid;
     [Tooltip("Valor do bônus (negativo = penalidade). Ex.: 10 = +10.")]
     [SerializeField] private float value = 10f;
-    [Tooltip("Bônus extra somado quando é noite (0 = nenhum).")]
-    [SerializeField] private float nightBonus = 0f;
+
+    [Header("Movimento")]
+    [Tooltip("Efeito no movimento: -1 = entrar num tile deste terreno custa 1 de movimento a mais (aparece como 'Mov -1'). 0 = nenhum.")]
+    [SerializeField] private int movement = 0;
+
+    [Header("Ícone (terrain info)")]
+    [Tooltip("Ícone do terreno no painel (a imagem TerrainIcon). Vazio = a imagem que está na UI.")]
+    [SerializeField] private Sprite icon;
 
     [Header("Textos mostrados na interface (terrain info)")]
     [Tooltip("Nome do terreno na bandeira (ex.: Forest / Floresta). Também é o nome da fonte do modifier.")]
     [SerializeField] private LocalizedText displayName = new LocalizedText("Terrain", "Terreno");
-    [Tooltip("Descrição no banner (ex.: Defensive terrain, applied to all units.)")]
+    [Tooltip("(Não aparece mais no painel: o Description mostra os efeitos reais, ex.: Avoid +15%, Mov -1.) Nota livre sobre o terreno.")]
     [SerializeField] private LocalizedText description;
 
     private static readonly List<TerrainModifierZone> Zones = new List<TerrainModifierZone>();
@@ -33,7 +39,11 @@ public class TerrainModifierZone : MonoBehaviour
     public string TerrainDescription => description.Current;
     public CombatModifierType ModifierType => type;
     public float ModifierValue => value;
-    public float NightBonus => nightBonus;
+    public int Movement => movement;
+    public Sprite Icon => icon;
+
+    /// <summary>Extra movement cost to ENTER a tile of this terrain (0 = normal).</summary>
+    public int ExtraMoveCost => Mathf.Max(0, -movement);
 
     private void Reset()
     {
@@ -95,24 +105,19 @@ public class TerrainModifierZone : MonoBehaviour
 
     private CombatModifier Build()
     {
-        return new ConfigurableTerrainModifier(type, value, nightBonus, displayName.Current);
+        return new ConfigurableTerrainModifier(type, value, displayName.Current);
     }
 
     private class ConfigurableTerrainModifier : CombatModifier
     {
-        private readonly float night;
-
-        public ConfigurableTerrainModifier(CombatModifierType type, float value, float night, string source)
+        public ConfigurableTerrainModifier(CombatModifierType type, float value, string source)
             : base(type, value, source)
         {
-            this.night = night;
         }
 
         public override int GetContextualValue(CombatContext context)
         {
-            float total = Value;
-            if (context != null && context.CurrentTime == TimeOfDay.Night) total += night;
-            return Mathf.RoundToInt(total);
+            return Mathf.RoundToInt(Value);
         }
     }
 }

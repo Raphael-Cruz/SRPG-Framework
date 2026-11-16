@@ -109,6 +109,15 @@ public class InitiativeOrderSystem : MonoBehaviour
             .Where(u => u != null && u.IsAlive)
             .ToList();
 
-        return strategy.Sort(aliveUnits);
+        // Whole PHASES: every Player unit first, then every Ally, then every Enemy.
+        // Inside a phase the strategy decides (initiative / Speed by default).
+        var order = new List<Unit>();
+        foreach (UnitTeam team in PhaseOrder)
+            order.AddRange(strategy.Sort(aliveUnits.Where(u => u.Team == team).ToList()));
+        order.AddRange(strategy.Sort(aliveUnits.Where(u => System.Array.IndexOf(PhaseOrder, u.Team) < 0).ToList()));
+        return order;
     }
+
+    // The order of the phases in a round.
+    private static readonly UnitTeam[] PhaseOrder = { UnitTeam.Player, UnitTeam.Ally, UnitTeam.Enemy };
 }

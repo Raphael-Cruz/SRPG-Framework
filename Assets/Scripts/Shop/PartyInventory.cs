@@ -38,6 +38,17 @@ public static class PartyInventory
         return true;
     }
 
+    /// <summary>Replaces the whole inventory (quick-resume, battle retreat).</summary>
+    public static void ReplaceAll(IEnumerable<Entry> entries)
+    {
+        _items.Clear();
+        if (entries != null)
+            foreach (var e in entries)
+                if (e != null && !string.IsNullOrEmpty(e.itemName) && e.quantity > 0)
+                    _items.Add(new Entry { itemName = e.itemName, quantity = e.quantity });
+        Changed?.Invoke();
+    }
+
     public static int Count(string itemName)
     {
         Entry e = _items.Find(x => string.Equals(x.itemName, itemName, StringComparison.OrdinalIgnoreCase));

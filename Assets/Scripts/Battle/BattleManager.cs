@@ -55,6 +55,10 @@ public class BattleManager : MonoBehaviour
     // call, not inside it.
     public void StartBattle()
     {
+        // a quick-saved battle being resumed: put its state back instead of starting from the beginning
+        if (QuickSave.TryResumeBattle(this, turnManager, HandleUnitTurnEnded, SetState)) return;
+
+        QuickSave.SnapshotBattleStart();   // what Retreat puts back (the inventory as the battle began)
         SetState(BattleState.Preparing);
 
         SetState(BattleState.Fighting);

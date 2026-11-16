@@ -33,6 +33,12 @@ public class CameraController : MonoBehaviour
     [Header("Smoothing")]
     [Tooltip("Tempo (segundos) que o foco leva para alcançar o cursor. Menor = mais colado.")]
     [SerializeField] private float followSmoothTime = 0.12f;
+    [Tooltip("Turno de inimigo / aliado que JÁ ESTÁ na tela: tempo (s) do deslize suave da câmera na direção dele.")]
+    [SerializeField] private float aiVisibleSmoothTime = 0.8f;
+    [Tooltip("Turno de inimigo / aliado que já está na tela: quanto do caminho até ele a câmera anda (0 = nada, 1 = centraliza).")]
+    [Range(0f, 1f)] [SerializeField] private float aiVisiblePull = 0.5f;
+    [Tooltip("Margem da tela (0-0.5) para considerar uma unidade 'dentro do quadro'.")]
+    [Range(0f, 0.4f)] [SerializeField] private float onScreenMargin = 0.12f;
     [Tooltip("Tempo (segundos) do giro lateral entre dois ângulos.")]
     [SerializeField] private float yawSmoothTime = 0.15f;
 
@@ -165,12 +171,9 @@ public class CameraController : MonoBehaviour
     {
         if (unit == null) return;
 
-        // Só move se for o primeiro turno da batalha OU se houve troca de time (Player -> Enemy ou Enemy -> Player)
-        if (lastActiveTeam == null || lastActiveTeam != unit.Team)
-        {
-            lastActiveTeam = unit.Team;
-            FocusOnUnit(unit);
-        }
+        // The turn's focus is done by MouseSelector (cursor + FocusOnTurnUnit) once the screen is free of dialogues,
+        // banners and tips; here only the team is remembered.
+        lastActiveTeam = unit.Team;
     }
 
     // The first frame the battle has units: put the camera behind the main character.
@@ -227,7 +230,8 @@ public class CameraController : MonoBehaviour
 
         targetFocus = ClampToBounds(targetFocus);
 
-        focus = Vector3.SmoothDamp(focus, targetFocus, ref focusVelocity, Mathf.Max(0.001f, followSmoothTime),
+        float smooth = currentSmoothTime > 0f ? currentSmoothTime : followSmoothTime;
+        focus = Vector3.SmoothDamp(focus, targetFocus, ref focusVelocity, Mathf.Max(0.001f, smooth),
                                    Mathf.Infinity, Time.unscaledDeltaTime);
         yaw = Mathf.SmoothDampAngle(yaw, targetYaw, ref yawVelocity, Mathf.Max(0.001f, yawSmoothTime / Sensitivity),
                                     Mathf.Infinity, Time.unscaledDeltaTime);
@@ -310,8 +314,33 @@ public class CameraController : MonoBehaviour
             return;
         }
 
+        currentSmoothTime = -1f;      // any normal focus (cursor, selection) is quick again
         if (immediate) SetFocusImmediate(targetWorldPosition);
         else targetFocus = ClampToBounds(targetWorldPosition);
+    }
+
+    private float currentSmoothTime = -1f;
+
+    /// <summary>The turn passed to this unit. Player units: centred. Enemies / allies: centred only when off screen;
+    /// one already in the frame gets a slow, partial slide towards it (no hard focus).</summary>
+    public void FocusOnTurnUnit(Unit unit)
+    {
+        if (unit == null) return;
+        Vector3 p = unit.transform.position;
+        if (unit.IsPlayerControlled || !IsOnScreen(p)) { FocusOnPosition(p); return; }
+        Vector3 soft = Vector3.Lerp(targetFocus, p, aiVisiblePull);
+        targetFocus = ClampToBounds(soft);
+        currentSmoothTime = aiVisibleSmoothTime;
+    }
+
+    /// <summary>True when the point is inside the camera's frame (with the margin).</summary>
+    public bool IsOnScreen(Vector3 worldPosition)
+    {
+        var cam = GetComponent<Camera>();
+        if (cam == null) cam = Camera.main;
+        if (cam == null) return false;
+        Vector3 v = cam.WorldToViewportPoint(worldPosition + Vector3.up);
+        return v.z > 0f && v.x > onScreenMargin && v.x < 1f - onScreenMargin && v.y > onScreenMargin && v.y < 1f - onScreenMargin;
     }
 
     /// <summary>

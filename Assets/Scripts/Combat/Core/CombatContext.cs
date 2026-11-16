@@ -14,7 +14,6 @@ public class CombatContext
     public int Avoid { get; }
     public int Crit { get; }
 
-    public TimeOfDay CurrentTime { get; set; }
 
     public CombatContext(
         Unit attacker,
@@ -39,9 +38,4 @@ public class CombatContext
     
 }
 
-public enum TimeOfDay 
-{
-    Day,
-    Night
-}
 

@@ -292,7 +292,7 @@ public class TipsUI : MonoBehaviour
         if (font != null) t.font = font;
         t.fontSize = size; t.color = color; t.alignment = align;
         t.textWrappingMode = TextWrappingModes.Normal;
-        t.richText = true; t.raycastTarget = false;
+        t.richText = true; t.raycastTarget = false; TextFit.Auto(t);
         Place(t.rectTransform, rect, tex);
         return t;
     }

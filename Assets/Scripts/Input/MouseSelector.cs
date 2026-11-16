@@ -46,8 +46,64 @@ public class MouseSelector : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------------ the turn's unit: cursor + camera go to it
+
+    private bool turnHooked;
+
+    private void HookTurns()
+    {
+        if (turnHooked || TurnManager.Instance == null) return;
+        TurnManager.Instance.OnUnitTurnStarted += HandleTurnStarted;
+        turnHooked = true;
+    }
+
+    private void OnDestroy()
+    {
+        if (turnHooked && TurnManager.Instance != null) TurnManager.Instance.OnUnitTurnStarted -= HandleTurnStarted;
+    }
+
+    private Coroutine turnFocus;
+
+    private void HandleTurnStarted(Unit unit)
+    {
+        if (unit == null) return;
+        if (turnFocus != null) StopCoroutine(turnFocus);
+        turnFocus = StartCoroutine(TurnFocusRoutine(unit));
+    }
+
+    // waits until no dialogue / tip / banner / scenario event is on screen, then: cursor on the unit, camera to it
+    private System.Collections.IEnumerator TurnFocusRoutine(Unit unit)
+    {
+        float guard = 0f;
+        while (guard < 60f && ScreenBusy()) { guard += Time.unscaledDeltaTime; yield return null; }
+        yield return null;
+        turnFocus = null;
+        if (unit == null || !unit.IsAlive || unit.CurrentTile == null) yield break;
+        if (TurnManager.Instance == null || TurnManager.Instance.CurrentUnit != unit) yield break;
+
+        cursorMode = true;
+        cursorTile = unit.CurrentTile;
+        currentTile = unit.CurrentTile;
+        // the player's unit: hovered like with the cursor (its move / attack range shows);
+        // an enemy / ally: the cursor waits on it but its range stays off (it would cover the field while it acts)
+        hoveredUnitTile = unit.IsPlayerControlled ? unit.CurrentTile : null;
+        HoveredTileChanged?.Invoke(hoveredUnitTile);
+        CameraController.Instance?.FocusOnTurnUnit(unit);
+    }
+
+    private static bool ScreenBusy()
+    {
+        if (TurnManager.Instance != null && TurnManager.Instance.IsPaused) return true;
+        if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return true;
+        if (TipsUI.IsOpen || BattleMenuUI.IsOpen) return true;
+        if (FindFirstObjectByType<BattleStartBanner>() != null) return true;
+        var dir = FindFirstObjectByType<BattleScenarioDirector>();
+        return dir != null && dir.IsPlaying;
+    }
+
     private void Update()
     {
+        HookTurns();
         bool mouseMoved = Mouse.current != null && Mouse.current.delta.ReadValue().sqrMagnitude > 0.01f;
         if (mouseMoved) cursorMode = false;
 
@@ -85,7 +141,8 @@ public class MouseSelector : MonoBehaviour
 
     private void UpdateCursor()
     {
-        if (InputManager.Instance == null || MenusOwnInput()) return;
+        if (InputManager.Instance == null || MenusOwnInput() || BattleMenuUI.IsOpen) return;
+        if (TryCycleUnit()) return;
         if (!InputManager.Instance.TryGetCursorStep(out Vector2Int step)) return;
         if (GridManager.Instance == null) return;
 
@@ -115,6 +172,40 @@ public class MouseSelector : MonoBehaviour
 
         GridTile next = GridManager.Instance.GetTile(cursorTile.X + axis.x, cursorTile.Y + axis.y);
         if (next != null) SetCursorTile(next);
+    }
+
+    // LB / RB (keyboard 1 / 2): the cursor jumps to the previous / next unit of the player, going round the list.
+    // Only while no unit is selected (free cursor), like browsing the party.
+    private int cycleIndex = -1;
+
+    private bool TryCycleUnit()
+    {
+        if (InputManager.Instance.GameplayBlocked) return false;
+        var kb = Keyboard.current; var pad = Gamepad.current;
+        bool prev = (pad != null && pad.leftShoulder.wasPressedThisFrame) || (kb != null && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame));
+        bool next = (pad != null && pad.rightShoulder.wasPressedThisFrame) || (kb != null && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame));
+        if (!prev && !next) return false;
+        if (UnitActionController.Instance != null && !UnitActionController.Instance.IsIdle) return false;
+        if (GridManager.Instance == null) return false;
+
+        // the player's living units, in a stable order (left to right, then front to back on the grid)
+        var list = new System.Collections.Generic.List<Unit>();
+        foreach (var u in FindObjectsByType<Unit>())
+            if (u != null && u.IsAlive && u.IsPlayerControlled && u.CurrentTile != null) list.Add(u);
+        if (list.Count == 0) return false;
+        list.Sort((x, y) => x.CurrentTile.X != y.CurrentTile.X ? x.CurrentTile.X.CompareTo(y.CurrentTile.X) : x.CurrentTile.Y.CompareTo(y.CurrentTile.Y));
+
+        // start from the unit under the cursor, if any
+        int at = cursorTile != null && cursorTile.Occupant != null ? list.IndexOf(cursorTile.Occupant) : -1;
+        if (at < 0) at = Mathf.Clamp(cycleIndex, -1, list.Count - 1);
+        int n = list.Count;
+        if (at < 0) cycleIndex = next ? 0 : n - 1;
+        else cycleIndex = ((at + (next ? 1 : -1)) % n + n) % n;
+
+        cursorMode = true;
+        SetCursorTile(list[cycleIndex].CurrentTile);
+        UiSounds.UpDown();
+        return true;
     }
 
     private void SetCursorTile(GridTile tile)
@@ -151,6 +242,10 @@ public class MouseSelector : MonoBehaviour
 
     private void HandleClick()
     {
+        if (BattleMenuUI.IsOpen) return;
+        // an attack is playing: nothing can be selected, moved or confirmed until it ends
+        if (UnitActionController.Instance != null && UnitActionController.Instance.State == UnitActionState.Acting) return;
+
         // Ignore gameplay clicks when interacting with UI
         if (!cursorMode && EventSystem.current != null &&
             EventSystem.current.IsPointerOverGameObject())
@@ -215,9 +310,13 @@ public class MouseSelector : MonoBehaviour
                     return;
 
 
-                case UnitActionState.SelectingAction:
                 case UnitActionState.None:
-                case UnitActionState.Finished:
+                case UnitActionState.Finished:      // the last unit just ended its turn: free again
+                    // an EMPTY tile with nothing selected, during the player's turn: the battle menu
+                    if (unit == null && BattleMenuUI.CanOpen()) { BattleMenuUI.Open(); return; }
+                    break;
+
+                case UnitActionState.SelectingAction:
                     break;
             }
         }

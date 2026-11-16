@@ -500,7 +500,7 @@ namespace Title
             if (f != null) t.font = f;
             t.fontSize = size; t.color = color; t.alignment = align; t.raycastTarget = false;
             t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.outlineWidth = 0.1f; t.outlineColor = new Color32(0, 0, 0, 160);
+            t.outlineWidth = 0.1f; t.outlineColor = new Color32(0, 0, 0, 160); TextFit.Auto(t);
             return t;
         }
 

@@ -1,0 +1,104 @@
+SKILL ICON SPRITESHEETS - which skill is in which cell
+Sheets: Assets/Resources/SkillsIcons/loteN.png (2 rows x 4 columns, read left to right, top row first).
+Cell order: 1 2 3 4 (top row), 5 6 7 8 (bottom row).
+(Reference given by the user on 2026-11-16, matching Docs/SkillIcons.csv order.)
+
+LOTE 01 -> skills 1 a 8
+  1. Mirror Bulwark (Active) - Aegis Knight
+  2. Sacrificial Intercept (Passive) - Aegis Knight
+  3. Unbroken Oath (Active) - Aegis Knight
+  4. Vow of Shelter (Active) - Aegis Knight
+  5. Bastion Doctrine (Active) - Aegis Knight / Black Guard / Iron Fortress
+  6. Tower Shield Mastery (Active) - Aegis Knight / Black Guard / Iron Fortress
+  7. Arcane Bolt (Active) - Apostate
+  8. Boiler Tap (Passive) - Apostate
+
+LOTE 02 -> skills 9 a 16
+  1. Forbidden Page (Active) - Apostate
+  2. Heretic's Insight (Passive) - Apostate
+  3. Pressure Valve (Active) - Arbalest
+  4. Repeater Burst (Active) - Arbalest
+  5. Elemental Barrier (Passive) - Arcanist
+  6. Prismatic Blast (Active) - Arcanist
+  7. Prismatic Mastery (Active) - Arcanist
+  8. Boiler Efficiency (Active) - Arcanist / Excommunicatus / Stormcaller
+
+LOTE 03 -> skills 17 a 24
+  1. Elemental Overflow (Active) - Arcanist / Excommunicatus / Stormcaller
+  2. Aimed Shot (Active) - Archer
+  3. Fire from Cover (Passive) - Archer
+  4. Kite (Active) - Archer
+  5. Pinning Shot (Active) - Archer
+  6. Cold-Blooded Execution (Passive) - Assassin
+  7. Death Mark (Active) - Assassin
+  8. Viper Strike (Active) - Assassin
+
+LOTE 04 -> skills 25 a 32   (sheet not added yet on 2026-11-16)
+  1. Fleet Footed (Active) - Assassin / Shadowsmith / Swashbuckler
+  2. Light Fingers (Active) - Assassin / Shadowsmith / Swashbuckler
+  3. Blood Feast (Active) - Berserker
+  4. Bloodlust (Active) - Berserker
+  5. Dual Hack (Active) - Berserker
+  6. Frenzy Bloodstain (Passive) - Berserker
+  7. Axe Mastery (Active) - Berserker / War Vanguard / Warlord
+  8. Veteran Constitution (Active) - Berserker / War Vanguard / Warlord
+
+LOTE 05 -> skills 33 a 40
+  1. Crushing Rebuke (Active) - Black Guard
+  2. Reign of Dread (Active) - Black Guard
+  3. Thorned Retort (Passive) - Black Guard
+  4. Tyrant's Decree (Active) - Black Guard
+  5. Greater Mend (Active) - Cleric
+  6. Sanctified Ward (Active) - Cleric
+  7. Bulwark Wall (Active) - Commander
+  8. Contract Fulfilled (Active) - Commander
+
+LOTE 06 -> skills 41 a 48
+  1. Hold Fast (Active) - Commander
+  2. Veteran's Resolve (Passive) - Commander
+  3. Hardened Skin (Active) - Commander / Dread Fortress / General
+  4. Second Wind (Active) - Commander / Dread Fortress / General
+  5. Blighted Curse (Active) - Corruptor
+  6. Pestilent Reversal (Active) - Corruptor
+  7. Siphon Vitality (Passive) - Corruptor
+  8. Greater Blessing (Active) - Corruptor / Hierophant / Saint
+
+LOTE 07 -> skills 49 a 56
+  1. Lingering Grace (Active) - Corruptor / Hierophant / Saint
+  2. Brutal Cleave (Active) - Dark Knight
+  3. Executor's Impact (Active) - Dark Knight
+  4. Last Gasp (Active) - Dark Knight
+  5. Unstoppable Rage (Passive) - Dark Knight
+  6. Armor Training (Active) - Dark Knight / Holy Avenger / Vanguard Master
+  7. Greatsword Mastery (Active) - Dark Knight / Holy Avenger / Vanguard Master
+  8. Aura of Oppression (Passive) - Dread Fortress
+
+LOTE 08 -> skills 57 a 64
+  1. Iron Torture (Active) - Dread Fortress
+  2. Siege Mentality (Active) - Dread Fortress
+  3. Toxic Exhaust (Active) - Dread Fortress
+  4. Fireball (Active) - Elementalist
+  5. Frost Lance (Active) - Elementalist
+  6. Anathema Surge (Passive) - Excommunicatus
+  7. Anathema Unbound (Active) - Excommunicatus
+  8. Hellfire Eruption (Active) - Excommunicatus
+
+LOTE 09 -> skills 65 a 72
+  1. Absolute Seal (Active) - Exorcist
+  2. Banishment Seal (Active) - Exorcist
+  3. Purifying Ward (Passive) - Exorcist
+  4. Dark Pact (Active) - Exorcist / Heretic / Hexbinder
+  5. Deeper Curse (Active) - Exorcist / Heretic / Hexbinder
+  6. Decoy Automaton (Active) - Fieldwright
+  7. Master Mechanic (Active) - Fieldwright
+  8. Mend Valve (Active) - Fieldwright
+
+LOTE 10 -> skills 73 a 80
+  1. Spring Stride (Passive) - Fieldwright
+  2. Expanded Workshop (Active) - Fieldwright / Grim Tinker / Trapmaster
+  3. Reinforced Gears (Active) - Fieldwright / Grim Tinker / Trapmaster
+  4. Damage Ledger (Passive) - General
+  5. Field Triage (Active) - General
+  6. Modular Plate (Active) - General
+  7. Perfect Ledger (Active) - General
+  8. Greatsword Sweep (Active) - Great Knight

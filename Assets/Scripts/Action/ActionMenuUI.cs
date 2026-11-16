@@ -6,6 +6,9 @@ public class ActionMenuUI : MonoBehaviour
 {
     public static ActionMenuUI Instance { get; private set; }
 
+    /// <summary>The side action menu's panel (the battle menu opens at the same place).</summary>
+    public RectTransform SideMenuRect => sideMenuPanel != null ? sideMenuPanel.transform as RectTransform : null;
+
     [Header("Frames Visuais")]
     [Tooltip("O frame visual próprio do Side Action Menu.")]
     [SerializeField] private GameObject sideMenuPanel;
@@ -232,10 +235,13 @@ public class ActionMenuUI : MonoBehaviour
     }
 
     // step +1 = next lower button, -1 = next higher one. The first press from "nothing" picks the top one.
+    // The list wraps around: up from the first (Move) goes to the last (Wait), down from the last goes to the first.
     private static int NextIndex(System.Collections.Generic.List<Button> buttons, int current, int step)
     {
         if (current < 0) return 0;
-        return Mathf.Clamp(current + step, 0, buttons.Count - 1);
+        if (buttons.Count == 0) return -1;
+        int n = buttons.Count;
+        return ((current + step) % n + n) % n;
     }
 
     private static int ReadVertical()

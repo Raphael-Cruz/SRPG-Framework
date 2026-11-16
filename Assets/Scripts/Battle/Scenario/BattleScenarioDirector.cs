@@ -43,6 +43,12 @@ public class BattleScenarioDirector : MonoBehaviour
              "Use it while an ally should look like part of the player's side.")]
     [SerializeField] private bool hideAllyPhase = false;
 
+    [Header("Death events")]
+    [Tooltip("On Unit Death events: seconds after the unit falls before their actions start, so the death animation " +
+             "plays first (the event also waits for the attack in progress to end). The body stays on the field while " +
+             "the event plays.")]
+    [SerializeField] private float deathEventDelay = 1.6f;
+
     [Header("Events")]
     [SerializeField] private List<ScenarioEvent> events = new List<ScenarioEvent>();
 
@@ -50,6 +56,7 @@ public class BattleScenarioDirector : MonoBehaviour
     {
         public ScenarioEvent scenarioEvent;
         public ScenarioPhase phaseAtTrigger;
+        public float firedAt;
     }
 
     private readonly Queue<QueuedEvent> queue = new Queue<QueuedEvent>();
@@ -309,6 +316,22 @@ public class BattleScenarioDirector : MonoBehaviour
     // Manual triggering (code or UnityEvent)
     // ------------------------------------------------------------------
 
+    /// <summary>Quick-save: the indices of the one-shot events that already ran.</summary>
+    public List<int> FiredEventIndices()
+    {
+        var list = new List<int>();
+        for (int i = 0; i < events.Count; i++) if (events[i].executed) list.Add(i);
+        return list;
+    }
+
+    /// <summary>Quick-resume: marks those events as already run (they do not play again).</summary>
+    public void MarkEventsFired(List<int> indices)
+    {
+        if (indices == null) return;
+        foreach (int i in indices)
+            if (i >= 0 && i < events.Count) { events[i].executed = true; events[i].seenAlive = false; }
+    }
+
     public void TriggerEvent(string eventName)
     {
         foreach (ScenarioEvent e in events)
@@ -338,7 +361,7 @@ public class BattleScenarioDirector : MonoBehaviour
         TurnManager.Instance?.PushPause();
         SetInputBlocked(true);
 
-        queue.Enqueue(new QueuedEvent { scenarioEvent = e, phaseAtTrigger = phase });
+        queue.Enqueue(new QueuedEvent { scenarioEvent = e, phaseAtTrigger = phase, firedAt = Time.time });
         RefreshUI(forcePlaying: true);
 
         if (!processing)
@@ -359,6 +382,17 @@ public class BattleScenarioDirector : MonoBehaviour
                 while (CombatPresentationController.Instance != null &&
                        CombatPresentationController.Instance.IsInCombatView)
                     yield return null;
+
+                // A death: let the blow finish and the death animation play before the event (its dialogue) starts.
+                if (item.scenarioEvent.trigger == ScenarioTriggerType.OnUnitDeath)
+                {
+                    float guard = 0f;
+                    while (guard < 10f && CombatPresentationController.Instance != null &&
+                           CombatPresentationController.Instance.IsShowingAttack)
+                    { guard += Time.deltaTime; yield return null; }
+                    while (Time.time < item.firedAt + deathEventDelay)
+                        yield return null;
+                }
 
                 // Actions flagged "Run With Next" start together with the one after
                 // them; the event ends once every started action has finished.
