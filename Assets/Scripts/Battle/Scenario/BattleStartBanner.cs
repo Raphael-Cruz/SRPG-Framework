@@ -8,7 +8,7 @@ using UnityEngine.UI;
 ///   2. a light crosses the logo (only over the logo itself: the logo image is the mask);
 ///   3. it holds, then fades out a bit bigger.
 /// Everything is built by code on its own overlay canvas and removed at the end. Look, sound and timing are in
-/// Resources/UI/BattleStart/BattleStartBanner (BattleStartBannerSettings). It never blocks clicks.
+/// Resources/UI/Battle/BattleStartBanner (BattleStartBannerSettings). It never blocks clicks.
 /// </summary>
 public class BattleStartBanner : MonoBehaviour
 {
@@ -16,7 +16,7 @@ public class BattleStartBanner : MonoBehaviour
     public static IEnumerator Play(float hold = -1f)
     {
         var s = BattleStartBannerSettings.Load();
-        if (s == null) { Debug.LogWarning("[BattleStartBanner] Resources/UI/BattleStart/BattleStartBanner is missing."); yield break; }
+        if (s == null) { Debug.LogWarning("[BattleStartBanner] Resources/UI/Battle/BattleStartBanner is missing."); yield break; }
         var logo = s.LogoFor(LocalizationManager.CurrentLanguage);
         if (logo == null) { Debug.LogWarning("[BattleStartBanner] No logo sprite in the settings."); yield break; }
 

@@ -141,13 +141,17 @@ public class BattleItemUse : MonoBehaviour
         var prefab = Resources.Load<GameObject>(path);
         if (prefab == null) { Debug.LogWarning("[Item] VFX not found in Resources: " + path); return; }
         var fx = Instantiate(prefab, target.transform.position + Vector3.up * 0.02f, Quaternion.identity);
-        Destroy(fx, 6f);   // safety: the effect also removes itself when its particles end
+        Destroy(fx, 3f);   // safety: the effect removes itself after ~2 s when its particles end
     }
 
     public static void Apply(DbItem item, Unit target)
     {
         if (item == null || target == null) return;
         PlayVfx(item, target);
+        // HP items: the target's mini HP bar shows the change live (it starts at the old HP)
+        string fx = (item.useEffect ?? "").ToLowerInvariant();
+        bool hpChange = fx == "heal" || fx == "damage";
+        if (hpChange) MiniHPBarsUI.ShowFor(target);
         switch ((item.useEffect ?? "").ToLowerInvariant())
         {
             case "heal": target.Heal(item.useAmount); break;
@@ -158,5 +162,6 @@ public class BattleItemUse : MonoBehaviour
                 if (target.Status != null) target.Status.RemoveDebuffs(99);
                 break;
         }
+        if (hpChange) MiniHPBarsUI.HideSoon();   // leaves once the bar has finished moving
     }
 }

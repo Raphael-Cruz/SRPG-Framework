@@ -423,7 +423,18 @@ public class Unit : MonoBehaviour
     [SerializeField] private float moveSpeed = 3f;
     [SerializeField] private float rotateSpeed = 10f;
 
-    public float MoveSpeed => moveSpeed;
+    [Tooltip("How much of a bigger grid cell the walking speed follows (moveSpeed was tuned for 1 m tiles). " +
+             "0 = same m/s on any grid, 1 = same tiles/s. 0.35 on 1.4 m tiles = about 14% faster than on 1 m.")]
+    [Range(0f, 1f)] [SerializeField] private float speedFollowsCellSize = 0.35f;
+
+    public float MoveSpeed
+    {
+        get
+        {
+            float cell = GridManager.Instance != null ? GridManager.Instance.CellSize : 1f;
+            return moveSpeed * (1f + (cell - 1f) * speedFollowsCellSize);
+        }
+    }
 
     private IEnumerator AnimateMovementRoutine(List<GridTile> path, GridTile finalTile, Action onCompleted)
     {
@@ -463,7 +474,7 @@ public class Unit : MonoBehaviour
             
             while (Vector3.Distance(transform.position, targetPos) > 0.01f)
             {
-                transform.position = Vector3.MoveTowards(transform.position, targetPos, moveSpeed * Time.deltaTime);
+                transform.position = Vector3.MoveTowards(transform.position, targetPos, MoveSpeed * Time.deltaTime);
                 
                 Vector3 moveDir = (targetPos - transform.position).normalized;
                 if (moveDir != Vector3.zero)

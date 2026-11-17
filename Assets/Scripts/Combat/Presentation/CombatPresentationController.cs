@@ -447,6 +447,7 @@ public class CombatPresentationController : MonoBehaviour
         clonedAttackerVisual = attacker.Visual;          // the real units play the parts
         clonedDefenderVisual = defender.Visual;
         isGridFight = true;
+        MiniHPBarsUI.Show(attacker, defender);           // the two mini HP bars (player side / enemy side)
 
         // both turn to face each other (the defender stays facing the attacker afterwards).
         // Facing has no combat rule (no attack-from-behind bonus), so this is only visual.
@@ -504,6 +505,7 @@ public class CombatPresentationController : MonoBehaviour
         clonedDefenderVisual = null;
         ActiveAttacker = null;
         ActiveDefender = null;
+        MiniHPBarsUI.HideSoon();
         isGridFight = false;
     }
 

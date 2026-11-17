@@ -33,7 +33,7 @@ LOTE 03 -> skills 17 a 24
   7. Death Mark (Active) - Assassin
   8. Viper Strike (Active) - Assassin
 
-LOTE 04 -> skills 25 a 32   (sheet not added yet on 2026-11-16)
+LOTE 04 -> skills 25 a 32
   1. Fleet Footed (Active) - Assassin / Shadowsmith / Swashbuckler
   2. Light Fingers (Active) - Assassin / Shadowsmith / Swashbuckler
   3. Blood Feast (Active) - Berserker
@@ -102,3 +102,150 @@ LOTE 10 -> skills 73 a 80
   6. Modular Plate (Active) - General
   7. Perfect Ledger (Active) - General
   8. Greatsword Sweep (Active) - Great Knight
+
+LOTE 11 -> skills 81 a 88
+  1. Overhead Cleave (Active) - Great Knight
+  2. Booby-Trapped Corpse (Passive) - Grim Tinker
+  3. Chain Reaction (Active) - Grim Tinker
+  4. Gaslight Fog (Active) - Grim Tinker
+  5. Sabotage Gear (Active) - Grim Tinker
+  6. Crippling Shot (Passive) - Headhunter
+  7. Harpoon Arrow (Active) - Headhunter
+  8. Trophy Hunter (Active) - Headhunter
+
+LOTE 12 -> skills 89 a 96
+  1. Eagle Eye (Active) - Headhunter / Ranger / Sniper
+  2. Tracker (Active) - Headhunter / Ranger / Sniper
+  3. Fortify (Active) - Heavy Knight
+  4. Shield Bash (Active) - Heavy Knight
+  5. Desecrated Ground (Active) - Heretic
+  6. Desecrated Harvest (Passive) - Heretic
+  7. Profane Curse (Active) - Heretic
+  8. Fate Tether (Active) - Hexbinder
+
+LOTE 13 -> skills 97 a 104
+  1. Siphon Hex (Passive) - Hexbinder
+  2. Soul Tether (Active) - Hexbinder
+  3. Chanted Liturgy (Passive) - Hierophant
+  4. Grand Liturgy (Active) - Hierophant
+  5. Solemn Decree (Active) - Hierophant
+  6. Aegis of the Faithful (Passive) - High Templar
+  7. Holy Smite (Active) - High Templar
+  8. Judgement Day (Active) - High Templar
+
+LOTE 14 -> skills 105 a 112
+  1. Divine Shield (Active) - High Templar / Inquisitor / Void Prophet
+  2. Holy Fervor (Active) - High Templar / Inquisitor / Void Prophet
+  3. Aura of Retribution (Passive) - Holy Avenger
+  4. Dawn Beacon (Active) - Holy Avenger
+  5. Divine Cleansing (Active) - Holy Avenger
+  6. Righteous Strike (Active) - Holy Avenger
+  7. Precision Shot (Active) - Hunter
+  8. Tracking Mark (Active) - Hunter
+
+LOTE 15 -> skills 113 a 120
+  1. Chains of Condemnation (Active) - Inquisitor
+  2. Final Verdict (Active) - Inquisitor
+  3. Relentless Pursuit (Passive) - Inquisitor
+  4. Hydraulic Anchor (Active) - Iron Fortress
+  5. Immovable Engine (Active) - Iron Fortress
+  6. Rivet Plating (Passive) - Iron Fortress
+  7. Steam Bastion (Active) - Iron Fortress
+  8. Blood Pressure (Passive) - Iron Reaper
+
+LOTE 16 -> skills 121 a 128
+  1. Execution Salvo (Active) - Iron Reaper
+  2. Reaper's Harvest (Active) - Iron Reaper
+  3. Rend Volley (Active) - Iron Reaper
+  4. High-Pressure Boiler (Active) - Iron Reaper / Siege Engineer / Watchwarden
+  5. Quick Release (Active) - Iron Reaper / Siege Engineer / Watchwarden
+  6. Guard Break (Active) - Mercenary
+  7. Hack and Slash (Active) - Mercenary
+  8. Hired Hands (Passive) - Mercenary
+
+LOTE 17 -> skills 129 a 136
+  1. Survivor's Instinct (Passive) - Mercenary
+  2. Hex (Active) - Occultist
+  3. Soul Leech (Active) - Occultist
+  4. Consecrated Blow (Active) - Paladin
+  5. Shield of Faith (Active) - Paladin
+  6. Benediction (Active) - Priest
+  7. Mend (Active) - Priest
+  8. Purge (Active) - Priest
+
+LOTE 18 -> skills 137 a 144
+  1. Steam Censer (Passive) - Priest
+  2. Covering Fire (Active) - Ranger
+  3. Hawkeye Guidance (Passive) - Ranger
+  4. Watcher's Gaze (Active) - Ranger
+  5. Backstab (Active) - Rogue
+  6. Distract (Active) - Rogue
+  7. Fleet Foot (Passive) - Rogue
+  8. Opportunist (Passive) - Rogue
+
+LOTE 19 -> skills 145 a 152
+  1. Soot Screen (Active) - Saboteur
+  2. Tripwire Snare (Active) - Saboteur
+  3. Aura of Grace (Passive) - Saint
+  4. Divine Sanctum (Active) - Saint
+  5. Miracle (Active) - Saint
+  6. Precise Strike (Passive) - Shadowsmith
+  7. Shadow Step (Active) - Shadowsmith
+  8. Spring Blades (Active) - Shadowsmith
+
+LOTE 20 -> skills 153 a 160
+  1. Veil of Night (Active) - Shadowsmith
+  2. Deploy Ballista (Active) - Siege Engineer
+  3. Overpressure Vent (Active) - Siege Engineer
+  4. Pressure Gauge (Passive) - Siege Engineer
+  5. Siege Doctrine (Active) - Siege Engineer
+  6. Perfect Shot (Active) - Sniper
+  7. Piercing Bolt (Active) - Sniper
+  8. Steady Aim (Passive) - Sniper
+
+LOTE 21 -> skills 161 a 168
+  1. Fencer's Lunge (Active) - Squire
+  2. Oath of Service (Passive) - Squire
+  3. Riposte (Passive) - Squire
+  4. Steady Stance (Active) - Squire
+  5. Chain Discharge (Active) - Stormcaller
+  6. Eye of the Storm (Active) - Stormcaller
+  7. Overcharge (Passive) - Stormcaller
+  8. Acrobatic Grace (Passive) - Swashbuckler
+
+LOTE 22 -> skills 169 a 176
+  1. Disarming Flourish (Active) - Swashbuckler
+  2. Grand Flourish (Active) - Swashbuckler
+  3. Shield Wall Stance (Active) - Tanker
+  4. Taunting Roar (Active) - Tanker
+  5. Pilfer (Active) - Thief
+  6. Twin Fang (Active) - Thief
+  7. Kill Box (Active) - Trapmaster
+  8. Perfect Trap (Active) - Trapmaster
+
+LOTE 23 -> skills 177 a 184
+  1. Snap Calculation (Passive) - Trapmaster
+  2. Tripwire Array (Active) - Trapmaster
+  3. Armor Breaker (Active) - Vanguard Master
+  4. Blade Parry & Counter (Active) - Vanguard Master
+  5. Perfect Form (Active) - Vanguard Master
+  6. Precision Mastery (Passive) - Vanguard Master
+  7. Abyssal Communion (Active) - Void Prophet
+  8. Aura of Madness (Active) - Void Prophet
+
+LOTE 24 -> skills 185 a 192
+  1. Pain Communion (Passive) - Void Prophet
+  2. Earthshaker (Active) - War Vanguard
+  3. Pioneer's Banner (Passive) - War Vanguard
+  4. Vanguard's Surge (Active) - War Vanguard
+  5. Battle Hardened (Passive) - Warlord
+  6. Commander's Tempo (Active) - Warlord
+  7. Tactical Cleave (Active) - Warlord
+  8. Axe Whirl (Active) - Warrior
+
+LOTE 25 -> skills 193 a 197   (only cells 1-5 used)
+  1. Brutal Chop (Active) - Warrior
+  2. Brass Rampart (Active) - Watchwarden
+  3. Eternal Vigil (Active) - Watchwarden
+  4. Overwatch Volley (Active) - Watchwarden
+  5. Sentinel's Oath (Passive) - Watchwarden

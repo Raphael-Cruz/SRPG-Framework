@@ -134,6 +134,9 @@ public class UnitMiniPreviewUI : MonoBehaviour
 
     public void Show(Unit unit)
     {
+        // the fight's mini HP bars sit on this spot: never over them during an attack, and they leave first after it
+        if (MiniHPBarsUI.DuringAttack) { Hide(); return; }
+        MiniHPBarsUI.HideNow();
         if (unit == null || unit.Data == null || IsAnyBlockingUIActive())
         {
             Hide();

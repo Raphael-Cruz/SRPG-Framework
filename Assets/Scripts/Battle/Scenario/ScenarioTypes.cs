@@ -77,7 +77,7 @@ public class ScenarioAction
     [Range(0f, 1f)] public float duckLevel = 0.25f;
 
     // ShowBattleStart
-    [Tooltip("Seconds the TO ARMS! logo stays after its impact (look and sound: Resources/UI/BattleStart/BattleStartBanner).")]
+    [Tooltip("Seconds the TO ARMS! logo stays after its impact (look and sound: Resources/UI/Battle/BattleStartBanner).")]
     public float battleStartHold = 1.4f;
 
     // ShowTip

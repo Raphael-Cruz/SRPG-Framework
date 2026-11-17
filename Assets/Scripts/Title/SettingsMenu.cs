@@ -28,8 +28,6 @@ namespace Title
         public AudioClip pressSound;
         [Tooltip("Going back (Q / Esc).")]
         public AudioClip backSound;
-        [Tooltip("Moving up / down (OST/Sounds/navigation).")]
-        public AudioClip navigateSound;
 
         [Header("Colours")]
         public Color textColor = new Color(0.86f, 0.80f, 0.68f, 1f);

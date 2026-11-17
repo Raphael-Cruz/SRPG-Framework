@@ -19,8 +19,9 @@ public class DamageNumbersUI : MonoBehaviour
     private const float Lifetime = 1.1f;
     private const float NormalSize = 3.2f;
     private const float CritSize = 4.6f;
-    private static readonly Color NormalColor = new Color(1f, 0.93f, 0.85f);
-    private static readonly Color CritColor = new Color(1f, 0.82f, 0.2f);
+    // damage is RED; a critical is a brighter, hotter red (and bigger)
+    private static readonly Color NormalColor = new Color(0.92f, 0.12f, 0.1f);
+    private static readonly Color CritColor = new Color(1f, 0.32f, 0.12f);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()

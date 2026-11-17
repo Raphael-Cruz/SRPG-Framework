@@ -73,7 +73,6 @@ namespace Title
         [Range(1f, 1.3f)] public float selectedScale = 1.1f;
         public Color glowColor = new Color(1f, 0.62f, 0.28f, 0.85f);
         public Color disabledColor = new Color(0.42f, 0.39f, 0.35f, 0.45f);
-        public AudioClip moveSound;
         [Tooltip("Played when going back from the menu to PRESS START (OST/Sounds/back-pressed).")]
         public AudioClip backSound;
         [Tooltip("The SETTINGS screen (enables the SETTINGS option).")]

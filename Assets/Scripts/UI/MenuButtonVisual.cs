@@ -116,6 +116,17 @@ public class MenuButtonVisual : MonoBehaviour, IPointerEnterHandler, IPointerExi
         UpdateVisual();
     }
 
+    // the button can be switched off by code while it is lit (e.g. Item after using an item): redraw when that happens
+    private bool lastInteractable = true;
+    private void LateUpdate()
+    {
+        bool now = button == null || button.interactable;
+        if (now == lastInteractable) return;
+        lastInteractable = now;
+        if (!now) { isHovered = false; isSelected = false; isFocused = false; }   // a disabled button holds no focus
+        UpdateVisual();
+    }
+
     /// <summary>Highlights the button from code (glow sprite + a little bigger), like a joystick selection.</summary>
     public void SetFocused(bool on)
     {

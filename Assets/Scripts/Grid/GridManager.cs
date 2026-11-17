@@ -103,6 +103,11 @@ public float CellSize => cellSize;
                     );
 
 
+                // the tile is drawn for a 1 m cell and shrinks itself to 0.9 (GridTile.Awake) for the gap between tiles:
+                // it grows with the cell size keeping that same proportion, so the gap stays the same look
+                Vector3 own = tileObject.transform.localScale;
+                tileObject.transform.localScale = new Vector3(own.x * cellSize, own.y, own.z * cellSize);
+
                 GridTile tile = tileObject.GetComponent<GridTile>();
                 tile.Initialize(x, y);
 

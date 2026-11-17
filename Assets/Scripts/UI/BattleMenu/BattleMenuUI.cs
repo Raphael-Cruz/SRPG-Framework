@@ -64,10 +64,17 @@ public class BattleMenuUI : MonoBehaviour
         if (IsOpen || !CanOpen()) return;
         if (_instance == null)
         {
-            var go = new GameObject("BattleMenuUI");
-            _instance = go.AddComponent<BattleMenuUI>();
-            _instance.Build();
+            // the piece of the BattleScene prefab (editable in the editor); built in code only if it is missing
+            _instance = FindFirstObjectByType<BattleMenuUI>(FindObjectsInactive.Include);
+            if (_instance == null)
+            {
+                var go = new GameObject("BattleMenuUI", typeof(RectTransform));
+                _instance = go.AddComponent<BattleMenuUI>();
+                _instance.BuildHierarchy();
+                DontDestroyOnLoad(go);
+            }
         }
+        _instance.Bind();       // once (it remembers)
         _instance.Show();
     }
 
@@ -99,6 +106,17 @@ public class BattleMenuUI : MonoBehaviour
     CanvasGroup _group, _menuGroup, _condGroup, _askGroup;
     readonly List<TMP_Text> _rows = new List<TMP_Text>();
     RectTransform _glow;
+    readonly List<Image> _plates = new List<Image>();
+    readonly List<Vector3> _plateBaseScale = new List<Vector3>();
+    [Tooltip("Plate of an option that is NOT selected.")]
+    public Sprite plateSprite;
+    [Tooltip("Plate of the SELECTED option (glowing).")]
+    public Sprite selectedPlateSprite;
+    [Tooltip("Scale of the selected option's plate.")]
+    public float selectedScale = 1.06f;
+    [Tooltip("Colour of the selected option's glowing plate (white = the image as drawn; gold by default).")]
+    public Color selectedTint = new Color(1f, 0.78f, 0.38f, 1f);
+    bool _bound;
     TMP_Text _title, _desc, _condText, _askText, _yes, _no;
     RectTransform _askGlow;
 
@@ -108,9 +126,20 @@ public class BattleMenuUI : MonoBehaviour
     static readonly Color Gold = new Color(0.80f, 0.60f, 0.33f, 1f);
     static readonly Color GlowColor = new Color(1f, 0.62f, 0.28f, 0.85f);
 
+    // the menu may be saved ACTIVE in the prefab (while being edited): at play it starts hidden and never blocks clicks
+    void Awake()
+    {
+        if (!Application.isPlaying || IsOpen) return;
+        if (_instance == null) _instance = this;
+        var g = GetComponent<CanvasGroup>();
+        if (g != null) { g.alpha = 0f; g.blocksRaycasts = false; g.interactable = false; }
+        gameObject.SetActive(false);
+    }
+
     void Show()
     {
         IsOpen = true;
+        if (_group != null) { _group.blocksRaycasts = true; _group.interactable = true; }
         _mode = Mode.Menu;
         _sel = 0;
         _inputAt = Time.unscaledTime + 0.15f;     // the click that opened the menu must not choose an option
@@ -143,6 +172,7 @@ public class BattleMenuUI : MonoBehaviour
     void Hide()
     {
         IsOpen = false;
+        if (_group != null) { _group.blocksRaycasts = false; _group.interactable = false; }
         if (InputManager.Instance != null) InputManager.Instance.GameplayBlocked = _blockedBefore;
         gameObject.SetActive(false);
     }
@@ -325,14 +355,17 @@ public class BattleMenuUI : MonoBehaviour
         {
             bool on = i == _sel;
             _rows[i].color = Color.Lerp(_rows[i].color, on ? SelectedColor : TextColor * new Color(0.85f, 0.85f, 0.85f, 1f), k);
-            float s = Mathf.Lerp(_rows[i].rectTransform.localScale.x, on ? 1.1f : 1f, k);
-            _rows[i].rectTransform.localScale = Vector3.one * s;
+            var plate = _plates[i];
+            var want = on ? selectedPlateSprite : plateSprite;
+            if (want != null && plate.sprite != want) plate.sprite = want;
+            plate.color = on ? selectedTint : Color.white;      // the glow of the selected plate in gold
+            // the highlight multiplies the plate's OWN scale (whatever was set in the prefab), never replaces it
+            Vector3 baseScale = i < _plateBaseScale.Count ? _plateBaseScale[i] : Vector3.one;
+            float cur = baseScale.x != 0f ? plate.rectTransform.localScale.x / baseScale.x : 1f;
+            float sc = Mathf.Lerp(cur, on ? selectedScale : 1f, k);
+            plate.rectTransform.localScale = baseScale * sc;
         }
-        if (_sel >= 0 && _sel < _rows.Count)
-        {
-            _glow.anchoredPosition = Vector2.Lerp(_glow.anchoredPosition, _rows[_sel].rectTransform.anchoredPosition, k);
-            _desc.text = Descriptions[_sel].Current;
-        }
+        if (_sel >= 0 && _sel < _rows.Count) _desc.text = Descriptions[_sel].Current;
     }
 
     void RefreshAsk(bool snap)
@@ -394,6 +427,11 @@ public class BattleMenuUI : MonoBehaviour
         var parent = (RectTransform)_frame.parent;
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, center, null, out Vector2 local))
         {
+            // keep the whole panel (with its brush shadow edges) inside the screen
+            Vector2 half = parent.rect.size * 0.5f;
+            float hx = _frame.sizeDelta.x * 0.5f + 30f, hy = _frame.sizeDelta.y * 0.5f + 40f;
+            local.x = Mathf.Clamp(local.x, -half.x + hx, half.x - hx);
+            local.y = Mathf.Clamp(local.y, -half.y + hy, half.y - hy);
             _frame.anchorMin = _frame.anchorMax = new Vector2(0.5f, 0.5f);
             _frame.anchoredPosition = local;
         }
@@ -401,86 +439,224 @@ public class BattleMenuUI : MonoBehaviour
 
     // ------------------------------------------------------------------ build
 
-    void Build()
+    const string Art = "UI/BatlleOptionsMenu/";
+
+    /// <summary>Finds the parts of the menu by name (the prefab in BattleScene, or the code-built fallback).</summary>
+    public void Bind()
     {
+        if (_bound) return;
+        _bound = true;
         var prefab = Resources.Load<GameObject>("UI/SettingsMenu");
         _settingsPrefab = prefab != null ? prefab.GetComponent<Title.SettingsMenu>() : null;
-        Texture2D leftFrame = _settingsPrefab != null ? _settingsPrefab.leftFrame : null;
-        Texture2D rightFrame = _settingsPrefab != null ? _settingsPrefab.rightFrame : null;
-        _font = _settingsPrefab != null ? _settingsPrefab.font : null;
+
+        _group = GetComponent<CanvasGroup>();
+        _menuGroup = Find<CanvasGroup>("Menu");
+        _frame = Find<RectTransform>("Menu/Panel");
+        _title = Find<TMP_Text>("Menu/Panel/Title");
+        _glow = Find<RectTransform>("Menu/Panel/Glow", false);
+        _plates.Clear(); _rows.Clear(); _plateBaseScale.Clear();
+        for (int i = 0; ; i++)
+        {
+            var plate = Find<Image>("Menu/Panel/Plate_" + i, false);
+            if (plate == null) break;
+            _plates.Add(plate);
+            _plateBaseScale.Add(plate.rectTransform.localScale);
+            _rows.Add(plate.GetComponentInChildren<TMP_Text>(true));
+        }
+        _desc = Find<TMP_Text>("Menu/Description");
+        _condGroup = Find<CanvasGroup>("Conditions");
+        _condText = Find<TMP_Text>("Conditions/Frame/Text");
+        _askGroup = Find<CanvasGroup>("Confirm");
+        _askText = Find<TMP_Text>("Confirm/Frame/Question");
+        _askGlow = Find<RectTransform>("Confirm/Frame/Glow");
+        _yes = Find<TMP_Text>("Confirm/Frame/Yes");
+        _no = Find<TMP_Text>("Confirm/Frame/No");
+        if (plateSprite == null && _plates.Count > 0) plateSprite = _plates[0].sprite;
+        FitOptions();
+        LocalizationManager.OnLanguageChanged += OnLanguage;
+        if (_rows.Count != Options.Length) Debug.LogWarning("[BattleMenu] The prefab has " + _rows.Count + " option plates (Plate_0..), the menu has " + Options.Length + " options.");
+    }
+
+    [Tooltip("Gap between option plates as a fraction of a plate's height, when the prefab has only one plate to measure.")]
+    public float plateGap = 0.18f;
+
+    /// <summary>
+    /// Fits the option plates INSIDE the frame's body (the 'OptionsArea' child of Menu/Panel; without it, the body
+    /// of Menu_frame), keeping the size and the spacing set in the prefab and shrinking them all evenly only when they
+    /// do not fit. A plate's scale is turned into its real width / height so its text is never stretched, and every
+    /// option text shrinks to fit its plate.
+    /// </summary>
+    void FitOptions()
+    {
+        if (_plates.Count == 0 || _frame == null) return;
+        int n = _plates.Count;
+
+        // the size of a plate as set in the prefab (scale baked into width / height)
+        var r0 = _plates[0].rectTransform;
+        float w = Mathf.Abs(r0.sizeDelta.x * r0.localScale.x), h = Mathf.Abs(r0.sizeDelta.y * r0.localScale.y);
+        // the spacing set in the prefab: distance between the first and the last plate
+        float gap = h * plateGap;
+        if (n > 1)
+        {
+            float span = Mathf.Abs(_plates[0].rectTransform.anchoredPosition.y - _plates[n - 1].rectTransform.anchoredPosition.y) / (n - 1);
+            if (span > h) gap = span - h;
+        }
+
+        // the area to fill
+        Rect area;
+        var areaRt = _frame.Find("OptionsArea") as RectTransform;
+        if (areaRt != null)
+        {
+            Vector2 c = areaRt.anchoredPosition; Vector2 sz = areaRt.rect.size;
+            area = new Rect(c.x - sz.x * 0.5f, c.y - sz.y * 0.5f, sz.x, sz.y);
+        }
+        else
+        {
+            float k = _frame.rect.height / 1536f;                       // Menu_frame.png body: x 250..785, y 410..1120
+            area = Rect.MinMaxRect((250f - 512f) * k, (768f - 1120f) * k, (785f - 512f) * k, (768f - 410f) * k);
+        }
+
+        float total = n * h + (n - 1) * gap;
+        float fit = Mathf.Min(1f, area.height / Mathf.Max(1f, total), area.width / Mathf.Max(1f, w * selectedScale));
+        w *= fit; h *= fit; gap *= fit; total *= fit;
+
+        float y = area.center.y + total * 0.5f - h * 0.5f;
+        _plateBaseScale.Clear();
+        for (int i = 0; i < n; i++)
+        {
+            var r = _plates[i].rectTransform;
+            // the plate drawing fills the whole button (sliced keeps its gold corners; preserve-aspect would draw it
+            // narrower than the button and the text would spill out of it)
+            var img = _plates[i];
+            img.preserveAspect = false;
+            if (img.sprite != null && img.sprite.border.sqrMagnitude > 0f) img.type = Image.Type.Sliced;
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+            r.localScale = Vector3.one;
+            r.sizeDelta = new Vector2(w, h);
+            r.anchoredPosition = new Vector2(area.center.x, y);
+            y -= h + gap;
+            _plateBaseScale.Add(Vector3.one);
+
+            var t = i < _rows.Count ? _rows[i] : null;
+            if (t == null) continue;
+            var tr = t.rectTransform;
+            tr.localScale = Vector3.one;
+            tr.anchorMin = new Vector2(0.08f, 0.1f); tr.anchorMax = new Vector2(0.92f, 0.9f);
+            tr.offsetMin = tr.offsetMax = Vector2.zero;
+            float max = t.enableAutoSizing ? t.fontSizeMax : t.fontSize;
+            t.enableAutoSizing = true; t.fontSizeMax = max; t.fontSizeMin = Mathf.Max(8f, Mathf.Round(max * 0.35f));
+            t.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+    }
+
+    T Find<T>(string path, bool warn = true) where T : Component
+    {
+        var t = transform.Find(path);
+        var c = t != null ? t.GetComponent<T>() : null;
+        if (c == null && warn) Debug.LogWarning("[BattleMenu] Missing '" + path + "' (" + typeof(T).Name + ") in " + name, this);
+        return c;
+    }
+
+    /// <summary>Builds the whole menu under this object (used once to make the prefab; also the fallback at runtime).
+    /// Everything is an asset (sprites in Resources/UI/BatlleOptionsMenu), so the result can be saved as a prefab.</summary>
+    public void BuildHierarchy()
+    {
+        var prefab = Resources.Load<GameObject>("UI/SettingsMenu");
+        var settings = prefab != null ? prefab.GetComponent<Title.SettingsMenu>() : null;
+        Texture2D rightFrame = settings != null ? settings.rightFrame : null;
+        _font = settings != null ? settings.font : null;
+        plateSprite = Resources.Load<Sprite>(Art + "Button");
+        selectedPlateSprite = Resources.Load<Sprite>(Art + "Button_Glow");
 
         var canvas = gameObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 30000;
         var scaler = gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 1f;
         gameObject.AddComponent<GraphicRaycaster>();
-        _group = gameObject.AddComponent<CanvasGroup>();
+        var group = gameObject.AddComponent<CanvasGroup>();
         var root = (RectTransform)transform;
+        Stretch(root);
 
-        // dim behind (also keeps clicks off the battlefield while the menu is open)
         var dim = NewImage("Dim", root, new Color(0f, 0f, 0f, 0.35f));
         Stretch(dim.rectTransform);
         dim.raycastTarget = true;
 
-        // ---- the menu: the Settings screen's left frame
-        _menuGroup = NewGroup("Menu", root);
-        float fh = 700f, fw = fh * (leftFrame != null ? leftFrame.width / (float)leftFrame.height : 0.49f);
-        var frame = NewRaw("Frame", (RectTransform)_menuGroup.transform, leftFrame, Color.white);
-        _frame = frame.rectTransform;
-        _frame.anchorMin = _frame.anchorMax = new Vector2(0f, 0.5f);
-        _frame.sizeDelta = new Vector2(fw, fh); _frame.anchoredPosition = new Vector2(460f, 0f);
-        float cx = fw * 0.035f;     // the panel drawn in the texture sits a little right of its centre
+        // ---- the menu: the Menu_frame art (red cloth, gems), a title in its top box, one plate per option in its body
+        var menu = NewGroup("Menu", root);
+        var panel = NewRect("Panel", (RectTransform)menu.transform);
+        panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
+        const float fh = 700f, k = fh / 1536f;                         // Menu_frame.png is 1024 x 1536
+        panel.sizeDelta = new Vector2(1024f * k, fh);
+        panel.anchoredPosition = new Vector2(560f, 0f);
 
-        _title = NewText("Title", _frame, 34, HeaderColor, TextAlignmentOptions.Center);
-        Place(_title.rectTransform, new Vector2(cx, fh * 0.262f), new Vector2(fw * 0.6f, 50f));
+        var frame = NewImage("Frame", panel, Color.white);
+        frame.sprite = Resources.Load<Sprite>(Art + "Menu_frame");
+        frame.preserveAspect = true;
+        Stretch(frame.rectTransform);
 
-        _glow = NewRaw("Glow", _frame, GlowTexture(), GlowColor).rectTransform;
-        _glow.sizeDelta = new Vector2(fw * 0.62f, 64f);
+        // title box of the frame: x 240..795, y 245..350 (image pixels, top-left origin)
+        var title = NewText("Title", panel, 38, HeaderColor, TextAlignmentOptions.Center);
+        PlacePx(title.rectTransform, new Rect(250, 245, 525, 105), k);
+        title.characterSpacing = 14f;
+
+        // the body area the option plates are fitted into (FitOptions): editable in the prefab
+        var optionsArea = NewRect("OptionsArea", panel);
+        PlacePx(optionsArea, new Rect(250, 410, 535, 710), k);
+
+        // option plates in the body box (x 240..795, y 400..1130)
 
         for (int i = 0; i < Options.Length; i++)
         {
-            var t = NewText("Option_" + i, _frame, 30, TextColor, TextAlignmentOptions.Center);
-            Place(t.rectTransform, new Vector2(cx, fh * 0.15f - i * 64f), new Vector2(fw * 0.62f, 56f));
-            t.enableAutoSizing = true; t.fontSizeMin = 18; t.fontSizeMax = 30;
-            _rows.Add(t);
+            var plate = NewImage("Plate_" + i, panel, Color.white);
+            plate.sprite = plateSprite; plate.type = Image.Type.Sliced; plate.pixelsPerUnitMultiplier = 1.6f;
+            PlacePx(plate.rectTransform, new Rect(262, 450 + i * 140, 500, 118), k);
+            var t = NewText("Option_" + i, plate.rectTransform, 28, TextColor, TextAlignmentOptions.Center);
+            Fill(t.rectTransform, 0.08f, 0.08f, 0.92f, 0.92f);
         }
 
-        _desc = NewText("Description", root, 26, TextColor, TextAlignmentOptions.Center);
-        _desc.rectTransform.SetParent(_menuGroup.transform, false);
-        var drt = _desc.rectTransform;
+        var desc = NewText("Description", root, 26, TextColor, TextAlignmentOptions.Center);
+        desc.rectTransform.SetParent(menu.transform, false);
+        var drt = desc.rectTransform;
         drt.anchorMin = drt.anchorMax = new Vector2(0.5f, 0f);
         drt.sizeDelta = new Vector2(1400f, 50f); drt.anchoredPosition = new Vector2(0f, 70f);
-        _desc.fontStyle = FontStyles.Italic;
+        desc.fontStyle = FontStyles.Italic;
 
-        // ---- conditions: the right frame
-        _condGroup = NewGroup("Conditions", root);
-        var cf = NewRaw("Frame", (RectTransform)_condGroup.transform, rightFrame, Color.white).rectTransform;
+        // ---- conditions: the Settings screen's right frame
+        var cond = NewGroup("Conditions", root);
+        var cf = NewRaw("Frame", (RectTransform)cond.transform, rightFrame, Color.white).rectTransform;
         float ch = 620f, cw = ch * (rightFrame != null ? rightFrame.width / (float)rightFrame.height : 1.4f);
         cf.sizeDelta = new Vector2(cw, ch);
-        _condText = NewText("Text", cf, 30, TextColor, TextAlignmentOptions.TopLeft);
-        Place(_condText.rectTransform, new Vector2(0f, -10f), new Vector2(cw * 0.66f, ch * 0.6f));
-        _condText.textWrappingMode = TextWrappingModes.Normal;
-        _condText.lineSpacing = 8f;
+        var condText = NewText("Text", cf, 30, TextColor, TextAlignmentOptions.TopLeft);
+        Place(condText.rectTransform, new Vector2(0f, -10f), new Vector2(cw * 0.66f, ch * 0.6f));
+        condText.textWrappingMode = TextWrappingModes.Normal;
+        condText.lineSpacing = 8f;
 
         // ---- confirm prompt
-        _askGroup = NewGroup("Confirm", root);
-        var af = NewRaw("Frame", (RectTransform)_askGroup.transform, rightFrame, Color.white).rectTransform;
+        var ask = NewGroup("Confirm", root);
+        var af = NewRaw("Frame", (RectTransform)ask.transform, rightFrame, Color.white).rectTransform;
         float ah = 380f, aw = ah * (rightFrame != null ? rightFrame.width / (float)rightFrame.height : 1.4f);
         af.sizeDelta = new Vector2(aw, ah);
-        _askText = NewText("Question", af, 32, HeaderColor, TextAlignmentOptions.Center);
-        Place(_askText.rectTransform, new Vector2(0f, 40f), new Vector2(aw * 0.7f, 110f));
-        _askText.textWrappingMode = TextWrappingModes.Normal;
-        _askGlow = NewRaw("Glow", af, GlowTexture(), GlowColor).rectTransform;
-        _askGlow.sizeDelta = new Vector2(220f, 64f);
-        _yes = NewText("Yes", af, 32, TextColor, TextAlignmentOptions.Center);
-        Place(_yes.rectTransform, new Vector2(-130f, -60f), new Vector2(200f, 56f));
-        _no = NewText("No", af, 32, TextColor, TextAlignmentOptions.Center);
-        Place(_no.rectTransform, new Vector2(130f, -60f), new Vector2(200f, 56f));
+        var q = NewText("Question", af, 32, HeaderColor, TextAlignmentOptions.Center);
+        Place(q.rectTransform, new Vector2(0f, 40f), new Vector2(aw * 0.7f, 110f));
+        q.textWrappingMode = TextWrappingModes.Normal;
+        var askGlow = NewImage("Glow", af, GlowColor); askGlow.sprite = Resources.Load<Sprite>(Art + "Glow");
+        askGlow.rectTransform.sizeDelta = new Vector2(220f, 64f);
+        var yes = NewText("Yes", af, 32, TextColor, TextAlignmentOptions.Center);
+        Place(yes.rectTransform, new Vector2(-130f, -60f), new Vector2(200f, 56f));
+        var no = NewText("No", af, 32, TextColor, TextAlignmentOptions.Center);
+        Place(no.rectTransform, new Vector2(130f, -60f), new Vector2(200f, 56f));
+        cond.gameObject.SetActive(false); ask.gameObject.SetActive(false);
 
-        _group.alpha = 0f;
-        LocalizationManager.OnLanguageChanged += OnLanguage;
-        DontDestroyOnLoad(gameObject);   // never left behind by a scene change mid-menu; hidden when not used
+        group.alpha = 0f;
         gameObject.SetActive(false);
+    }
+
+    // a rect given in Menu_frame.png pixels (top-left origin) -> inside the Panel (centre origin)
+    static void PlacePx(RectTransform r, Rect px, float k)
+    {
+        r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+        r.sizeDelta = new Vector2(px.width, px.height) * k;
+        r.anchoredPosition = new Vector2(px.center.x - 512f, 768f - px.center.y) * k;
     }
 
     void OnDestroy() { LocalizationManager.OnLanguageChanged -= OnLanguage; if (_instance == this) { _instance = null; IsOpen = false; } }
@@ -492,6 +668,18 @@ public class BattleMenuUI : MonoBehaviour
         go.transform.SetParent(parent, false);
         Stretch((RectTransform)go.transform);
         return go.AddComponent<CanvasGroup>();
+    }
+
+    static RectTransform NewRect(string name, RectTransform parent)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        return (RectTransform)go.transform;
+    }
+
+    static void Fill(RectTransform r, float x0, float y0, float x1, float y1)
+    {
+        r.anchorMin = new Vector2(x0, y0); r.anchorMax = new Vector2(x1, y1); r.offsetMin = r.offsetMax = Vector2.zero;
     }
 
     static Image NewImage(string name, RectTransform parent, Color c)
@@ -525,20 +713,4 @@ public class BattleMenuUI : MonoBehaviour
     static void Stretch(RectTransform rt) { rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero; }
     static void Place(RectTransform rt, Vector2 pos, Vector2 size) { rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.sizeDelta = size; rt.anchoredPosition = pos; }
 
-    static Texture2D _glowTex;
-    static Texture2D GlowTexture()
-    {
-        if (_glowTex != null) return _glowTex;
-        const int w = 128, h = 32;
-        _glowTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                float dx = (x - w * 0.5f) / (w * 0.5f), dy = (y - h * 0.5f) / (h * 0.5f);
-                float a = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx * 0.9f + dy * dy));
-                _glowTex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
-            }
-        _glowTex.Apply();
-        return _glowTex;
-    }
 }

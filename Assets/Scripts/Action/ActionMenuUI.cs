@@ -213,6 +213,13 @@ public class ActionMenuUI : MonoBehaviour
             var v = buttons[i] != null ? buttons[i].GetComponent<MenuButtonVisual>() : null;
             if (v != null) v.SetFocused(i == menuIndex);
         }
+        // buttons that left the list (disabled / hidden) keep no focus glow
+        foreach (Button b in new[] { moveButton, attackButton, skillButton, itemButton, waitButton })
+        {
+            if (b == null || buttons.Contains(b)) continue;
+            var v = b.GetComponent<MenuButtonVisual>();
+            if (v != null) v.SetFocused(false);
+        }
 
         // Never confirm on the same frame the menu opened (that Enter belonged to the grid).
         if (menuIndex >= 0 && Time.frameCount > shownFrame && ConfirmPressed())

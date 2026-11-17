@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// Look and timing of the "TO ARMS!" battle start banner (BattleStartBanner).
-/// The asset lives in Resources/UI/BattleStart/BattleStartBanner so it also works in the built game.
+/// The asset lives in Resources/UI/Battle/BattleStartBanner so it also works in the built game.
 /// </summary>
 [CreateAssetMenu(menuName = "Battle/Battle Start Banner", fileName = "BattleStartBanner")]
 public class BattleStartBannerSettings : ScriptableObject
@@ -45,6 +45,8 @@ public class BattleStartBannerSettings : ScriptableObject
     public Sprite LogoFor(GameLanguage language) =>
         language == GameLanguage.Portuguese && logoPortuguese != null ? logoPortuguese : logoEnglish;
 
+    // Resources/UI/Battle/BattleStartBanner (the old folder UI/BattleStart still works)
     public static BattleStartBannerSettings Load() =>
-        Resources.Load<BattleStartBannerSettings>("UI/BattleStart/BattleStartBanner");
+        Resources.Load<BattleStartBannerSettings>("UI/Battle/BattleStartBanner")
+        ?? Resources.Load<BattleStartBannerSettings>("UI/BattleStart/BattleStartBanner");
 }
