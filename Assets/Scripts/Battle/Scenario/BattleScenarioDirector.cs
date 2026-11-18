@@ -390,6 +390,10 @@ public class BattleScenarioDirector : MonoBehaviour
                     while (guard < 10f && CombatPresentationController.Instance != null &&
                            CombatPresentationController.Instance.IsShowingAttack)
                     { guard += Time.deltaTime; yield return null; }
+                    // the death animation and the blood are shown first (Unit holds the turn meanwhile)
+                    guard = 0f;
+                    while (guard < 10f && TurnManager.Instance != null && TurnManager.Instance.DeathInProgress)
+                    { guard += Time.deltaTime; yield return null; }
                     while (Time.time < item.firedAt + deathEventDelay)
                         yield return null;
                 }

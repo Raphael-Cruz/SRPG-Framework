@@ -1,5 +1,5 @@
 SKILL ICON SPRITESHEETS - which skill is in which cell
-Sheets: Assets/Resources/SkillsIcons/loteN.png (2 rows x 4 columns, read left to right, top row first).
+Sheets: Assets/Art/UI/Icons/Skills/Sheets/loteN.png (2 rows x 4 columns, read left to right, top row first).
 Cell order: 1 2 3 4 (top row), 5 6 7 8 (bottom row).
 (Reference given by the user on 2026-11-16, matching Docs/SkillIcons.csv order.)
 

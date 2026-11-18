@@ -42,6 +42,20 @@ public class AttackTargetSelector : MonoBehaviour
         }
 
 
+        // nearest first (grid distance, then real distance): the first target is the closest enemy in range
+        if (attacker != null && attacker.CurrentTile != null)
+        {
+            GridTile from = attacker.CurrentTile;
+            Vector3 at = attacker.transform.position;
+            validTargets.Sort((a, b) =>
+            {
+                int da = a.CurrentTile != null ? Mathf.Abs(a.CurrentTile.X - from.X) + Mathf.Abs(a.CurrentTile.Y - from.Y) : int.MaxValue;
+                int db = b.CurrentTile != null ? Mathf.Abs(b.CurrentTile.X - from.X) + Mathf.Abs(b.CurrentTile.Y - from.Y) : int.MaxValue;
+                if (da != db) return da.CompareTo(db);
+                return (a.transform.position - at).sqrMagnitude.CompareTo((b.transform.position - at).sqrMagnitude);
+            });
+        }
+
         if(validTargets.Count > 0)
         {
             currentTarget = validTargets[0];

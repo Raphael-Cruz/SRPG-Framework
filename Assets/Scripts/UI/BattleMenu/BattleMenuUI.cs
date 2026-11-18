@@ -147,6 +147,8 @@ public class BattleMenuUI : MonoBehaviour
         gameObject.SetActive(true);
         PlaceLikeSideMenu();
         Relabel();
+        // always back to the options list (it was hidden if the menu closed from a question, e.g. End Turn > Yes)
+        _menuGroup.gameObject.SetActive(true);
         _menuGroup.alpha = 1f; _condGroup.alpha = 0f; _askGroup.alpha = 0f;
         _condGroup.gameObject.SetActive(false); _askGroup.gameObject.SetActive(false);
         RefreshRows(true);

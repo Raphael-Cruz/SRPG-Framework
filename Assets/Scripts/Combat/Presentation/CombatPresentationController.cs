@@ -335,13 +335,32 @@ public class CombatPresentationController : MonoBehaviour
     }
 
     private bool pendingMiss;
+    private bool missSoundPlayed;
+
+    [Header("Miss")]
+    [Tooltip("Played when ANY attack misses (the weapon / arrow cutting the air).")]
+    [SerializeField] private AudioClip missSound;
+    [Range(0f, 1f)] [SerializeField] private float missSoundVolume = 1f;
 
     /// <summary>The coming attack misses: the hit events do not make the defender react.</summary>
-    public void SetMiss(bool miss) { pendingMiss = miss; }
+    public void SetMiss(bool miss) { pendingMiss = miss; missSoundPlayed = false; }
+
+    // 2D, at the camera that is showing the fight
+    private void PlaySfx(AudioClip clip, float volume)
+    {
+        if (clip == null) return;
+        Camera cam = isInCombatView ? combatCamera : Camera.main;
+        Vector3 at = cam != null ? cam.transform.position : Vector3.zero;
+        AudioManager.PlayAt(clip, at, volume, AudioCategory.SFX, 0f);
+    }
 
     private void PlayImpact(float intensity)
     {
-        if (pendingMiss) return;            // missed: no flinch, no shake, no hit sound
+        if (pendingMiss)                    // missed: no flinch, no shake; only the swoosh (once per attack)
+        {
+            if (!missSoundPlayed) { missSoundPlayed = true; PlaySfx(missSound, missSoundVolume); }
+            return;
+        }
         ImpactProfile profile = CurrentProfile();
 
         if (profile == null) return;
@@ -364,13 +383,21 @@ public class CombatPresentationController : MonoBehaviour
             CameraController.Instance.Shake(profile.shakeAmplitude * k * gridShakeStrength, profile.shakeDuration, profile.shakeFrequency);
         }
 
-        // 3) Sound (2D, at the camera that is showing the fight)
-        if (profile.hitSound != null)
+        // 3) Sound: the attacker's own hit sounds (all together: weapon + flesh), else the profile's
+        UnitData data = ActiveAttacker != null ? ActiveAttacker.Data : null;
+        bool own = false;
+        if (data != null && data.HitSounds != null)
+            foreach (AudioClip clip in data.HitSounds)
+                if (clip != null) { PlaySfx(clip, data.HitSoundVolume); own = true; }
+        // no sounds of its own: the default of its damage type (Resources/Audio/HitSounds), else the profile's
+        if (!own && data != null)
         {
-            Camera cam = isInCombatView ? combatCamera : Camera.main;
-            Vector3 at = cam != null ? cam.transform.position : Vector3.zero;
-            AudioManager.PlayAt(profile.hitSound, at, profile.hitSoundVolume, AudioCategory.SFX, 0f);
+            AudioClip[] byType = HitSounds.For(data.AttackDamageType, out float typeVolume);
+            if (byType != null)
+                foreach (AudioClip clip in byType)
+                    if (clip != null) { PlaySfx(clip, typeVolume); own = true; }
         }
+        if (!own) PlaySfx(profile.hitSound, profile.hitSoundVolume);
     }
 
     // When the DEFENDER feels the hit. Starts profile.defenderReactionDelay
@@ -511,7 +538,7 @@ public class CombatPresentationController : MonoBehaviour
 
     public void TriggerDefenderDeathAnimation()
     {
-        if (clonedDefenderVisual != null)
+        if (clonedDefenderVisual != null && !GameDifficulty.DefeatIsWithdraw(ActiveDefender))
             clonedDefenderVisual.TriggerDeath();
     }
 

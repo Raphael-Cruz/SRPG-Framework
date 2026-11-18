@@ -213,6 +213,7 @@ public class UnitVisual : MonoBehaviour
     // the controller has no such trigger: it simply does nothing.
     public void TriggerHit()
     {
+        if (isDead) return;                 // the killing blow: the death animation plays, not the hit reaction
         if (animator == null || string.IsNullOrEmpty(hitTriggerName)) return;
 
         foreach (AnimatorControllerParameter p in animator.parameters)
@@ -390,13 +391,59 @@ public class UnitVisual : MonoBehaviour
     }
 
 
+    private bool isDead;
+    public bool IsDead => isDead;
+
+    // Plays the death animation and keeps it: the hit reaction of the same blow (and any other trigger) is
+    // dropped, because "Impact" is also an Any State transition and would interrupt the fall back to Idle.
     public void TriggerDeath()
     {
-        if (animator != null)
+        isDead = true;
+        if (animator == null) return;
+
+        ClearPendingTriggers();
+        RememberStateBeforeTrigger();
+        bool hasTrigger = false;
+        foreach (AnimatorControllerParameter p in animator.parameters)
+            if (p.name == deathTriggerName && p.type == AnimatorControllerParameterType.Trigger) { hasTrigger = true; break; }
+
+        if (hasTrigger)
         {
-            RememberStateBeforeTrigger();
             animator.SetTrigger(deathTriggerName);
+            StartCoroutine(EnsureDeathPlays());     // safety net: a state that holds the trigger can't keep it standing
+            return;
         }
+
+        // a controller without the Death1 trigger: go straight to its death state
+        if (!CrossFadeToDeathState())
+            Debug.LogWarning($"[UnitVisual] '{name}' has no '{deathTriggerName}' trigger nor a Death state.", this);
+    }
+
+    [Tooltip("Name of the death state in the Animator, used when the Death1 trigger does not start it. Empty = tries Death, death, Sword And Shield Death, Death1, Die.")]
+    [SerializeField] private string deathStateName = "";
+
+    private bool CrossFadeToDeathState()
+    {
+        var names = string.IsNullOrEmpty(deathStateName)
+            ? new[] { "Death", "death", "Sword And Shield Death", "Death1", "Die" }
+            : new[] { deathStateName };
+        foreach (string state in names)
+        {
+            int hash = Animator.StringToHash(state);
+            if (animator.HasState(0, hash)) { animator.CrossFadeInFixedTime(hash, 0.15f, 0); return true; }
+        }
+        return false;
+    }
+
+    // 0.35 s after the trigger the body must be falling: if it is still in a looping state (idle / walk) and not
+    // on its way somewhere, it goes straight into the death state.
+    private IEnumerator EnsureDeathPlays()
+    {
+        yield return new WaitForSeconds(0.35f);
+        if (animator == null || animator.IsInTransition(0)) yield break;
+        if (!animator.GetCurrentAnimatorStateInfo(0).loop) yield break;     // the fall (or the hit reaction) is playing
+        animator.ResetTrigger(deathTriggerName);
+        CrossFadeToDeathState();
     }
 
     // Called once when the unit spends its movement/action this turn, and

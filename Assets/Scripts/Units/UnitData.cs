@@ -228,6 +228,11 @@ public class UnitData : ScriptableObject
              "Unidades a distancia nunca avancam. Vazio = comportamento antigo (ImpactProfile).")]
     public AttackPresentation StandardAttack;
 
+    [Tooltip("Sons do golpe QUANDO ESTA unidade acerta (tocam todos juntos, ex.: som do machado + impacto na carne). " +
+             "Vazio = usa o som do ImpactProfile.")]
+    public AudioClip[] HitSounds;
+    [Range(0f, 1f)] public float HitSoundVolume = 1f;
+
     [Tooltip("Chance (0-100) de contra-atacar quando atacado corpo a corpo, sem precisar da skill. 0 = só contra-ataca com a skill Counter Attack.")]
     [Range(0, 100)]
     public int CounterChance = 0;

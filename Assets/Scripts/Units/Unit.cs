@@ -188,6 +188,24 @@ public class Unit : MonoBehaviour
     private void OnDestroy()
     {
         InitiativeOrderSystem.Instance?.Unregister(this);
+        ReleaseTurnHold();              // safety: a body removed early never leaves the turn waiting
+    }
+
+    // the turn flow waits while this unit's death (animation + blood) is shown
+    private bool holdingTurn;
+
+    private void HoldTurn()
+    {
+        if (holdingTurn || TurnManager.Instance == null) return;
+        holdingTurn = true;
+        TurnManager.Instance.HoldForDeath();
+    }
+
+    private void ReleaseTurnHold()
+    {
+        if (!holdingTurn) return;
+        holdingTurn = false;
+        if (TurnManager.Instance != null) TurnManager.Instance.ReleaseDeath();
     }
 
     public void SetCurrentTile(GridTile tile)
@@ -594,6 +612,9 @@ public class Unit : MonoBehaviour
     {
         Debug.Log($"{name} died");
 
+        // the death is shown first: the turn / phase does not move on (no banner, no dialogue) until it is
+        HoldTurn();
+
         if (currentTile != null)
         {
             currentTile.ClearOccupant();
@@ -620,20 +641,39 @@ public class Unit : MonoBehaviour
 
     private IEnumerator DieRoutine()
     {
-        // Play death animation
-        visual?.TriggerDeath();
+        // a playable character on Rookie (or in a battle where nobody dies): no death animation, no blood,
+        // it just withdraws in a fade after the hit reaction
+        if (GameDifficulty.DefeatIsWithdraw(this))
+        {
+            yield return new WaitForSeconds(0.7f);
+            yield return DeathAftermath.FadeBody(this, 1.2f);
+            BattleManager.Instance?.CheckBattleEnd();
+            ReleaseTurnHold();
+            Destroy(gameObject);
+            yield break;
+        }
 
-        // Wait for animation to finish + 1 second (adjust time as needed for your specific animation length)
+        // 1) the death animation, right away (nothing else moves on meanwhile)
+        visual?.TriggerDeath();
         yield return new WaitForSeconds(2.5f);
 
-        // a death event (dialogue) of the BattleScenarioDirector is playing: the body stays until it ends
+        // 2) the body lies on the ground: blood spreads under it (the stain stays; the tile was freed in Die())
+        const float bloodSeconds = 1.4f;
+        DeathAftermath.SpreadBlood(this, bloodSeconds);
+        yield return new WaitForSeconds(bloodSeconds * 0.8f);
+
+        // 3) the death has been shown: the battle may end, the turn moves on, a death dialogue may start
+        BattleManager.Instance?.CheckBattleEnd();
+        ReleaseTurnHold();
+
+        // a death event (dialogue) of the BattleScenarioDirector is playing: the body stays in its blood until it ends
+        yield return null;
         var director = FindFirstObjectByType<BattleScenarioDirector>();
         float hold = 0f;
         while (director != null && director.IsPlaying && hold < 120f) { hold += Time.deltaTime; yield return null; }
 
-        BattleManager.Instance?.CheckBattleEnd();
-        
-        // Use Destroy instead of SetActive(false) to fully remove the unit
+        // 4) the body fades out; the stain stays
+        yield return DeathAftermath.FadeBody(this, 1f);
         Destroy(gameObject);
     }
 }

@@ -18,6 +18,17 @@ public class MouseSelector : MonoBehaviour
 
     public GridTile CurrentTile => currentTile;
 
+    public static MouseSelector Instance { get; private set; }
+
+    /// <summary>Puts the keyboard cursor (the tile selector) on a tile, e.g. on the nearest enemy when an attack
+    /// starts. The camera follows it like any cursor move.</summary>
+    public void PlaceCursorOn(GridTile tile)
+    {
+        if (tile == null) return;
+        cursorMode = true;
+        SetCursorTile(tile);
+    }
+
 
     // Keyboard / gamepad cursor: W A S D, D-pad or left stick move it (relative to the camera),
     // Enter / South confirms. Moving the mouse hands control back to the mouse.
@@ -26,6 +37,7 @@ public class MouseSelector : MonoBehaviour
 
     private void OnEnable()
     {
+        Instance = this;
         if (InputManager.Instance != null)
             InputManager.Instance.ConfirmPressed += HandleCursorConfirm;
     }
@@ -240,9 +252,20 @@ public class MouseSelector : MonoBehaviour
     }
 
 
+    // The turn belongs to the AI (an Enemy / Ally unit) or a death is being shown: the player's clicks and
+    // confirms do nothing on the battlefield.
+    private static bool NotPlayersTurn()
+    {
+        var tm = TurnManager.Instance;
+        if (tm == null) return false;
+        if (tm.DeathInProgress) return true;
+        return tm.CurrentUnit != null && !tm.CurrentUnit.IsPlayerControlled;
+    }
+
     private void HandleClick()
     {
         if (BattleMenuUI.IsOpen) return;
+        if (NotPlayersTurn()) return;
         // an attack is playing: nothing can be selected, moved or confirmed until it ends
         if (UnitActionController.Instance != null && UnitActionController.Instance.State == UnitActionState.Acting) return;
 

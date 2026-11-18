@@ -52,6 +52,27 @@ public class TurnManager : MonoBehaviour
         }
     }
 
+    // --- Death hold ------------------------------------------------------
+    // A unit's death (its animation and the blood) is shown BEFORE the turn moves on: while any death holds,
+    // AdvanceTurn waits (no turn / phase change, no phase banner or dialogue), and runs once the last one ends.
+    private int deathHolds;
+    private bool advancePending;
+
+    public bool DeathInProgress => deathHolds > 0;
+
+    public void HoldForDeath() { deathHolds++; }
+
+    public void ReleaseDeath()
+    {
+        if (deathHolds == 0) return;
+        deathHolds--;
+        if (deathHolds == 0 && advancePending)
+        {
+            advancePending = false;
+            AdvanceTurn();
+        }
+    }
+
     private void RunWhenResumed(Action next)
     {
         if (IsPaused)
@@ -113,6 +134,8 @@ public class TurnManager : MonoBehaviour
 
     public void AdvanceTurn()
     {
+        if (deathHolds > 0) { advancePending = true; return; }   // a death is being shown: the turn waits for it
+
         currentIndex++;
 
         while (currentIndex < turnOrder.Count &&

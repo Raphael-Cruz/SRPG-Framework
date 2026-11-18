@@ -30,6 +30,11 @@ public class BattleManager : MonoBehaviour
     [Tooltip("Lista de condições para o jogador perder. Se QUALQUER UMA for atingida, é Derrota.")]
     public System.Collections.Generic.List<BattleCondition> lossConditions;
 
+    [Header("Defeated playable characters")]
+    [Tooltip("Nesta batalha nenhum personagem jogável morre: ao cair, ele só some em fade (sem animação de morte, " +
+             "sem sangue), em qualquer dificuldade. Desligado: segue a dificuldade (Rookie = só fade; Veteran = morte).")]
+    public bool playersOnlyWithdraw = false;
+
     public BattleState State { get; private set; } = BattleState.Preparing;
 
     public event Action<BattleState> OnBattleStateChanged;

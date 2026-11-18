@@ -1,0 +1,214 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// What happens to a body after its death animation: a pool of blood spreads under it, then the body fades out.
+/// The stain stays on the ground (its own object, not a child of the unit, no collider, never an occupant of a tile).
+///
+/// Build-safe: the blood material and the transparent "fade" templates live in Resources/Effects/Death, so their
+/// shader variants are always in the build. A fading material is a clone of the template with only the base
+/// texture/colour copied (the exact variant of the template, nothing that could be stripped).
+/// </summary>
+public static class DeathAftermath
+{
+    const string Folder = "Effects/Death/";
+    static Material _blood, _fadeLit, _fadeSimple;
+    static Transform _stainRoot;
+
+    static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
+    static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+    static readonly int MainTex = Shader.PropertyToID("_MainTex");
+    static readonly int Color_ = Shader.PropertyToID("_Color");
+
+    // --- blood -------------------------------------------------------------------------------------------------
+
+    /// <summary>Spreads a pool of blood under the body (grows over 'seconds'). Returns the stain.</summary>
+    public static GameObject SpreadBlood(Unit unit, float seconds = 1.4f)
+    {
+        if (unit == null) return null;
+        if (_blood == null) _blood = Resources.Load<Material>(Folder + "BloodPool");
+        if (_blood == null) { Debug.LogWarning("[DeathAftermath] Missing Resources/" + Folder + "BloodPool.mat"); return null; }
+
+        // where the body lies: the centre of its meshes (the fall moves it away from the unit's root)
+        Vector3 c = unit.transform.position;
+        bool any = false; Bounds b = default;
+        foreach (var r in unit.GetComponentsInChildren<Renderer>())
+        {
+            if (!(r is SkinnedMeshRenderer || r is MeshRenderer) || !r.enabled) continue;
+            if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+        }
+        if (any) { c.x = b.center.x; c.z = b.center.z; }
+
+        Vector3 pos = new Vector3(c.x, unit.transform.position.y, c.z);
+        if (GroundY(pos, out float gy)) pos.y = gy;
+
+        float cell = GridManager.Instance != null ? GridManager.Instance.CellSize : 1f;
+        float size = cell * Random.Range(1.9f, 2.2f);       // the pool texture is mostly empty around the blood
+
+        var go = new GameObject("BloodStain_" + unit.name);
+        if (unit.gameObject.scene.IsValid()) SceneManager.MoveGameObjectToScene(go, unit.gameObject.scene);
+        go.transform.SetParent(StainRoot(unit), true);
+        go.transform.SetPositionAndRotation(pos, Quaternion.identity);
+        go.transform.localScale = Vector3.one;
+
+        var mf = go.AddComponent<MeshFilter>();
+        var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = _blood;
+        mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = true;
+        mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+
+        var grow = go.AddComponent<BloodGrow>();
+        grow.Init(mf, new Vector2(size * Random.Range(0.9f, 1.1f), size), Random.Range(0f, 360f), seconds);
+        return go;
+    }
+
+    static Transform StainRoot(Unit unit)
+    {
+        if (_stainRoot != null && _stainRoot.gameObject.scene == unit.gameObject.scene) return _stainRoot;
+        var root = new GameObject("BloodStains");
+        if (unit.gameObject.scene.IsValid()) SceneManager.MoveGameObjectToScene(root, unit.gameObject.scene);
+        _stainRoot = root.transform;
+        return _stainRoot;
+    }
+
+    /// <summary>The height of the real ground (terrain, or the level's floor meshes) at a point: never the grid
+    /// tiles (their colliders float above the ground), the units, or triggers.</summary>
+    public static bool GroundY(Vector3 p, out float y)
+    {
+        // the nearest real surface (terrain collider or a floor mesh: a bridge, stones over the terrain)
+        y = p.y;
+        float best = float.MaxValue; bool found = false;
+        foreach (var h in Physics.RaycastAll(new Vector3(p.x, p.y + 3f, p.z), Vector3.down, 8f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (h.collider.GetComponentInParent<Unit>() != null || h.collider.GetComponentInParent<GridTile>() != null) continue;
+            if (h.distance < best) { best = h.distance; y = h.point.y; found = true; }
+        }
+        if (found) return true;
+
+        // no collider there: the terrain's height
+        foreach (var t in Terrain.activeTerrains)
+        {
+            if (t == null || t.terrainData == null) continue;
+            Vector3 tp = t.transform.position, sz = t.terrainData.size;
+            if (p.x < tp.x || p.x > tp.x + sz.x || p.z < tp.z || p.z > tp.z + sz.z) continue;
+            y = t.SampleHeight(p) + tp.y;
+            return true;
+        }
+        return false;
+    }
+
+    // --- body fade ---------------------------------------------------------------------------------------------
+
+    /// <summary>Fades every mesh of the unit to invisible over 'seconds'.</summary>
+    public static IEnumerator FadeBody(Unit unit, float seconds = 1f)
+    {
+        if (unit == null) yield break;
+        if (_fadeLit == null) _fadeLit = Resources.Load<Material>(Folder + "FadeLit");
+        if (_fadeSimple == null) _fadeSimple = Resources.Load<Material>(Folder + "FadeSimpleLit");
+
+        var fading = new List<Material>();
+        var colors = new List<Color>();
+        var shadowCasters = new List<Renderer>();
+        foreach (var r in unit.GetComponentsInChildren<Renderer>())
+        {
+            if (!(r is SkinnedMeshRenderer || r is MeshRenderer)) { r.enabled = false; continue; }   // rings, sprites, trails
+            var src = r.sharedMaterials;
+            var dst = new Material[src.Length];
+            for (int i = 0; i < src.Length; i++)
+            {
+                var m = src[i];
+                if (m == null) continue;
+                var template = m.shader != null && m.shader.name.Contains("Simple Lit") ? _fadeSimple : _fadeLit;
+                if (template == null) { dst[i] = m; continue; }
+                var f = new Material(template) { name = m.name + " (fade)" };
+                Texture tex = m.HasProperty(BaseMap) ? m.GetTexture(BaseMap) : m.HasProperty(MainTex) ? m.GetTexture(MainTex) : null;
+                Color col = m.HasProperty(BaseColor) ? m.GetColor(BaseColor) : m.HasProperty(Color_) ? m.GetColor(Color_) : Color.white;
+                if (tex != null) f.SetTexture(BaseMap, tex);
+                if (m.HasProperty(BaseMap)) { f.SetTextureScale(BaseMap, m.GetTextureScale(BaseMap)); f.SetTextureOffset(BaseMap, m.GetTextureOffset(BaseMap)); }
+                f.SetColor(BaseColor, col);
+                if (m.HasProperty("_Smoothness") && f.HasProperty("_Smoothness")) f.SetFloat("_Smoothness", m.GetFloat("_Smoothness"));
+                if (m.HasProperty("_Metallic") && f.HasProperty("_Metallic")) f.SetFloat("_Metallic", m.GetFloat("_Metallic"));
+                dst[i] = f; fading.Add(f); colors.Add(col);
+            }
+            r.sharedMaterials = dst;
+            if (r.shadowCastingMode != ShadowCastingMode.Off) shadowCasters.Add(r);
+        }
+
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            float a = 1f - Mathf.SmoothStep(0f, 1f, t / seconds);
+            for (int i = 0; i < fading.Count; i++) { var c = colors[i]; c.a *= a; fading[i].SetColor(BaseColor, c); }
+            if (a < 0.5f) foreach (var r in shadowCasters) if (r != null) r.shadowCastingMode = ShadowCastingMode.Off;
+            yield return null;
+        }
+        foreach (var r in unit.GetComponentsInChildren<Renderer>()) r.enabled = false;
+        foreach (var f in fading) Object.Destroy(f);
+    }
+}
+
+/// <summary>Grows a blood stain from nothing to its size (fast at first, then slowly, like a spreading pool).
+/// The stain is a small grid mesh whose every vertex sits on the ground under it, so it hugs bumps and slopes
+/// instead of floating over them.</summary>
+public class BloodGrow : MonoBehaviour
+{
+    const int N = 9;                       // vertices per side
+    const float Lift = 0.02f;              // just above the ground (no z-fighting)
+
+    Vector2 _size; float _seconds = 1.4f, _t; Quaternion _yaw;
+    Mesh _mesh; Vector3[] _v;
+
+    public void Init(MeshFilter mf, Vector2 size, float yawDegrees, float seconds)
+    {
+        _size = size; _seconds = Mathf.Max(0.01f, seconds); _yaw = Quaternion.Euler(0f, yawDegrees, 0f);
+        _mesh = new Mesh { name = "BloodStain" };
+        _v = new Vector3[N * N];
+        var uv = new Vector2[N * N]; var nrm = new Vector3[N * N]; var tan = new Vector4[N * N];
+        var tri = new int[(N - 1) * (N - 1) * 6];
+        for (int j = 0, k = 0; j < N; j++)
+            for (int i = 0; i < N; i++, k++)
+            {
+                uv[k] = new Vector2(i / (N - 1f), j / (N - 1f));
+                nrm[k] = Vector3.up; tan[k] = new Vector4(1, 0, 0, 1);
+            }
+        for (int j = 0, t = 0; j < N - 1; j++)
+            for (int i = 0; i < N - 1; i++)
+            {
+                int a = j * N + i;
+                tri[t++] = a; tri[t++] = a + N; tri[t++] = a + 1;
+                tri[t++] = a + 1; tri[t++] = a + N; tri[t++] = a + N + 1;
+            }
+        _mesh.vertices = _v; _mesh.uv = uv; _mesh.normals = nrm; _mesh.tangents = tan; _mesh.triangles = tri;
+        _mesh.bounds = new Bounds(Vector3.zero, new Vector3(size.x * 1.5f, 4f, size.y * 1.5f));
+        mf.sharedMesh = _mesh;
+        Apply(0f);
+    }
+
+    Vector3 Offset(Vector2 uv, float grow) => _yaw * new Vector3((uv.x - 0.5f) * _size.x * grow, 0f, (uv.y - 0.5f) * _size.y * grow);
+
+    // every vertex sits on the ground right under it
+    void Apply(float grow)
+    {
+        Vector3 c = transform.position;
+        for (int j = 0, k = 0; j < N; j++)
+            for (int i = 0; i < N; i++, k++)
+            {
+                Vector3 o = Offset(new Vector2(i / (N - 1f), j / (N - 1f)), grow);
+                o.y = (DeathAftermath.GroundY(c + o, out float gy) ? gy - c.y : 0f) + Lift;
+                _v[k] = o;
+            }
+        _mesh.vertices = _v;
+    }
+
+    void Update()
+    {
+        if (_mesh == null) { enabled = false; return; }
+        _t += Time.deltaTime;
+        float k = Mathf.Clamp01(_t / _seconds);
+        Apply(1f - Mathf.Pow(1f - k, 3f));                    // ease-out
+        if (k >= 1f) enabled = false;
+    }
+
+    void OnDestroy() { if (_mesh != null) Destroy(_mesh); }
+}

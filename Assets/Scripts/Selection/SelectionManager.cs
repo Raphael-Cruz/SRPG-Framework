@@ -62,6 +62,14 @@ public class SelectionManager : MonoBehaviour
             return;
         }
 
+        // The player only ever controls the player's own units: during an Enemy / Ally turn the current unit is
+        // the AI's, and nothing the player does may select or move it.
+        if (!unit.IsPlayerControlled)
+            return;
+        // ...and not while a death is being shown (the turn is about to pass)
+        if (TurnManager.Instance != null && TurnManager.Instance.DeathInProgress)
+            return;
+
 
 
      // Clicking the selected unit again leaves movement selection

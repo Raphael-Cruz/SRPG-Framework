@@ -50,6 +50,8 @@ private AttackTargetSelector targetSelector;
         {
             Debug.Log($"[UnitAttackController] targetSelector.CurrentTarget is {targetSelector.CurrentTarget.name}. Calling SetTargetExplicit.");
             SetTargetExplicit(targetSelector.CurrentTarget);
+            // the selector jumps to that target (the nearest enemy in range) instead of staying on the attacker
+            MouseSelector.Instance?.PlaceCursorOn(targetSelector.CurrentTarget.CurrentTile);
         }
         else
         {
