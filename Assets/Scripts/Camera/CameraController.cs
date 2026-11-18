@@ -204,7 +204,9 @@ public class CameraController : MonoBehaviour
 
         if (!startPlaced) PlaceBehindMainCharacter();
 
-        if (!ManualControlLocked && InputManager.Instance != null)
+        // while a target is being chosen, the arrows / stick pick the target (MouseSelector), not the camera
+        bool aiming = UnitActionController.Instance != null && UnitActionController.Instance.State == UnitActionState.SelectingAttackTarget;
+        if (!ManualControlLocked && !aiming && InputManager.Instance != null)
         {
             int step = InputManager.Instance.ConsumeCameraYawStep();
             if (step != 0)

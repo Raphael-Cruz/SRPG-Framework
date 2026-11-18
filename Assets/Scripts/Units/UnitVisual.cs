@@ -229,9 +229,9 @@ public class UnitVisual : MonoBehaviour
 
     private string lastAttackTrigger;
 
-    // Starts an attack described by an AttackPresentation: writes the Animator int
+    // Starts an attack described by an SkillPresentation: writes the Animator int
     // AttackId (if the controller has it) and fires the presentation's trigger.
-    public void TriggerAttack(AttackPresentation presentation)
+    public void TriggerAttack(SkillPresentation presentation)
     {
         if (presentation == null)
         {

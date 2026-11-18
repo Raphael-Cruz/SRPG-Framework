@@ -306,7 +306,7 @@ public void OpenSkills()
         return;
     }
 
-    if (!selectedUnit.CanAct)
+    if (!selectedUnit.CanAct && !selectedUnit.CanStillUseSelfBuff)
     {
         Debug.Log("Unit already acted.");
         return;
@@ -375,6 +375,18 @@ public void StartSkill(AbilityData ability)
 {
     if (selectedUnit == null || ability == null)
         return;
+
+    // a buff on oneself: used at once (no target), the action is kept, the movement ends
+    if (ability.IsSelfBuff)
+    {
+        if (selectedUnit.UseSelfSkill(ability))
+        {
+            UiSounds.Confirm();
+            movementController.CancelMove();      // no movement range left on screen
+        }
+        CheckRemainingActions(selectedUnit);
+        return;
+    }
 
     State = UnitActionState.SelectingAttackTarget;
 
@@ -452,6 +464,13 @@ private void CheckRemainingActions(Unit unit)
 
     actionMenu.Show(unit);
 }
+
+/// <summary>The skill being aimed is an AREA skill (aim at tiles, not units).</summary>
+public bool AimingArea => attackController != null && attackController.AimingArea;
+public System.Collections.Generic.IReadOnlyList<Unit> ValidAttackTargets => attackController != null ? attackController.ValidTargets : null;
+public Unit CurrentAttackTarget => attackController != null ? attackController.CurrentTarget : null;
+public GridTile AreaCenter => attackController != null ? attackController.AreaCenter : null;
+public bool CanAimAt(GridTile tile) => attackController != null && attackController.CanHoverTarget(tile);
 
 public void ChangeAttackTarget(GridTile tile)
 {

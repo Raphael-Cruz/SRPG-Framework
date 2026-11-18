@@ -29,6 +29,18 @@ public class CombatSystem : MonoBehaviour
 
     }
 
+    /// <summary>An AREA skill aimed at a tile: pays, spends the action, and plays the whole strike (AreaSkillRunner).</summary>
+    public void AreaAttack(Unit attacker, GridTile center, AbilityData ability, System.Action onComplete = null)
+    {
+        if (attacker == null || center == null || ability == null || !attacker.CanAct || !attacker.Pay(ability))
+        {
+            onComplete?.Invoke();
+            return;
+        }
+        attacker.ActionUsed();
+        StartCoroutine(AreaSkillRunner.Run(attacker, center, ability, onComplete));
+    }
+
     public void Attack(Unit attacker, Unit target, System.Action onComplete = null, bool isSecondary = false, AbilityData ability = null)
 
     {
@@ -61,7 +73,7 @@ public class CombatSystem : MonoBehaviour
 
         bool isCrit, isMiss;
 
-        int damage = CalculateDamage(attacker, target, out isCrit, out isMiss);
+        int damage = CalculateDamage(attacker, target, out isCrit, out isMiss, isSecondary ? null : ability);
 
         // A skill: the attacker pays AP/SP (and starts the cooldown) and the damage is scaled by the skill.
         if (ability != null && !isSecondary)
@@ -321,7 +333,7 @@ public class CombatSystem : MonoBehaviour
     }
 
     // Hit roll (hit chance of the preview), then the damage drawn between the preview's min and max, then the crit.
-    public int CalculateDamage(Unit attacker, Unit target, out bool isCritical, out bool isMiss)
+    public int CalculateDamage(Unit attacker, Unit target, out bool isCritical, out bool isMiss, AbilityData ability = null)
     {
         // 1. Monta o contexto com o atacante e o alvo
         CombatContext context = new CombatContext(
@@ -332,7 +344,7 @@ public class CombatSystem : MonoBehaviour
             attacker.Data.Accuracy,
             target.Data.Avoid,
             attacker.Data.Crit
-        );
+        ) { Ability = ability };   // a skill's hit / crit bonus (e.g. Aimed Shot)
 
         // 2. Roda o simulador que vai passar por todos os Facts e Evaluators (terreno, flanking, etc)
         CombatPrediction prediction = CombatSimulatorFactory.CreateStandard().Simulate(context);

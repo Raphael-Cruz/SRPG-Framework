@@ -45,7 +45,8 @@ simulator = CombatSimulatorFactory.CreateStandard();
 
 public CombatPrediction PreviewAttack(
     Unit attacker,
-    Unit target
+    Unit target,
+    AbilityData ability = null
 )
 {
     Debug.Log($"[CombatPreviewController] PreviewAttack called with attacker={attacker?.Data?.UnitName}, target={target?.Data?.UnitName}");
@@ -66,7 +67,7 @@ public CombatPrediction PreviewAttack(
         attacker.Data.Accuracy,
         target.Data.Avoid,
         attacker.Data.Crit
-    );
+    ) { Ability = ability };
 
 
     CurrentPrediction =

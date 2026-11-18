@@ -307,6 +307,12 @@ public class CharacterClassData : ScriptableObject
                     ability.DamageMultiplier = s.damageMultiplier;
                     ability.HealMultiplier = s.healMultiplier;
                     ability.BonusCrit = s.bonusCrit;
+                    ability.BonusHit = s.bonusHit;
+                    ability.EffectValue = s.effectValue;
+                    ability.EffectTurns = s.effectTurns;
+                    ability.RequiresShield = s.requiresShield;
+                    ability.AffectsAllies = s.affectsAllies;
+                    ability.AreaShape = Enum.TryParse(s.areaShape, true, out AreaShape shape) ? shape : AreaShape.Diamond;
                     ability.Hits = Mathf.Max(1, s.hits);
                     ability.ChoiceGroup = s.choiceGroup;
                     ability.Effects = s.effects != null ? new List<string>(s.effects) : new List<string>();
@@ -454,6 +460,12 @@ public class ClassSkillJson
     public string targetType;
     public float damageMultiplier;
     public int bonusCrit;
+    public int bonusHit;
+    public int effectValue;
+    public int effectTurns;
+    public bool requiresShield;
+    public string areaShape;      // "Diamond" (default) / "Square"
+    public bool affectsAllies;
     public string damageType;
     public int hits;
     public float healMultiplier;

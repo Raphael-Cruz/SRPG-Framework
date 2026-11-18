@@ -215,7 +215,9 @@ public class ListSelectorNavigator : MonoBehaviour
     private void Update()
     {
         if (!active || items.Count == 0) return;
-        if (InputManager.Instance != null && InputManager.Instance.GameplayBlocked) return;
+        // The list owns the input while its window is open: GameplayBlocked is for the MAP (cutscenes, battle menu)
+        // and can still be on here (e.g. the intro), so it must not freeze the list. Only a dialogue on screen pauses it.
+        if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return;
 
         int direction = ReadDirection();
 

@@ -7,7 +7,7 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "NewImpactProfile", menuName = "SRPG/Combat/Impact Profile")]
 public class ImpactProfile : ScriptableObject
 {
-    [Header("Attacker Approach - LEGACY: only used when the unit has NO Standard Attack (use AttackPresentation instead)")]
+    [Header("Attacker Approach - LEGACY: only used when the unit has NO Standard Attack (use SkillPresentation instead)")]
     [Tooltip("Distance to stop from the enemy. 0 = the attacker does NOT move (use for attacks whose animation already steps forward).")]
     public float approachStopDistance = 0f;
     [Tooltip("Running speed toward the enemy, world units per second.")]

@@ -154,6 +154,11 @@ public class MouseSelector : MonoBehaviour
     private void UpdateCursor()
     {
         if (InputManager.Instance == null || MenusOwnInput() || BattleMenuUI.IsOpen) return;
+        if (UnitActionController.Instance != null && UnitActionController.Instance.State == UnitActionState.SelectingAttackTarget)
+        {
+            UpdateTargetingCursor();
+            return;
+        }
         if (TryCycleUnit()) return;
         if (!InputManager.Instance.TryGetCursorStep(out Vector2Int step)) return;
         if (GridManager.Instance == null) return;
@@ -220,7 +225,70 @@ public class MouseSelector : MonoBehaviour
         return true;
     }
 
+    // ---- choosing a target with the keyboard / gamepad: same as hovering with the mouse ----
+    // W A S D, the arrows, the D-pad or the stick jump to the nearest valid target in that direction ON SCREEN
+    // (area skills: move the area's centre one tile). The camera stays put unless the target is off screen.
+    private void UpdateTargetingCursor()
+    {
+        Vector2Int step = Vector2Int.zero;
+        if (!InputManager.Instance.TryGetCursorStep(out step))
+        {
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.leftArrowKey.wasPressedThisFrame) step = Vector2Int.left;
+                else if (kb.rightArrowKey.wasPressedThisFrame) step = Vector2Int.right;
+                else if (kb.upArrowKey.wasPressedThisFrame) step = Vector2Int.up;
+                else if (kb.downArrowKey.wasPressedThisFrame) step = Vector2Int.down;
+            }
+        }
+        if (step == Vector2Int.zero) return;
+
+        Vector3 forward = Vector3.forward, right = Vector3.right;
+        if (CameraController.Instance != null) { forward = CameraController.Instance.PlanarForward; right = CameraController.Instance.PlanarRight; }
+        Vector3 wanted = (right * step.x + forward * step.y).normalized;
+        var uac = UnitActionController.Instance;
+        cursorMode = true;
+
+        if (uac.AimingArea)
+        {
+            GridTile from = uac.AreaCenter != null ? uac.AreaCenter : cursorTile;
+            if (from == null || GridManager.Instance == null) return;
+            Vector2Int axis = Mathf.Abs(wanted.x) >= Mathf.Abs(wanted.z)
+                ? new Vector2Int(wanted.x >= 0f ? 1 : -1, 0) : new Vector2Int(0, wanted.z >= 0f ? 1 : -1);
+            GridTile next = GridManager.Instance.GetTile(from.X + axis.x, from.Y + axis.y);
+            if (next != null && uac.CanAimAt(next)) { SetCursorTile(next, false); UiSounds.UpDown(); }
+            return;
+        }
+
+        var targets = uac.ValidAttackTargets;
+        Unit current = uac.CurrentAttackTarget;
+        if (targets == null || targets.Count == 0) return;
+        Vector3 origin = current != null ? current.transform.position : (cursorTile != null ? cursorTile.transform.position : transform.position);
+
+        Unit best = null; float bestScore = float.MaxValue;
+        foreach (Unit u in targets)
+        {
+            if (u == null || u == current || !u.IsAlive || u.CurrentTile == null) continue;
+            Vector3 v = u.transform.position - origin; v.y = 0f;
+            float d = v.magnitude; if (d < 0.01f) continue;
+            float dot = Vector3.Dot(v / d, wanted);
+            if (dot < 0.35f) continue;                         // roughly in the pressed direction
+            float score = d * (2f - dot);                      // near and well aligned first
+            if (score < bestScore) { bestScore = score; best = u; }
+        }
+        if (best == null) return;
+        SetCursorTile(best.CurrentTile, false);
+        UiSounds.UpDown();
+    }
+
     private void SetCursorTile(GridTile tile)
+    {
+        SetCursorTile(tile, true);
+    }
+
+    // followCamera = false: the camera moves only if the tile is off screen (choosing a target)
+    private void SetCursorTile(GridTile tile, bool followCamera)
     {
         if (tile == cursorTile && tile == currentTile) return;
 
@@ -235,11 +303,12 @@ public class MouseSelector : MonoBehaviour
             UnitActionController.Instance.ChangeAttackTarget(currentTile);
         }
 
-        // The camera follows the cursor.
+        // The camera follows the cursor (when choosing a target: only if it went off screen).
         if (CameraController.Instance != null)
         {
             Vector3 p = tile.Occupant != null ? tile.Occupant.transform.position : tile.transform.position;
-            CameraController.Instance.FocusOnPosition(p);
+            if (followCamera || !CameraController.Instance.IsOnScreen(p))
+                CameraController.Instance.FocusOnPosition(p);
         }
     }
 
@@ -360,6 +429,20 @@ public class MouseSelector : MonoBehaviour
 
         bool choosingDestination = UnitMovementController.Instance != null &&
                                    UnitMovementController.Instance.State == MovementState.SelectingDestination;
+        // aiming an AREA skill: any tile can be the centre
+        bool aimingArea = UnitActionController.Instance != null &&
+                          UnitActionController.Instance.State == UnitActionState.SelectingAttackTarget &&
+                          UnitActionController.Instance.AimingArea;
+        if (aimingArea)
+        {
+            if (tile != null && tile != hoveredUnitTile)
+            {
+                hoveredUnitTile = tile;
+                HoveredTileChanged?.Invoke(tile);
+                UnitActionController.Instance.ChangeAttackTarget(tile);
+            }
+            return;
+        }
 
         GridTile hovered = choosingDestination ? tile
                          : (tile != null && tile.Occupant != null ? tile : null);

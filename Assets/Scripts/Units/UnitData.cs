@@ -95,6 +95,18 @@ public class UnitData : ScriptableObject
             return w != null && w.twoHandDamageMax > 0 && PartyEquipment.Get(this, EquipSlot.OffHand) == null;
         }
     }
+    /// <summary>A shield is worn in the off hand (Shield, Buckler).</summary>
+    public bool HasShield
+    {
+        get
+        {
+            DbItem off = PartyEquipment.Get(this, EquipSlot.OffHand);
+            if (off == null || string.IsNullOrEmpty(off.name)) return false;
+            string n = off.name.ToLowerInvariant();
+            return n.Contains("shield") || n.Contains("buckler");
+        }
+    }
+
     public int WeaponDamageMin => UsesTwoHandDamage ? PartyEquipment.Get(this, EquipSlot.Weapon).twoHandDamageMin : EquipBonus(i => i.damageMin);
     public int WeaponDamageMax => Mathf.Max(WeaponDamageMin, UsesTwoHandDamage ? PartyEquipment.Get(this, EquipSlot.Weapon).twoHandDamageMax : EquipBonus(i => i.damageMax));
 
@@ -226,7 +238,7 @@ public class UnitData : ScriptableObject
 
     [Tooltip("Como o ATAQUE PADRAO desta unidade aparece no Battlefloor (trigger de animacao, correr ate o inimigo, voltar). " +
              "Unidades a distancia nunca avancam. Vazio = comportamento antigo (ImpactProfile).")]
-    public AttackPresentation StandardAttack;
+    public SkillPresentation StandardAttack;
 
     [Tooltip("Sons do golpe QUANDO ESTA unidade acerta (tocam todos juntos, ex.: som do machado + impacto na carne). " +
              "Vazio = usa o som do ImpactProfile.")]

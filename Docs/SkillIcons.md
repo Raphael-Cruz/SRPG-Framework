@@ -448,7 +448,7 @@ Every row below has the full prompt in Docs/SkillIcons.csv (column Prompt). Same
 | Skill_Fencer_s_Lunge.png | Fencer's Lunge | Active | a hunter's mark crosshair sigil, symbolizing the ability 'Fencer's Lunge' | tempered steel and ember orange |
 | Skill_Oath_of_Service.png | Oath of Service | Passive | a jagged ice crystal, symbolizing the ability 'Oath of Service' | tempered steel and ember orange |
 | Skill_Riposte.png | Riposte | Passive | two crossed blades clashing, symbolizing the ability 'Riposte' | tempered steel and ember orange |
-| Skill_Steady_Stance.png | Steady Stance | Active | a crossed sword and axe emblem, symbolizing the ability 'Steady Stance' | tempered steel and ember orange |
+| Skill_Steady_Stance.png | Steadfast Stance | Active | a crossed sword and axe emblem, symbolizing the ability 'Steady Stance' | tempered steel and ember orange |
 
 ## Stormcaller
 

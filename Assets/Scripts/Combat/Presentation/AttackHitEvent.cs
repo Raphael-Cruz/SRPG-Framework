@@ -42,8 +42,10 @@ public class AttackHitEvent : MonoBehaviour
     }
 
     // Archers: the hit happens when the arrow touches the enemy, so the clip's own OnHit events are ignored.
+    // Same for a skill projectile (SkillPresentation > Projectile): the hit lands when it arrives.
     private bool ArrowDrivesHit()
     {
+        if (CombatPresentationController.Instance != null && CombatPresentationController.Instance.ProjectileDrivesHit) return true;
         ArrowAnimationAttackEvent arrow = GetComponentInParent<UnitVisual>() != null
             ? GetComponentInParent<UnitVisual>().GetComponentInChildren<ArrowAnimationAttackEvent>(true)
             : GetComponent<ArrowAnimationAttackEvent>();

@@ -125,6 +125,18 @@ private void HandleThreatChangingEvent(Unit unit)
 
         IAIActionScorer scorer = new UtilityActionScorer(profile, focusTarget);
 
+        // A buff on itself (same rule as the player: before moving, ends the movement, keeps the action):
+        // only when an enemy can already be attacked from where it stands, so standing still costs nothing.
+        if (TryUseSelfBuff(unit, generator, snapshot))
+        {
+            yield return new WaitForSeconds(0.8f);          // the buff's popup is seen before the attack
+            List<IAIAction> fromHere = generator.GenerateAttackActionsWithWait(unit, snapshot.Enemies);
+            yield return StartCoroutine(ExecuteBest(fromHere, scorer, unit, profile));
+            yield return new WaitForSeconds(0.1f);
+            TurnManager.Instance.EndTurn(unit);
+            yield break;
+        }
+
         // Pass 1: choose the best action available
         List<IAIAction> initialActions =
             generator.GenerateActions(unit, snapshot.Enemies);
@@ -141,6 +153,29 @@ private void HandleThreatChangingEvent(Unit unit)
         // Add a tiny delay before ending turn so animations can start
         yield return new WaitForSeconds(0.1f);
         TurnManager.Instance.EndTurn(unit);
+    }
+
+    private static bool TryUseSelfBuff(Unit unit, AIActionGenerator generator, BattlefieldSnapshot snapshot)
+    {
+        if (unit == null || unit.Data == null || unit.HasMoved || !unit.CanAct) return false;
+
+        var skills = new List<AbilityData>();
+        if (unit.Data.CharacterClass != null) skills.AddRange(unit.Data.CharacterClass.GetAbilitiesForLevel(unit.Data.Level));
+        if (unit.Data.BonusAbilities != null) skills.AddRange(unit.Data.BonusAbilities);
+
+        AbilityData buff = null;
+        foreach (AbilityData a in skills)
+            if (a != null && a.IsSelfBuff && unit.CanUseSkill(a, out _)) { buff = a; break; }
+        if (buff == null) return false;
+
+        // an enemy in reach without moving?
+        bool canHitFromHere = false;
+        foreach (IAIAction action in generator.GenerateAttackActionsWithWait(unit, snapshot.Enemies))
+            if (action is AttackAction) { canHitFromHere = true; break; }
+        if (!canHitFromHere) return false;
+
+        Debug.Log($"{unit.name} uses {buff.GetDisplayName()} before attacking.");
+        return unit.UseSelfSkill(buff);
     }
 
     private System.Collections.IEnumerator ExecuteBest(

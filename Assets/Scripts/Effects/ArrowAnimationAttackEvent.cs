@@ -50,6 +50,9 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
     [Tooltip("Strength of the hit when the arrow lands (1 = full).")]
     [SerializeField] private float hitIntensity = 1f;
 
+    /// <summary>The arrow (or the skill's projectile) left the hand (area skills start their strike here).</summary>
+    public event System.Action Fired;
+
     // True when this character's hit comes from the arrow touching the enemy.
     public bool DrivesHit => hitOnArrowTouch;
 
@@ -114,29 +117,36 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
         flyingArrow.transform.SetParent(null, true); // leave the character, keep world pose
 
         Transform target = ResolveTarget();
-        Vector3 direction;
+        CombatPresentationController stage = CombatPresentationController.Instance;
+        bool miss = stage != null && stage.PendingMiss;
+        Vector3 tipLocal = GetTipAxisLocal(flyingArrow.transform);
 
-        if (target != null)
+        // the skill's own projectile (SkillPresentation > Projectile, e.g. a flame arrow) replaces the normal arrow
+        SkillPresentation p = stage != null ? stage.CurrentPresentation : null;
+        if (p != null && p.projectile != null)
         {
-            Vector3 aim = GetBounds(target).center;
-            direction = (aim - flyingArrow.transform.position).normalized;
-        }
-        else
-        {
-            direction = transform.forward; // no target found: fly where she looks
-        }
-
-        if (direction.sqrMagnitude > 0.0001f)
-        {
-            // Turn the arrow so its TIP axis points exactly along the flight.
-            Vector3 tipLocal = GetTipAxisLocal(flyingArrow.transform);
-            flyingArrow.transform.rotation = Quaternion.FromToRotation(tipLocal, direction);
+            GameObject proj = Instantiate(p.projectile, flyingArrow.transform.position, flyingArrow.transform.rotation);
+            proj.transform.localScale = p.projectile.transform.localScale * p.projectileScale;
+            Destroy(flyingArrow);
+            flyingArrow = proj;
+            tipLocal = p.projectileTipAxis;
         }
 
         onArrowFired?.Invoke();
+        Fired?.Invoke();
 
-        if (flight != null) StopCoroutine(flight);
-        flight = StartCoroutine(Fly(flyingArrow, direction, target));
+        // hit: lands on the body / miss: flies past the target (the swoosh plays as it goes by)
+        float arc = p != null && p.projectile != null ? p.projectileArc : 0f;
+        float spd = p != null && p.projectile != null ? p.projectileSpeed : speed;
+        if (target == null)
+        {
+            ProjectileFlight.Launch(flyingArrow, null, spd, arc, false, tipLocal, null);
+        }
+        else
+        {
+            ProjectileFlight.Launch(flyingArrow, target, spd, arc, miss, tipLocal, RaiseHit);
+        }
+        flyingArrow = null;     // the flight owns it now
     }
 
     // Tip direction in the arrow's own space (before it is rotated for the flight).
@@ -214,36 +224,6 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
     // ------------------------------------------------------------------
     // Flight
     // ------------------------------------------------------------------
-
-    private IEnumerator Fly(GameObject arrow, Vector3 direction, Transform target)
-    {
-        float elapsed = 0f;
-        bool touched = false;
-
-        while (arrow != null && elapsed < maxFlightTime)
-        {
-            float dt = Time.deltaTime;
-            elapsed += dt;
-            arrow.transform.position += direction * speed * dt;
-
-            if (target != null && TouchesTarget(arrow.transform.position, target))
-            {
-                touched = true;
-                RaiseHit();
-                break;
-            }
-
-            yield return null;
-        }
-
-        // Safety: the arrow never reached the enemy's body (a miss in the maths) - the hit still lands,
-        // otherwise the attack would wait for it until the timeout.
-        if (!touched && arrow != null && target != null) RaiseHit();
-
-        if (arrow != null) Destroy(arrow);
-        if (flyingArrow == arrow) flyingArrow = null;
-        flight = null;
-    }
 
     private void RaiseHit()
     {

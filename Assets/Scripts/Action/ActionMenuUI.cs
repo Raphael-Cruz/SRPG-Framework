@@ -347,7 +347,7 @@ public class ActionMenuUI : MonoBehaviour
         attackButton.interactable = currentUnit.CanAct;
 
         if (skillButton != null)
-            skillButton.interactable = currentUnit.CanAct;
+            skillButton.interactable = currentUnit.CanAct || currentUnit.CanStillUseSelfBuff;   // a self-buff needs no action
 
         if (itemButton != null)
             itemButton.interactable = currentUnit.CanAct;

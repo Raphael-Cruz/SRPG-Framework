@@ -54,6 +54,7 @@ public class CombatSimulator
         // Step 2b:
         // Modifiers carried by the units themselves (terrain, buffs, debuffs).
         AddUnitModifiers(context, modifiers);
+        AddAbilityModifiers(context, modifiers);
 
         // Step 3:
         // Produce the predicted outcome.
@@ -61,6 +62,18 @@ public class CombatSimulator
             context,
             modifiers
         );
+    }
+
+    // The skill used for this attack: its hit / crit changes (listed in the preview under the skill's name).
+    private static void AddAbilityModifiers(CombatContext context, List<CombatModifier> into)
+    {
+        AbilityData a = context.Ability;
+        if (a == null) return;
+        string label = a.GetDisplayName();
+        if (a.BonusHit != 0)
+            into.Add(new CombatModifier(CombatModifierType.HitChance, a.BonusHit, label, (a.BonusHit > 0 ? "+" : "") + a.BonusHit + "%"));
+        if (a.BonusCrit != 0)
+            into.Add(new CombatModifier(CombatModifierType.CriticalChance, a.BonusCrit, label, (a.BonusCrit > 0 ? "+" : "") + a.BonusCrit + "%"));
     }
 
     // The attacker's offensive modifiers and the defender's defensive ones apply

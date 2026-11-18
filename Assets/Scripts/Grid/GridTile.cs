@@ -56,6 +56,15 @@ public class GridTile : MonoBehaviour
     // an ENEMY unit's ranges (hover preview): their own colors, so they never read as yours
     private bool isEnemyMovementRange;
     private bool isEnemyAttackRange;
+    // the area an area skill will hit (orange), while aiming it
+    private bool isAreaTarget;
+    public static readonly Color AreaTargetColor = new Color(1f, 0.5f, 0.1f, 0.6f);   // orange
+
+    public void SetAreaTarget(bool value)
+    {
+        isAreaTarget = value;
+        UpdateColor();
+    }
 
     public static readonly Color EnemyMoveColor = new Color(0.15f, 0.8f, 0.3f, 0.5f);     // green
     public static readonly Color EnemyAttackColor = new Color(0.62f, 0.18f, 0.95f, 0.5f); // purple
@@ -144,6 +153,7 @@ public class GridTile : MonoBehaviour
 
     public void ClearHighlights()
     {
+        isAreaTarget = false;
         isSelected = false;
         isMovementRange = false;
         isAttackRange = false;
@@ -196,6 +206,13 @@ public class GridTile : MonoBehaviour
         {
             tileRenderer.enabled = true;
             tileRenderer.material.color = GetSelectedPulseColor();
+            return;
+        }
+
+        if (isAreaTarget)
+        {
+            tileRenderer.enabled = true;
+            tileRenderer.material.color = AreaTargetColor;
             return;
         }
 

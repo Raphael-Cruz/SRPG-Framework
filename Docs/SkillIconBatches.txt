@@ -207,7 +207,7 @@ LOTE 21 -> skills 161 a 168
   1. Fencer's Lunge (Active) - Squire
   2. Oath of Service (Passive) - Squire
   3. Riposte (Passive) - Squire
-  4. Steady Stance (Active) - Squire
+  4. Steadfast Stance (Active) - Squire
   5. Chain Discharge (Active) - Stormcaller
   6. Eye of the Storm (Active) - Stormcaller
   7. Overcharge (Passive) - Stormcaller

@@ -22,12 +22,79 @@ private AttackTargetSelector targetSelector;
 
 
     public Unit CurrentTarget => targetUnit;
+    /// <summary>The enemies that can be picked for the attack being aimed.</summary>
+    public System.Collections.Generic.IReadOnlyList<Unit> ValidTargets => targetSelector.ValidTargets;
+    /// <summary>The centre tile of the area being aimed (area skills).</summary>
+    public GridTile AreaCenter => areaCenter;
+    /// <summary>Aiming an area skill right now.</summary>
+    public bool AimingArea => State == AttackState.SelectingTarget && IsAreaMode;
 
+
+    // ---- AREA skills: the player aims at a TILE in range; the area around it is shown in orange ----
+    private GridTile areaCenter;
+    private readonly System.Collections.Generic.List<GridTile> areaTiles = new System.Collections.Generic.List<GridTile>();
+    private readonly System.Collections.Generic.List<Unit> areaTargets = new System.Collections.Generic.List<Unit>();
+    private bool IsAreaMode => currentAbility != null && currentAbility.IsArea;
+
+    private void SetAreaCenter(GridTile center)
+    {
+        if (center == null || center == areaCenter) return;
+        ClearAreaPreview();
+        areaCenter = center;
+        areaTiles.AddRange(AreaSkillRunner.Tiles(center, currentAbility.AreaRadius, currentAbility.AreaShape));
+        foreach (GridTile t in areaTiles) t.SetAreaTarget(true);
+        areaTargets.AddRange(AreaSkillRunner.Targets(attackingUnit, currentAbility, areaTiles));
+        foreach (Unit u in areaTargets) u.Visual?.SetHoveredTarget(true, attackingUnit.IsAlliedWith(u));
+    }
+
+    private void ClearAreaPreview()
+    {
+        foreach (GridTile t in areaTiles) if (t != null) t.SetAreaTarget(false);
+        foreach (Unit u in areaTargets) if (u != null) u.Visual?.SetHoveredTarget(false);
+        areaTiles.Clear();
+        areaTargets.Clear();
+        areaCenter = null;
+    }
+
+    private void ExecuteAreaAttack()
+    {
+        if (areaCenter == null) return;
+        ActionMenuController.Instance?.Hide();
+        attackRange.ClearAttackRange();
+        GridTile center = areaCenter;
+        ClearAreaPreview();
+
+        Unit attacker = attackingUnit;
+        AbilityData ability = currentAbility;
+        State = AttackState.Executing;
+        UnitActionController.Instance?.MarkActing();
+
+        CombatSystem.Instance.AreaAttack(attacker, center, ability, () =>
+        {
+            attackingUnit = null;
+            currentAbility = null;
+            State = AttackState.None;
+            OnAttackConfirmed?.Invoke(attacker);
+        });
+    }
 
     public void BeginAttack(Unit unit, AbilityData ability = null)
     {
         attackingUnit = unit;
         currentAbility = ability;
+
+        if (ability != null && ability.IsArea)
+        {
+            State = AttackState.SelectingTarget;
+            attackRange.ShowAttackRange(unit, ability.MinRange, Mathf.Max(1, ability.MaxRange));
+            targetSelector.BuildTargetList(unit, attackRange.CurrentRange);
+            // the aim starts on the nearest enemy in range (else the first tile of the range)
+            GridTile start = targetSelector.CurrentTarget != null ? targetSelector.CurrentTarget.CurrentTile
+                           : (attackRange.CurrentRange.Count > 0 ? attackRange.CurrentRange[0] : null);
+            SetAreaCenter(start);
+            if (start != null) MouseSelector.Instance?.PlaceCursorOn(start);
+            return;
+        }
 
         State = AttackState.SelectingTarget;
 
@@ -73,10 +140,7 @@ private AttackTargetSelector targetSelector;
         if (CombatPreviewController.Instance != null)
         {
             Debug.Log("[UnitAttackController] Calling CombatPreviewController.Instance.PreviewAttack");
-            currentPrediction = CombatPreviewController.Instance.PreviewAttack(
-                attackingUnit,
-                targetUnit
-            );
+            currentPrediction = CombatPreviewController.Instance.PreviewAttack(attackingUnit, targetUnit, currentAbility);
         }
         else
         {
@@ -105,10 +169,7 @@ private void ExecuteAttack()
     if (CombatPreviewController.Instance != null)
     {
         currentPrediction =
-            CombatPreviewController.Instance.PreviewAttack(
-                attackingUnit,
-                targetUnit
-            );
+            CombatPreviewController.Instance.PreviewAttack(attackingUnit, targetUnit, currentAbility);
     }
 
     Unit attacker = attackingUnit;
@@ -209,6 +270,12 @@ public void ChangeTarget(GridTile tile)
     if(State != AttackState.SelectingTarget)
         return;
 
+    if (IsAreaMode)
+    {
+        if (tile != null && attackRange.IsInAttackRange(tile)) SetAreaCenter(tile);
+        return;
+    }
+
 
     if(tile == null)
         return;
@@ -249,10 +316,7 @@ public void ChangeTarget(GridTile tile)
     if(CombatPreviewController.Instance != null)
     {
         currentPrediction =
-            CombatPreviewController.Instance.PreviewAttack(
-                attackingUnit,
-                targetUnit
-            );
+            CombatPreviewController.Instance.PreviewAttack(attackingUnit, targetUnit, currentAbility);
     }
     
     ArrowController.Instance?.ForceTarget(targetUnit);
@@ -285,6 +349,8 @@ public void ConfirmCurrentTarget()
         return;
 
 
+    if (IsAreaMode) { ExecuteAreaAttack(); return; }
+
     if(targetUnit == null)
     {
         Debug.Log("No attack target selected.");
@@ -296,6 +362,7 @@ public void ConfirmCurrentTarget()
 }
 private void ClearTargetPreview()
 {
+    ClearAreaPreview();
     if(targetUnit != null)
     {
         targetUnit.Visual.SetHoveredTarget(false);
@@ -312,6 +379,8 @@ public bool CanHoverTarget(GridTile tile)
 {
     if(tile == null)
         return false;
+
+    if (IsAreaMode) return attackRange.IsInAttackRange(tile);
 
 
     Unit target = tile.Occupant;

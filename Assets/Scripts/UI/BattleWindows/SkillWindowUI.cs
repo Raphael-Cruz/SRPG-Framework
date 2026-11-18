@@ -44,6 +44,7 @@ public class SkillWindowUI : MonoBehaviour
     // One entry per row, in the same order as the rows on screen.
     private readonly List<AbilityData> rowSkills = new List<AbilityData>();
     private readonly List<bool> rowUsable = new List<bool>();
+    private readonly List<string> rowReason = new List<string>();
 
     public bool IsOpen => window != null && window.activeSelf;
 
@@ -56,7 +57,7 @@ public class SkillWindowUI : MonoBehaviour
     // Skills that can be used right now. Single-target enemy skills only, for now.
     private static bool IsSupported(AbilityData a)
     {
-        return a != null && a.TargetType == AbilityTargetType.Enemy;
+        return a != null && (a.TargetType == AbilityTargetType.Enemy || a.IsSelfBuff || a.IsArea);
     }
 
     private void Awake()
@@ -111,9 +112,10 @@ public class SkillWindowUI : MonoBehaviour
 
     private void Populate()
     {
-        SlotAutoBind.ClearContainer(container, slotPrefab);
+        SlotAutoBind.ClearContainer(container, slotPrefab, descriptionText);          // the description box lives in the container: keep it
         rowSkills.Clear();
         rowUsable.Clear();
+        rowReason.Clear();
 
         if (navigator == null)
         {
@@ -133,7 +135,8 @@ public class SkillWindowUI : MonoBehaviour
             go.SetActive(true);
 
             bool canPay = unit != null && unit.CanPay(ability);
-            bool usable = canPay && IsSupported(ability);
+            string reason = null;
+            bool usable = unit != null && IsSupported(ability) && unit.CanUseSkill(ability, out reason);
 
             // The number goes in "Cost" and the type ("AP"/"SP") in the small "AP" text beside it.
             // A skill that can't be used shows a dimmed frame; the cost turns red when it can't be paid.
@@ -143,11 +146,12 @@ public class SkillWindowUI : MonoBehaviour
 
             rowSkills.Add(ability);
             rowUsable.Add(usable);
+            rowReason.Add(usable ? null : reason);
             rows.Add((RectTransform)go.transform);
         }
 
         // Nothing but the real rows may stay visible (no empty sample slot, no template).
-        SlotAutoBind.HideEverythingExcept(container, rows);
+        SlotAutoBind.HideEverythingExcept(container, rows, descriptionText);
 
         if (rows.Count == 0 && descriptionText != null)
             descriptionText.text = NoSkills.Current;
@@ -160,7 +164,13 @@ public class SkillWindowUI : MonoBehaviour
     private void HandleSelected(int i)
     {
         if (descriptionText != null && i >= 0 && i < rowSkills.Count)
-            descriptionText.text = rowSkills[i].GetDescription();
+        {
+            // a skill that can't be used now says why, in red under its description
+            string text = rowSkills[i].GetDescription();
+            if (i < rowReason.Count && !string.IsNullOrEmpty(rowReason[i]))
+                text += "\n<color=#D65A4A>" + rowReason[i] + "</color>";
+            descriptionText.text = text;
+        }
     }
 
     private void HandleConfirmed(int i)

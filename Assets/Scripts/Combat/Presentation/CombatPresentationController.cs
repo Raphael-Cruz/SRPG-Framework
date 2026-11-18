@@ -173,6 +173,7 @@ public class CombatPresentationController : MonoBehaviour
     {
         if (clonedAttackerVisual != null)
             clonedAttackerVisual.TriggerAttack(currentPresentation);
+            PlayCastVfx(clonedAttackerVisual.transform);
     }
 
     [Header("Hit Impact")]
@@ -186,9 +187,9 @@ public class CombatPresentationController : MonoBehaviour
     public Transform AttackerStageTransform =>
         clonedAttackerVisual != null ? clonedAttackerVisual.transform : null;
 
-    // The AttackPresentation of the attack being shown: the skill's own, or the
+    // The SkillPresentation of the attack being shown: the skill's own, or the
     // attacker's standard attack. Null = legacy behavior (ImpactProfile only).
-    private AttackPresentation currentPresentation;
+    private SkillPresentation currentPresentation;
 
     // Call right before the attack animation starts.
     public void PrepareImpact(bool isCrit, AbilityData ability = null)
@@ -206,9 +207,22 @@ public class CombatPresentationController : MonoBehaviour
         // ONLY hits: no automatic default impact is added on top of them.
         attackerHasHitEvents = clonedAttackerVisual != null &&
                                (clonedAttackerVisual.ClipsHaveEvent("OnHit", "OnHitWithIntensity") || ArrowDrivesHit(clonedAttackerVisual));
+
+        // a skill projectile thrown by a unit WITHOUT its own arrow events: the hit lands when it arrives
+        // (the clip's OnHit events are ignored then)
+        ProjectileDrivesHit = currentPresentation != null && currentPresentation.projectile != null &&
+                              !(clonedAttackerVisual != null && ArrowDrivesHit(clonedAttackerVisual));
+        if (ProjectileDrivesHit) attackerHasHitEvents = true;
     }
 
     private bool attackerHasHitEvents;
+
+    /// <summary>The SkillPresentation of the attack being shown (null = none).</summary>
+    public SkillPresentation CurrentPresentation => currentPresentation;
+    /// <summary>The attack being shown misses (projectiles fly past the target).</summary>
+    public bool PendingMiss => pendingMiss;
+    /// <summary>The hit comes from the skill's projectile arriving (not from the clip's OnHit events).</summary>
+    public bool ProjectileDrivesHit { get; private set; }
 
     // An archer whose hit is the arrow touching the enemy (needs a FireArrow event in its clips).
     private static bool ArrowDrivesHit(UnitVisual visual)
@@ -296,7 +310,7 @@ public class CombatPresentationController : MonoBehaviour
 
     // Waits for the first hit event of the attack (the damage lands on it).
     // With no hit events in the animation, waits fallbackSeconds like before.
-    public IEnumerator WaitForFirstHitRoutine(float fallbackSeconds, float timeout = 3f)
+    public IEnumerator WaitForFirstHitRoutine(float fallbackSeconds, float timeout = 8f)   // safety only: long draws (Ingrid fires at 3.1 s)
     {
         if (!attackerHasHitEvents)
         {
@@ -354,11 +368,55 @@ public class CombatPresentationController : MonoBehaviour
         AudioManager.PlayAt(clip, at, volume, AudioCategory.SFX, 0f);
     }
 
+    // ---- SkillPresentation effects ----
+
+    // the effect on the target where the blow lands (each hit)
+    private void PlayHitVfx()
+    {
+        SkillPresentation p = currentPresentation;
+        if (p == null || p.hitVfx == null) return;
+        Transform target = DefenderStageTransform;
+        if (target == null) return;
+        Transform from = AttackerStageTransform;
+        Vector3 dir = from != null ? target.position - from.position : target.forward;
+        dir.y = 0f;
+        Quaternion rot = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(-dir.normalized) : Quaternion.identity;  // facing the attacker
+        SkillPresentation.PlayVfx(p.hitVfx, SkillPresentation.AnchorPoint(target, p.hitVfxAnchor), rot, p.hitVfxScale);
+    }
+
+    // the effect and sound on the user when the skill's animation starts (and its projectile, for non-archers)
+    private void PlayCastVfx(Transform caster)
+    {
+        SkillPresentation p = currentPresentation;
+        if (p == null || caster == null) return;
+        if (ProjectileDrivesHit) StartCoroutine(LaunchProjectileRoutine(caster, p));
+        if (p.castVfx != null)
+            SkillPresentation.PlayVfx(p.castVfx, SkillPresentation.AnchorPoint(caster, p.castVfxAnchor), caster.rotation, p.castVfxScale);
+        if (p.castSound != null) PlaySfx(p.castSound, p.castSoundVolume);
+    }
+
+    private IEnumerator LaunchProjectileRoutine(Transform caster, SkillPresentation p)
+    {
+        if (p.projectileLaunchDelay > 0f) yield return new WaitForSeconds(p.projectileLaunchDelay);
+        Transform target = DefenderStageTransform;
+        if (caster == null || target == null) { NotifyHit(1f); yield break; }
+        Vector3 from = SkillPresentation.AnchorPoint(caster, p.projectileLaunchAnchor) + caster.forward * 0.4f;
+        GameObject proj = Instantiate(p.projectile, from, Quaternion.LookRotation(caster.forward));
+        proj.transform.localScale = p.projectile.transform.localScale * p.projectileScale;
+        ProjectileFlight.Launch(proj, target, p.projectileSpeed, p.projectileArc, pendingMiss, p.projectileTipAxis,
+                                () => NotifyHit(1f));
+    }
+
     private void PlayImpact(float intensity)
     {
         if (pendingMiss)                    // missed: no flinch, no shake; only the swoosh (once per attack)
         {
-            if (!missSoundPlayed) { missSoundPlayed = true; PlaySfx(missSound, missSoundVolume); }
+            if (!missSoundPlayed)
+            {
+                missSoundPlayed = true;
+                PlaySfx(missSound, missSoundVolume);
+                if (currentPresentation != null && currentPresentation.hitVfxOnMiss) PlayHitVfx();
+            }
             return;
         }
         ImpactProfile profile = CurrentProfile();
@@ -383,10 +441,17 @@ public class CombatPresentationController : MonoBehaviour
             CameraController.Instance.Shake(profile.shakeAmplitude * k * gridShakeStrength, profile.shakeDuration, profile.shakeFrequency);
         }
 
-        // 3) Sound: the attacker's own hit sounds (all together: weapon + flesh), else the profile's
+        // the skill's effect where the blow lands (SkillPresentation > Impact)
+        PlayHitVfx();
+
+        // 3) Sound: the skill's own hit sounds, else the attacker's own (all together: weapon + flesh),
+        //    else its damage type's, else the profile's
         UnitData data = ActiveAttacker != null ? ActiveAttacker.Data : null;
         bool own = false;
-        if (data != null && data.HitSounds != null)
+        if (currentPresentation != null && currentPresentation.hitSounds != null)
+            foreach (AudioClip clip in currentPresentation.hitSounds)
+                if (clip != null) { PlaySfx(clip, currentPresentation.hitSoundVolume); own = true; }
+        if (!own && data != null && data.HitSounds != null)
             foreach (AudioClip clip in data.HitSounds)
                 if (clip != null) { PlaySfx(clip, data.HitSoundVolume); own = true; }
         // no sounds of its own: the default of its damage type (Resources/Audio/HitSounds), else the profile's
@@ -461,7 +526,7 @@ public class CombatPresentationController : MonoBehaviour
 
     /// <summary>
     /// Shows an attack ON THE GRID with the real units (no stage, no clones), using the same presentation as the
-    /// Battlefloor: the attacker's attack animation (its AttackPresentation / trigger), the damage landing on the
+    /// Battlefloor: the attacker's attack animation (its SkillPresentation / trigger), the damage landing on the
     /// animation's hit event, the defender's hit reaction and flash, the impact sound. applyDamage is called at the
     /// hit (damage / MISS numbers appear over the real unit); a unit that dies plays its own death animation.
     /// </summary>
@@ -502,6 +567,7 @@ public class CombatPresentationController : MonoBehaviour
         {
             attacker.Visual.AttackTarget = defender.transform;   // archers: where the arrow flies
             attacker.Visual.TriggerAttack(currentPresentation);
+            PlayCastVfx(attacker.transform);
         }
 
         // the damage lands on the animation's first hit (or after 0.5 s when the clip has no hit event)

@@ -106,6 +106,54 @@ public class Unit : MonoBehaviour
         return true;
     }
 
+    // ---- Self-buff skills -------------------------------------------------------------------------------------
+    // RULE: a buff on oneself does not use the action (the unit can still attack), but only BEFORE moving; it ends
+    // the movement for the turn, and only one per turn.
+    private bool usedSelfSkillThisTurn;
+
+    public static readonly LocalizedText ReasonMoved = new LocalizedText("Only before moving this turn.", "Só antes de se mover neste turno.");
+    public static readonly LocalizedText ReasonOncePerTurn = new LocalizedText("Only one stance / buff per turn.", "Só uma postura / buff por turno.");
+    public static readonly LocalizedText ReasonShield = new LocalizedText("Requires a shield.", "Requer escudo.");
+    public static readonly LocalizedText ReasonCost = new LocalizedText("Not enough points, or still recharging.", "Pontos insuficientes, ou ainda recarregando.");
+    public static readonly LocalizedText ReasonActed = new LocalizedText("Already acted this turn.", "Já agiu neste turno.");
+
+    /// <summary>Can this unit use the skill right now? reason = why not, in the current language (null when it can).</summary>
+    public bool CanUseSkill(AbilityData ability, out string reason)
+    {
+        reason = null;
+        if (ability == null || ability.SkillType != AbilityType.Active) return false;
+        if (ability.RequiresShield && (data == null || !data.HasShield)) { reason = ReasonShield.Current; return false; }
+        if (ability.IsSelfBuff)
+        {
+            if (hasMoved) { reason = ReasonMoved.Current; return false; }
+            if (usedSelfSkillThisTurn) { reason = ReasonOncePerTurn.Current; return false; }
+            if (statusController != null && statusController.IsStunned) return false;
+        }
+        else if (!CanAct) { reason = ReasonActed.Current; return false; }
+        if (!CanPay(ability)) { reason = ReasonCost.Current; return false; }
+        return true;
+    }
+
+    /// <summary>A self-buff is still possible this turn (the Skill button stays on even after attacking).</summary>
+    public bool CanStillUseSelfBuff => !hasMoved && !usedSelfSkillThisTurn;
+
+    /// <summary>Uses a self-buff: pays, applies its effects (tags) for EffectTurns turns, ends the movement.
+    /// The action is NOT spent.</summary>
+    public bool UseSelfSkill(AbilityData ability)
+    {
+        if (ability == null || !ability.IsSelfBuff || !CanUseSkill(ability, out _)) return false;
+        if (!Pay(ability)) return false;
+
+        if (statusController != null && ability.Effects != null)
+            foreach (string tag in ability.Effects)
+                if (Enum.TryParse(tag, true, out StatusEffectType type))
+                    statusController.ApplyEffect(ability.GetDisplayName(), type, Mathf.Max(1, ability.EffectTurns), ability.EffectValue, this);
+
+        usedSelfSkillThisTurn = true;
+        MoveUsed();                    // standing firm: no more movement this turn
+        return true;
+    }
+
     private void TickCooldowns()
     {
         if (cooldowns.Count == 0) return;
@@ -243,6 +291,7 @@ public class Unit : MonoBehaviour
     {
         hasMoved = false;
         hasActed = false;
+        usedSelfSkillThisTurn = false;
 
         // Regeneração de SP a cada início de turno (+2 SP até o MaxSP)
         if (data != null)

@@ -14,6 +14,9 @@ public class CombatContext
     public int Avoid { get; }
     public int Crit { get; }
 
+    /// <summary>The skill this attack uses (null = a normal attack): its BonusHit / BonusCrit count in the fight.</summary>
+    public AbilityData Ability { get; set; }
+
 
     public CombatContext(
         Unit attacker,

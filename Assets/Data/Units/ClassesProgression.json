@@ -122,11 +122,11 @@
       ],
       "skills": [
         {
-          "name": "Steady Stance",
+          "name": "Steadfast Stance",
           "unlockedAtLevel": 1,
-          "description": "Postura firme: ganha DEF e não pode ser empurrado até o próximo turno.",
+          "description": "Postura firme com o escudo: +3 DEF por 2 turnos (este e o próximo). Requer escudo. Não gasta a ação, mas só antes de se mover e encerra o movimento do turno.",
           "skillType": "Active",
-          "spCost": 2,
+          "spCost": 1,
           "cooldown": 3,
           "minRange": 0,
           "maxRange": 0,
@@ -138,14 +138,16 @@
           "healMultiplier": 0.0,
           "areaRadius": 0,
           "effects": [
-            "BuffDEF",
-            "ImmunePush"
+            "BuffDEF"
           ],
+          "effectValue": 3,
+          "effectTurns": 2,
+          "requiresShield": true,
           "choiceGroup": "",
-          "name_en": "Steady Stance",
-          "name_pt": "Steady Stance",
-          "desc_pt": "Postura firme: ganha DEF e não pode ser empurrado até o próximo turno.",
-          "desc_en": "Firm Stance: Gains DEF and cannot be pushed until the next turn."
+          "name_en": "Steadfast Stance",
+          "name_pt": "Steadfast Stance",
+          "desc_pt": "Postura firme com o escudo: +3 DEF por 2 turnos (este e o próximo). Requer escudo. Não gasta a ação, mas só antes de se mover e encerra o movimento do turno.",
+          "desc_en": "Braces behind the shield: +3 DEF for 2 turns (this one and the next). Requires a shield. Does not use the action, but only before moving, and ends the movement for the turn."
         },
         {
           "name": "Riposte",
@@ -579,25 +581,26 @@
         {
           "name": "Aimed Shot",
           "unlockedAtLevel": 1,
-          "description": "Disparo mirado com bônus de crítico; só pode ser usado se não tiver se movido no turno.",
+          "description": "Disparo mirado num ponto fraco: +25% de crítico, mas -15% de acerto.",
           "skillType": "Active",
-          "spCost": 2,
+          "spCost": 1,
           "cooldown": 2,
           "minRange": 2,
           "maxRange": 3,
           "targetType": "Enemy",
-          "damageMultiplier": 1.3,
-          "bonusCrit": 10,
+          "damageMultiplier": 1.0,
+          "bonusCrit": 25,
           "damageType": "Physical",
           "hits": 1,
           "healMultiplier": 0.0,
           "areaRadius": 0,
           "effects": [],
+          "bonusHit": -15,
           "choiceGroup": "",
           "name_en": "Aimed Shot",
           "name_pt": "Aimed Shot",
-          "desc_pt": "Disparo mirado com bônus de crítico; só pode ser usado se não tiver se movido no turno.",
-          "desc_en": "Aimed shot with critical bonus; can only be used if you have not moved that turn."
+          "desc_pt": "Disparo mirado num ponto fraco: +25% de crítico, mas -15% de acerto.",
+          "desc_en": "A shot aimed at a weak spot: +25% critical chance, but -15% hit chance."
         },
         {
           "name": "Fire from Cover",
