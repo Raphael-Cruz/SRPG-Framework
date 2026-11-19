@@ -9,6 +9,7 @@ public static class CombatModifierFormatter
             CombatModifierType.Accuracy => "Accuracy",
             CombatModifierType.Avoid => "Avoid",
             CombatModifierType.Damage => "Damage",
+            CombatModifierType.DamagePercent => "Damage",
             CombatModifierType.HitChance => "Hit",
             CombatModifierType.CriticalChance => "Critical",
             CombatModifierType.Range => "Range",
@@ -39,6 +40,9 @@ public static class CombatModifierFormatter
 
             CombatModifierType.Damage =>
                 $"{sign}{modifier.Value} Damage",
+
+            CombatModifierType.DamagePercent =>
+                $"{sign}{modifier.Value}% Damage",
 
             CombatModifierType.HitChance =>
                 $"{sign}{modifier.Value}% Hit",

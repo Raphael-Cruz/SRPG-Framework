@@ -225,7 +225,7 @@ public static class AreaSkillRunner
         var r = new HitRoll();
         if (user == null || target == null || CombatSystem.Instance == null) { r.miss = true; return r; }
         r.damage = CombatSystem.Instance.CalculateDamage(user, target, out r.crit, out r.miss, ability);
-        if (!r.miss && ability.DamageMultiplier > 0f) r.damage = Mathf.Max(1, Mathf.RoundToInt(r.damage * ability.DamageMultiplier));
+        // (the skill's Damage Multiplier is already in it: CombatResolver)
         return r;
     }
 

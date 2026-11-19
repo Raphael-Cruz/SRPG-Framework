@@ -93,6 +93,8 @@ public class AbilityData : ScriptableObject
     [Tooltip("Valor do custo, pago em AP ou SP conforme a regra acima.")]
     public int SpCost = 2;
     public int Cooldown = 1;
+    [Tooltip("Level at which the character gets this skill - for the class's skills AND for a character's own skills " +
+             "(UnitData > Bonus Abilities). Check the result in the character's 'Skills at this level' list.")]
     public int UnlockedAtLevel = 1;
     public string ChoiceGroup = "";
 

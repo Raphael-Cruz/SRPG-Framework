@@ -249,7 +249,8 @@ public class UnitData : ScriptableObject
     [Range(0, 100)]
     public int CounterChance = 0;
 
-    [Tooltip("Skills extras só deste personagem (somadas às da classe). Ex.: arraste 'Counter Attack' aqui.")]
+    [Tooltip("Skills próprias deste personagem (somadas às da classe). Cada uma aparece quando o personagem chega ao " +
+             "'Unlocked At Level' dela (ver a lista 'Skills at this level' no fim da ficha). Ex.: arraste 'Counter Attack' aqui.")]
     public System.Collections.Generic.List<AbilityData> BonusAbilities;
 
     // Efeito de skill que dá contra-ataque garantido (ver asset 'Counter Attack').
@@ -259,23 +260,23 @@ public class UnitData : ScriptableObject
     // uma skill com a tag de efeito indicada.
     public bool HasAbilityEffect(string effectTag)
     {
-        if (BonusAbilities != null)
-        {
-            foreach (AbilityData a in BonusAbilities)
-            {
-                if (a != null && a.HasEffect(effectTag)) return true;
-            }
-        }
-
-        if (CharacterClass != null)
-        {
-            foreach (AbilityData a in CharacterClass.GetAbilitiesForLevel(Level))
-            {
-                if (a != null && a.HasEffect(effectTag)) return true;
-            }
-        }
-
+        foreach (AbilityData a in GetAbilities())
+            if (a.HasEffect(effectTag)) return true;
         return false;
+    }
+
+    /// <summary>All the skills this character has at 'level' (default: its current Level): the class's ones unlocked
+    /// by then, plus its own (BonusAbilities) unlocked by then. Each skill's "Unlocked At Level" decides.</summary>
+    public System.Collections.Generic.List<AbilityData> GetAbilities(int level = -1)
+    {
+        if (level < 0) level = Level;
+        var result = new System.Collections.Generic.List<AbilityData>();
+        if (CharacterClass != null) result.AddRange(CharacterClass.GetAbilitiesForLevel(level));
+        if (BonusAbilities != null)
+            foreach (AbilityData a in BonusAbilities)
+                if (a != null && a.UnlockedAtLevel <= level && !result.Contains(a)) result.Add(a);
+        result.RemoveAll(a => a == null);
+        return result;
     }
 
     // Chance final de contra-atacar: 100% com a skill, senão o valor fixo.

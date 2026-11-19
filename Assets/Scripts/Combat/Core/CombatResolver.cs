@@ -16,6 +16,7 @@ public class CombatResolver
         int finalAccuracy = context.Accuracy;
         int finalAvoid = context.Avoid;
         int finalCrit = context.Crit;
+        int damagePercent = 0;                 // DamagePercent modifiers (flanking), applied after Defense
 
         foreach (CombatModifier modifier in modifiers)
         {
@@ -31,6 +32,8 @@ public class CombatResolver
 
             if (modifier.Type == CombatModifierType.CriticalChance)
                 finalCrit += modifier.GetContextualValue(context);
+            if (modifier.Type == CombatModifierType.DamagePercent)
+                damagePercent += modifier.GetContextualValue(context);
         }
 
         // Damage type against armor type (DamageMatchup): piercing ignores part of the Defense,
@@ -49,8 +52,22 @@ public class CombatResolver
             wMin = context.Attacker.Data.WeaponDamageMin;
             wMax = context.Attacker.Data.WeaponDamageMax;
         }
-        int minDamage = Mathf.Max(Mathf.RoundToInt((baseDamage + wMin) * typeMultiplier), 1);
-        int maxDamage = Mathf.Max(Mathf.RoundToInt((baseDamage + wMax) * typeMultiplier), minDamage);
+        // % bonuses on the final damage (flanking): after Defense, so they scale the damage and not the Attack stat
+        float percentMultiplier = Mathf.Max(0f, 1f + damagePercent / 100f);
+        int minDamage = Mathf.Max(Mathf.RoundToInt((baseDamage + wMin) * typeMultiplier * percentMultiplier), 1);
+        int maxDamage = Mathf.Max(Mathf.RoundToInt((baseDamage + wMax) * typeMultiplier * percentMultiplier), minDamage);
+        // a skill: its Damage Multiplier is PER HIT and it lands Hits times (Sneak Attack 0.7 x 2); the preview / AI
+        // see the total, the attack deals the per-hit value on each hit
+        int hits = 1, hitMin = minDamage, hitMax = maxDamage;
+        if (context.Ability != null)
+        {
+            float mult = context.Ability.DamageMultiplier > 0f ? context.Ability.DamageMultiplier : 1f;
+            hits = Mathf.Max(1, context.Ability.Hits);
+            hitMin = Mathf.Max(1, Mathf.RoundToInt(minDamage * mult));
+            hitMax = Mathf.Max(hitMin, Mathf.RoundToInt(maxDamage * mult));
+            minDamage = hitMin * hits;
+            maxDamage = hitMax * hits;
+        }
         int finalCritChance = Mathf.Clamp(finalCrit, 0, 100);
 
         // hit chance: never below MinHitChance (missing too often is no fun), never a sure hit
@@ -112,6 +129,10 @@ public class CombatResolver
                 attackerSPGauge,
                 defenderSPGauge
             );
+
+        prediction.HitMinDamage = hitMin;
+        prediction.HitMaxDamage = hitMax;
+        prediction.Hits = hits;
 
         foreach (CombatModifier modifier in modifiers)
         {

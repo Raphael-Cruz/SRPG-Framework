@@ -57,6 +57,7 @@ public class ModifierListView : MonoBehaviour
             CombatModifierType.Accuracy => "Accuracy",
             CombatModifierType.Avoid => "Avoid",
             CombatModifierType.Damage => "Damage",
+            CombatModifierType.DamagePercent => "Damage",
             CombatModifierType.HitChance => "Hit Chance",
             CombatModifierType.CriticalChance => "Critical",
             CombatModifierType.Range => "Range",
@@ -84,6 +85,9 @@ public class ModifierListView : MonoBehaviour
 
             CombatModifierType.Damage =>
                 $"{sign}{modifier.Value} Damage",
+
+            CombatModifierType.DamagePercent =>
+                $"{sign}{modifier.Value}% Damage",
 
             CombatModifierType.HitChance =>
                 $"{sign}{modifier.Value}% Hit",

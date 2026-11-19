@@ -526,13 +526,68 @@ public class CombatPresentationController : MonoBehaviour
 
     // ------------------------------------------------------------------ grid fights
 
+    // The attack clip has played to its end (or the Animator is back in a looping state such as Idle).
+    private static bool AttackClipOver(Animator anim)
+    {
+        if (anim == null) return true;
+        if (anim.IsInTransition(0)) return false;
+        AnimatorStateInfo st = anim.GetCurrentAnimatorStateInfo(0);
+        return st.loop || st.normalizedTime >= 1f;
+    }
+
+    // Moves a unit to 'spot' on the grid while it keeps facing 'face': going AWAY from it with the walking-back
+    // animation (IsWalkingBack), going TOWARD it with the move animation; a glide if the controller has neither.
+    private IEnumerator StepTo(Unit unit, Vector3 spot, Transform face, float speed)
+    {
+        if (unit == null) yield break;
+        Transform body = unit.transform;
+        UnitVisual visual = unit.Visual;
+        Vector3 move = spot - body.position; move.y = 0f;
+        if (move.sqrMagnitude < 0.0004f) { body.position = spot; yield break; }
+
+        bool backwards = face != null && Vector3.Dot(move, face.position - body.position) < 0f;
+        bool walkBackAnim = false;
+        Animator anim = unit.GetComponentInChildren<Animator>();
+        int restHash = anim != null ? anim.GetCurrentAnimatorStateInfo(0).shortNameHash : 0;   // Idle: where it comes back to
+        if (visual != null)
+        {
+            if (backwards) walkBackAnim = visual.SetWalkingBack(true);
+            else visual.SetRunning(true);
+        }
+
+        float t = 0f, timeout = 3f;
+        while (t < timeout && (spot - body.position).sqrMagnitude > 0.0004f && unit != null)
+        {
+            t += Time.deltaTime;
+            body.position = Vector3.MoveTowards(body.position, spot, speed * Time.deltaTime);
+            if (face != null)
+            {
+                Vector3 look = face.position - body.position; look.y = 0f;
+                if (look.sqrMagnitude > 0.0001f) body.rotation = Quaternion.LookRotation(look.normalized);
+            }
+            yield return null;
+        }
+        if (unit == null) yield break;
+        body.position = spot;
+
+        if (visual != null)
+        {
+            if (backwards) { if (walkBackAnim) visual.SetWalkingBack(false); }
+            else visual.SetRunning(false);
+            yield return visual.WaitUntilAnimatorSettled();
+            // fully back in Idle before what comes next (the attack remembers the state it leaves and returns to it)
+            for (float w = 0f; anim != null && w < 1f && (anim.IsInTransition(0) || anim.GetCurrentAnimatorStateInfo(0).shortNameHash != restHash); w += Time.deltaTime)
+                yield return null;
+        }
+    }
+
     /// <summary>
     /// Shows an attack ON THE GRID with the real units (no stage, no clones), using the same presentation as the
     /// Battlefloor: the attacker's attack animation (its SkillPresentation / trigger), the damage landing on the
     /// animation's hit event, the defender's hit reaction and flash, the impact sound. applyDamage is called at the
     /// hit (damage / MISS numbers appear over the real unit); a unit that dies plays its own death animation.
     /// </summary>
-    public IEnumerator GridAttackRoutine(Unit attacker, Unit defender, bool isCrit, bool isMiss, AbilityData ability, System.Action applyDamage)
+    public IEnumerator GridAttackRoutine(Unit attacker, Unit defender, bool isCrit, bool isMiss, AbilityData ability, System.Action applyDamage, int hits = 1)
     {
         if (attacker == null || defender == null) { applyDamage?.Invoke(); yield break; }
 
@@ -565,6 +620,22 @@ public class CombatPresentationController : MonoBehaviour
         PrepareImpact(isCrit, ability);
         SetMiss(isMiss);
 
+        // a lunging clip needs room: step back to the presentation's strike distance first (SkillPresentation > Spacing)
+        Vector3 tilePosition = attacker.transform.position;
+        bool spaced = false;
+        if (currentPresentation != null && currentPresentation.strikeDistance > 0f && attacker.Visual != null)
+        {
+            Vector3 away = attacker.transform.position - defender.transform.position;
+            away.y = 0f;
+            if (away.sqrMagnitude > 0.0001f && away.magnitude < currentPresentation.strikeDistance - 0.05f)
+            {
+                Vector3 spot = defender.transform.position + away.normalized * currentPresentation.strikeDistance;
+                spot.y = tilePosition.y;
+                yield return StepTo(attacker, spot, defender.transform, currentPresentation.strikeStepBackSpeed);
+                spaced = true;
+            }
+        }
+
         if (attacker.Visual != null)
         {
             attacker.Visual.AttackTarget = defender.transform;   // archers: where the arrow flies
@@ -577,12 +648,47 @@ public class CombatPresentationController : MonoBehaviour
         EnsureImpactPlayed();
         applyDamage?.Invoke();
 
+        // a multi-hit skill (AbilityData.Hits): each further hit lands on the clip's next hit event (OnHit /
+        // OnHitWithIntensity); hits the clip has no event for land when it ends. A miss misses them all; a target
+        // that dies takes no more.
+        if (!isMiss)
+        {
+            Animator attackerAnim = attacker != null ? attacker.GetComponentInChildren<Animator>() : null;
+            for (int landed = 1; landed < hits; landed++)
+            {
+                float waited = 0f;
+                while (hitCount <= landed && waited < 6f && !AttackClipOver(attackerAnim))
+                {
+                    waited += Time.deltaTime;
+                    yield return null;
+                }
+                if (defender == null || !defender.IsAlive) break;
+                if (hitCount <= landed) { hitCount++; PlayImpact(1f); }          // no event left for it: its own impact
+                applyDamage?.Invoke();
+            }
+        }
+
         // let the attack finish (a lunge walks back to the tile)
         if (attacker != null && attacker.Visual != null)
         {
             yield return attacker.Visual.WaitForTriggeredAnimation();
             AttackHitEvent mover = attacker.Visual.GetComponentInChildren<AttackHitEvent>(true);
             if (mover != null && mover.IsDisplaced) mover.SnapBack();
+
+            // stepped back for room: back onto its tile
+            if (spaced && attacker != null)
+            {
+                // in its own turn the clip holds its last frame (the Animator leaves attacks only with isActiveTurn
+                // off): back to Idle first, so the move animation can play while it walks onto the tile
+                if (attacker.IsAlive && attacker.Visual != null)
+                {
+                    yield return attacker.Visual.ReturnToIdleKeepingTurn();
+                    yield return new WaitForSeconds(0.2f);
+                }
+                if (attacker != null && attacker.IsAlive && currentPresentation != null)
+                    yield return StepTo(attacker, tilePosition, defender != null ? defender.transform : null, currentPresentation.strikeReturnSpeed);
+                if (attacker != null) attacker.transform.position = tilePosition;
+            }
 
             // its turn goes on (it may still move): out of the attack's last frame, back to Idle
             if (attacker.IsAlive && TurnManager.Instance != null && TurnManager.Instance.CurrentUnit == attacker)

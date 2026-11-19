@@ -35,6 +35,10 @@ public class SkillWindowUI : MonoBehaviour
     [Header("Description")]
     [SerializeField] private TMP_Text descriptionText;
 
+    [Header("Points counter (next to the title)")]
+    [Tooltip("Shows the unit's skill points, e.g. 'AP 1/1' (SP for magic classes). Empty = no counter.")]
+    [SerializeField] private TMP_Text pointsText;
+
     private static readonly LocalizedText NoSkills = new LocalizedText("No skills available.", "Nenhuma skill disponível.");
 
     private Unit unit;
@@ -83,6 +87,7 @@ public class SkillWindowUI : MonoBehaviour
         SlotAutoBind.ShrinkToFit(descriptionText, false); // the description shrinks to fit its box
         if (descriptionText != null) descriptionText.text = "";
         Populate();
+        RefreshPoints();
     }
 
     public void Close()
@@ -93,18 +98,24 @@ public class SkillWindowUI : MonoBehaviour
         onChosen = null;
     }
 
+    // "AP 1/1": physical classes pay skills with AP, magic classes with SP (Unit.GetCostType)
+    public void RefreshPoints()
+    {
+        if (pointsText == null) return;
+        if (unit == null || unit.Data == null) { pointsText.text = ""; return; }
+        bool magic = unit.Data.CharacterClass != null && unit.Data.CharacterClass.UsesMagic;
+        int cur = magic ? unit.CurrentSP : unit.CurrentAP;
+        int max = magic ? unit.Data.MaxSP : unit.MaxAP;
+        pointsText.text = (magic ? "SP " : "AP ") + cur + "/" + max;
+    }
+
     // The unit's active skills: those of its class unlocked at its level, plus its bonus skills.
     private static List<AbilityData> GetSkillsOf(Unit u)
     {
         var result = new List<AbilityData>();
         if (u == null || u.Data == null) return result;
 
-        if (u.Data.CharacterClass != null)
-            result.AddRange(u.Data.CharacterClass.GetAbilitiesForLevel(u.Data.Level));
-
-        if (u.Data.BonusAbilities != null)
-            foreach (AbilityData a in u.Data.BonusAbilities)
-                if (a != null && !result.Contains(a)) result.Add(a);
+        result.AddRange(u.Data.GetAbilities());          // class + own skills unlocked at its level
 
         result.RemoveAll(a => a == null || a.SkillType != AbilityType.Active);
         return result;

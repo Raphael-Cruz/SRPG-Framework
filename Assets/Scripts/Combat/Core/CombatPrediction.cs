@@ -8,8 +8,15 @@ public class CombatPrediction
     public int Attack { get; }
     public int Defense { get; }
 
+    /// <summary>The whole attack's damage range (a skill: every hit together) - what the preview shows.</summary>
     public int MinDamage { get; }
     public int MaxDamage { get; }
+
+    /// <summary>One hit's range (a skill's Damage Multiplier included) and how many hits (AbilityData.Hits).
+    /// The real attack draws one value in this range and deals it on each hit.</summary>
+    public int HitMinDamage { get; set; }
+    public int HitMaxDamage { get; set; }
+    public int Hits { get; set; } = 1;
     public int CritDamage => Mathf.RoundToInt(MaxDamage * 1.5f);
 
     public int Accuracy { get; }
@@ -50,6 +57,8 @@ public class CombatPrediction
 
         MinDamage = minDamage;
         MaxDamage = maxDamage;
+        HitMinDamage = minDamage;
+        HitMaxDamage = maxDamage;
 
         Accuracy = accuracy;
         Avoid = avoid;

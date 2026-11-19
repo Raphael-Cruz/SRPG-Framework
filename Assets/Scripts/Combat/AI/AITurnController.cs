@@ -160,9 +160,7 @@ private void HandleThreatChangingEvent(Unit unit)
     {
         if (unit == null || unit.Data == null || unit.HasMoved || !unit.CanAct) return false;
 
-        var skills = new List<AbilityData>();
-        if (unit.Data.CharacterClass != null) skills.AddRange(unit.Data.CharacterClass.GetAbilitiesForLevel(unit.Data.Level));
-        if (unit.Data.BonusAbilities != null) skills.AddRange(unit.Data.BonusAbilities);
+        List<AbilityData> skills = unit.Data.GetAbilities();
 
         AbilityData buff = null;
         foreach (AbilityData a in skills)

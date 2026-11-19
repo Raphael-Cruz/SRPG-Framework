@@ -153,6 +153,9 @@ public class UnitVisual : MonoBehaviour
     {
         if (animator != null)
         {
+            // the standard attack is AttackId 0: a skill's id (e.g. Sneak Attack = 1) must not stay behind
+            foreach (AnimatorControllerParameter p in animator.parameters)
+                if (p.name == "AttackId" && p.type == AnimatorControllerParameterType.Int) { animator.SetInteger("AttackId", 0); break; }
             RememberStateBeforeTrigger();
             animator.SetTrigger(attackTriggerName);
         }

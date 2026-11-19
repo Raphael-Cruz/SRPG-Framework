@@ -40,7 +40,9 @@ public class SkillPresentation : ScriptableObject
     public string attackTrigger = "Attack";
 
     [Tooltip("Value written to the Animator int 'AttackId' before the trigger (0 = standard attack, 1, 2... = skills). " +
-             "Ignored if the controller has no AttackId parameter.")]
+             "Ignored if the controller has no AttackId parameter. In the Animator, EVERY attack transition needs BOTH " +
+             "conditions: the trigger (e.g. Attack) AND 'AttackId Equals n' (the standard attack: Equals 0) - with only " +
+             "one of them the standard attack plays first and the skill repeats.")]
     public int attackId = 0;
 
     [Header("1. Caster - effect when the skill starts (optional)")]
@@ -90,6 +92,19 @@ public class SkillPresentation : ScriptableObject
 
     [Tooltip("Running speed, world units per second.")]
     public float runSpeed = 6f;
+
+    [Header("2. Spacing before the attack (grid, melee)")]
+    [Tooltip("Distance from the enemy (centre to centre, metres) the user steps to BEFORE the animation starts, for " +
+             "clips that lunge forward on their own (e.g. Gunnar's Sneak Attack steps ~1 m): closer than this, it walks " +
+             "BACK (WalkingBack animation, facing the enemy); after the attack it steps back onto its tile. " +
+             "Neighbouring tiles are 1.4 m apart. 0 = off (attacks from where it stands).")]
+    [Min(0f)] public float strikeDistance = 0f;
+
+    [Tooltip("Speed of the step back before the attack, metres per second.")]
+    [Min(0.1f)] public float strikeStepBackSpeed = 1.2f;
+
+    [Tooltip("Speed of the step back onto the tile after the attack (move animation), metres per second.")]
+    [Min(0.1f)] public float strikeReturnSpeed = 2.5f;
 
     [Header("2. Return (after the attack)")]
     public ReturnMode returnMode = ReturnMode.WalkBack;

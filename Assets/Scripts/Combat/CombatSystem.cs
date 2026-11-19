@@ -85,8 +85,7 @@ public class CombatSystem : MonoBehaviour
                 return;
             }
 
-            if (ability.DamageMultiplier > 0f)
-                damage = Mathf.Max(1, Mathf.RoundToInt(damage * ability.DamageMultiplier));
+            // (the skill's Damage Multiplier is already in the damage: CombatResolver, per hit)
         }
 
         
@@ -99,11 +98,14 @@ public class CombatSystem : MonoBehaviour
 
         }
 
-        StartCoroutine(AttackRoutine(attacker, target, damage, isCrit, onComplete, isSecondary, ability, isMiss));
+        // multi-hit skills (AbilityData.Hits): the damage above is PER HIT (Damage Multiplier is per hit, as in the
+        // class JSON: Twin Fang 0.8 x 2); one hit / crit roll for the whole attack
+        int hits = ability != null && !isSecondary ? Mathf.Max(1, ability.Hits) : 1;
+        StartCoroutine(AttackRoutine(attacker, target, damage, isCrit, onComplete, isSecondary, ability, isMiss, hits));
 
     }
 
-    private IEnumerator AttackRoutine(Unit attacker, Unit target, int damage, bool isCrit, System.Action onComplete, bool isSecondary, AbilityData ability = null, bool isMiss = false)
+    private IEnumerator AttackRoutine(Unit attacker, Unit target, int damage, bool isCrit, System.Action onComplete, bool isSecondary, AbilityData ability = null, bool isMiss = false, int hits = 1)
 
     {
 
@@ -143,9 +145,13 @@ public class CombatSystem : MonoBehaviour
             presentation.EnsureImpactPlayed();
 
             if (isMiss) { Unit.RaiseMiss(target); BattleVoices.OnDodged(target); }
-            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit); }
+            else
+            {
+                target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit);
+                for (int h = 1; h < hits && target.IsAlive; h++) target.TakeDamage(damage, isCrit);   // the other hits
+            }
 
-            Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Palco de Batalha!");
+            Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} x{hits} damage no Palco de Batalha!");
 
             if (target.CurrentHP <= 0)
 
@@ -171,12 +177,18 @@ public class CombatSystem : MonoBehaviour
             // A counter / opportunity attack happens out of its own turn: the Animator gate must let it attack.
             if (isSecondary) attacker.Visual?.ForceAnimatorBool("isActiveTurn", true);
 
+            int landedHits = 0;
             yield return presentation.GridAttackRoutine(attacker, target, isCrit, isMiss, ability, () =>
             {
+                landedHits++;
                 if (isMiss) { Unit.RaiseMiss(target); BattleVoices.OnDodged(target); }
-                else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit); }
-                Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {(isMiss ? "MISS" : damage.ToString())} on the grid (secondary: {isSecondary})");
-            });
+                else
+                {
+                    target.TakeDamage(damage, isCrit);                       // one damage number per hit
+                    if (landedHits == 1) BattleVoices.OnAttackLanded(attacker, target, isCrit);
+                }
+                Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {(isMiss ? "MISS" : damage.ToString())} on the grid (hit {landedHits}/{hits}, secondary: {isSecondary})");
+            }, hits);
 
             if (isSecondary && attacker != null)
             {
@@ -364,7 +376,8 @@ public class CombatSystem : MonoBehaviour
         isCritical = (roll < prediction.CritChance);
 
         // 5. Dano sorteado dentro da faixa (atributos + arma)
-        int baseDamage = Random.Range(prediction.MinDamage, prediction.MaxDamage + 1);
+        // (one hit's range: a skill's multiplier is already in it; a multi-hit skill deals this on each hit)
+        int baseDamage = Random.Range(prediction.HitMinDamage, prediction.HitMaxDamage + 1);
         if (isCritical)
         {
             int critDamage = Mathf.RoundToInt(baseDamage * 1.5f);
