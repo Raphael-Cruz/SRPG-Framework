@@ -151,7 +151,43 @@ public class Unit : MonoBehaviour
 
         usedSelfSkillThisTurn = true;
         MoveUsed();                    // standing firm: no more movement this turn
+
+        if (ability.Presentation != null) StartCoroutine(SelfSkillShow(ability.Presentation));
         return true;
+    }
+
+    /// <summary>A self-buff's animation / effect / sound is still playing (the player and the AI wait for it).</summary>
+    public bool SelfSkillShowPlaying { get; private set; }
+
+    // the skill's SkillPresentation on the user, in place (no combat view): its Trigger (e.g. PowerUp),
+    // its Cast effect and its Cast sound; waits for the animation to come back to Idle
+    private IEnumerator SelfSkillShow(SkillPresentation p)
+    {
+        SelfSkillShowPlaying = true;
+        bool hasTrigger = false;
+        Animator anim = GetComponentInChildren<Animator>();
+        if (anim != null && !string.IsNullOrEmpty(p.attackTrigger))
+            foreach (AnimatorControllerParameter par in anim.parameters)
+                if (par.name == p.attackTrigger && par.type == AnimatorControllerParameterType.Trigger) { hasTrigger = true; break; }
+        if (hasTrigger) visual?.TriggerAttack(p);
+        else if (anim != null) Debug.LogWarning("[SelfSkill] the Animator of " + name + " has no trigger '" + p.attackTrigger + "'", this);
+
+        GameObject fx = null;
+        if (p.castVfx != null)
+            fx = SkillPresentation.PlayVfx(p.castVfx, SkillPresentation.AnchorPoint(transform, p.castVfxAnchor), transform.rotation, p.castVfxScale);
+        if (p.castSound != null)
+        {
+            Camera cam = Camera.main;
+            AudioManager.PlayAt(p.castSound, cam != null ? cam.transform.position : transform.position, p.castSoundVolume, AudioCategory.SFX, 0f);
+        }
+
+        if (hasTrigger && visual != null) yield return visual.WaitForTriggeredAnimation(6f);
+        else yield return new WaitForSeconds(0.8f);
+        // a looping aura (e.g. Hovl's 'Buff') stops with the animation; its last particles fade out
+        if (fx != null)
+            foreach (ParticleSystem ps in fx.GetComponentsInChildren<ParticleSystem>())
+                ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+        SelfSkillShowPlaying = false;
     }
 
     private void TickCooldowns()

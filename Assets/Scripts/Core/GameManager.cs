@@ -117,9 +117,22 @@ public class GameManager : MonoBehaviour
     /// <summary>Battle menu > Retreat: the battle starts again from the beginning (same scene, same result callback).</summary>
     public void RestartBattle()
     {
+        ResetForRestart();
         if (InAdditiveBattle) { StartCoroutine(RestartAdditiveRoutine()); return; }
         LoadingScreen.ShowNow();
         LoadingScreen.Load(SceneManager.GetActiveScene().name);
+    }
+
+    // What lives on between scenes and must start over with the battle (Retreat): the battle's music restarts from
+    // the beginning (the scene asks for the same track, which is ignored while it is still playing), no voice line or
+    // floating damage number carries over, and the effects are not left ducked.
+    static void ResetForRestart()
+    {
+        if (MusicManager.instance != null) MusicManager.instance.StopNow();   // a fade would still be "playing" when the scene asks for the track again
+        BattleVoices.StopAll();
+        DialogueVoice.Stop();
+        DamageNumbersUI.ClearAll();
+        AudioManager.SetEffectsDuck(1f);
     }
 
     IEnumerator RestartAdditiveRoutine()

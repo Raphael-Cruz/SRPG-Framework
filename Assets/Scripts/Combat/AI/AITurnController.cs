@@ -129,6 +129,7 @@ private void HandleThreatChangingEvent(Unit unit)
         // only when an enemy can already be attacked from where it stands, so standing still costs nothing.
         if (TryUseSelfBuff(unit, generator, snapshot))
         {
+            while (unit != null && unit.SelfSkillShowPlaying) yield return null;   // its animation / effect first
             yield return new WaitForSeconds(0.8f);          // the buff's popup is seen before the attack
             List<IAIAction> fromHere = generator.GenerateAttackActionsWithWait(unit, snapshot.Enemies);
             yield return StartCoroutine(ExecuteBest(fromHere, scorer, unit, profile));

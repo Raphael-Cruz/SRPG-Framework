@@ -390,6 +390,8 @@ public class CombatPresentationController : MonoBehaviour
         SkillPresentation p = currentPresentation;
         if (p == null || caster == null) return;
         if (ProjectileDrivesHit) StartCoroutine(LaunchProjectileRoutine(caster, p));
+        Unit casterUnit = caster.GetComponentInParent<Unit>();
+        if (casterUnit != null) SkillChargeEffect.Begin(casterUnit, p, DefenderStageTransform);   // charge-and-release aura
         if (p.castVfx != null)
             SkillPresentation.PlayVfx(p.castVfx, SkillPresentation.AnchorPoint(caster, p.castVfxAnchor), caster.rotation, p.castVfxScale);
         if (p.castSound != null) PlaySfx(p.castSound, p.castSoundVolume);

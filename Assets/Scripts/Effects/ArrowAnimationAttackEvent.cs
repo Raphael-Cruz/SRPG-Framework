@@ -62,14 +62,67 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
     [Tooltip("Called when the arrow touches the enemy (play a hit sound/effect here).")]
     [SerializeField] private UnityEvent onArrowHit;
 
+    [Header("Held arrow on the string")]
+    [Tooltip("Once the arrow is on the string, it is kept straight from the drawing hand to the bow hand, so it passes " +
+             "through the bow (the animation alone leaves it at an angle).")]
+    [SerializeField] private bool alignOnString = true;
+    [Tooltip("The hands closer than this (metres) = the arrow has been put on the string.")]
+    [SerializeField] private float nockDistance = 0.35f;
+    [Tooltip("Seconds to straighten it once it is on the string.")]
+    [SerializeField] private float alignBlendTime = 0.15f;
+
+    private Animator handsAnimator;
+    private bool nocked;
+    private float nockedAt;
+
     private GameObject heldArrow;
     private GameObject flyingArrow;
     private Coroutine flight;
 
+    // The tip axis, worked out ONCE from the template: the arrow's pivot sits in the middle of its shaft, so the
+    // "which end sticks out further" test is nearly a tie, and doing it again on every copy (through the moving
+    // hand's transforms) made it flip from shot to shot - arrows ended up backwards.
+    private bool tipCached;
+    private Vector3 cachedTip = Vector3.forward;
+
     private void Awake()
     {
         if (arrowObject != null)
+        {
             arrowObject.SetActive(false); // template always starts hidden
+            cachedTip = DetectLongestAxisLocal(arrowObject.transform);
+            tipCached = true;
+        }
+    }
+
+    // the longest axis of the arrow's meshes in its OWN space (no world round trip: stable), toward the end farther
+    // from the pivot
+    private static Vector3 DetectLongestAxisLocal(Transform root)
+    {
+        bool has = false;
+        Bounds local = default;
+        Matrix4x4 toRoot = root.worldToLocalMatrix;
+        foreach (MeshFilter mf in root.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf.sharedMesh == null) continue;
+            // the mesh's bounds (always available; its vertices are not, in play, unless the mesh is Read/Write)
+            Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
+            Bounds mb = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                Vector3 p = m.MultiplyPoint3x4(c);
+                if (!has) { local = new Bounds(p, Vector3.zero); has = true; } else local.Encapsulate(p);
+            }
+        }
+        if (!has) return Vector3.forward;
+        Vector3 size = local.size;
+        int axis = 2;
+        if (size.x >= size.y && size.x >= size.z) axis = 0;
+        else if (size.y >= size.x && size.y >= size.z) axis = 1;
+        Vector3 result = Vector3.zero;
+        result[axis] = local.center[axis] >= 0f ? 1f : -1f;
+        return result;
     }
 
     private void OnDisable()
@@ -98,6 +151,7 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
         heldArrow.transform.localRotation = arrowObject.transform.localRotation;
         heldArrow.transform.localScale = arrowObject.transform.localScale;
         heldArrow.SetActive(true);
+        nocked = false;
 
         onArrowShown?.Invoke();
     }
@@ -156,7 +210,8 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
 
         if (autoDetectTipAxis)
         {
-            axis = DetectLongestAxis(arrowRoot);
+            if (!tipCached && arrowObject != null) { cachedTip = DetectLongestAxisLocal(arrowObject.transform); tipCached = true; }
+            axis = tipCached ? cachedTip : DetectLongestAxis(arrowRoot);
         }
         else
         {
@@ -212,6 +267,69 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
         Vector3 result = Vector3.zero;
         result[axis] = sign;
         return result;
+    }
+
+    // After the animation: the arrow on the string goes straight from the drawing hand (right) to the bow hand (left).
+    // How far the arrow's tail (nock) is behind its pivot, in its own space (the pivot of Arrow.obj is mid-shaft).
+    private float tailLocal = -1f;
+
+    private float TailLocal(Transform arrowRoot, Vector3 tipLocalAxis)
+    {
+        if (tailLocal >= 0f) return tailLocal;
+        float min = 0f; bool has = false;
+        Matrix4x4 toRoot = arrowRoot.worldToLocalMatrix;
+        foreach (MeshFilter mf in arrowRoot.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf.sharedMesh == null) continue;
+            Matrix4x4 m = toRoot * mf.transform.localToWorldMatrix;
+            Bounds mb = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                float d = Vector3.Dot(m.MultiplyPoint3x4(c), tipLocalAxis);
+                min = has ? Mathf.Min(min, d) : d; has = true;
+            }
+        }
+        tailLocal = has ? Mathf.Max(0f, -min) : 0f;
+        return tailLocal;
+    }
+
+    // After the animation: once on the string, the arrow's NOCK sits between the drawing hand's index and middle
+    // fingers and the shaft goes straight to the bow hand (the animation alone leaves it off the fingers / at an angle).
+    private void LateUpdate()
+    {
+        if (!alignOnString || heldArrow == null) return;
+        if (handsAnimator == null) handsAnimator = GetComponent<Animator>() != null ? GetComponent<Animator>() : GetComponentInParent<Animator>();
+        if (handsAnimator == null || !handsAnimator.isHuman) return;
+        Transform draw = handsAnimator.GetBoneTransform(HumanBodyBones.RightHand);
+        Transform bow = handsAnimator.GetBoneTransform(HumanBodyBones.LeftHand);
+        if (draw == null || bow == null) return;
+
+        // it is on the string once the hands come together (after taking it from the quiver)
+        if (!nocked && (bow.position - draw.position).magnitude < nockDistance) { nocked = true; nockedAt = Time.time; }
+        if (!nocked) return;
+
+        // the string is held between the index and middle fingers; the shaft rests on the bow hand
+        Transform idx = handsAnimator.GetBoneTransform(HumanBodyBones.RightIndexProximal);
+        Transform mid = handsAnimator.GetBoneTransform(HumanBodyBones.RightMiddleProximal);
+        Vector3 nock = idx != null && mid != null ? (idx.position + mid.position) * 0.5f : draw.position;
+        Transform gripBone = handsAnimator.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+        Vector3 grip = gripBone != null ? (bow.position + gripBone.position) * 0.5f : bow.position;
+
+        Vector3 dir = grip - nock;
+        if (dir.sqrMagnitude < 0.0001f) return;
+        dir.Normalize();
+
+        Vector3 tipLocalAxis = GetTipAxisLocal(heldArrow.transform);
+        Vector3 tipNow = heldArrow.transform.rotation * tipLocalAxis;
+        Quaternion straight = Quaternion.FromToRotation(tipNow, dir) * heldArrow.transform.rotation;
+        float tail = heldArrow.transform.TransformVector(tipLocalAxis * TailLocal(heldArrow.transform, tipLocalAxis)).magnitude;
+        Vector3 place = nock + dir * tail;                               // the pivot, so that the tail is at the fingers
+
+        float w = alignBlendTime > 0f ? Mathf.Clamp01((Time.time - nockedAt) / alignBlendTime) : 1f;
+        w = Mathf.SmoothStep(0f, 1f, w);
+        heldArrow.transform.SetPositionAndRotation(Vector3.Lerp(heldArrow.transform.position, place, w),
+                                                   Quaternion.Slerp(heldArrow.transform.rotation, straight, w));
     }
 
     // Optional: call from an event to drop the held arrow (e.g. an interrupted attack).

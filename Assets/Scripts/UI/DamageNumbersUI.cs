@@ -33,6 +33,16 @@ public class DamageNumbersUI : MonoBehaviour
         DontDestroyOnLoad(go);
     }
 
+    /// <summary>The battle is restarted (Retreat): the numbers still floating go away with their animations
+    /// (the numbers belong to the battle scene; their animations run on this persistent object).</summary>
+    public static void ClearAll()
+    {
+        if (instance == null) return;
+        instance.StopAllCoroutines();
+        foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Include))
+            if (t != null && t.name == "DamageNumber" && t.parent == null) Destroy(t.gameObject);
+    }
+
     private void OnEnable()
     {
         Unit.AnyDamaged += HandleDamage;

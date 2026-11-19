@@ -62,6 +62,25 @@ public class SkillPresentation : ScriptableObject
     [Tooltip("Degrees added to the computed angle (+ = higher).")]
     public float aimPitchExtraDegrees = 0f;
 
+    [Header("1. Caster - charge effect on the user (optional)")]
+    [Tooltip("The charge-and-release effect (e.g. a URP 'Charge slash'). It is spawned on 'Charge Bone' and follows it. " +
+             "Its charge part repeats until the projectile leaves (FireArrow), then its release part fires pointing where " +
+             "the projectile goes. Empty = use 'Charge Object Name' (a child of the user's prefab) instead.")]
+    public GameObject chargePrefab;
+    [Tooltip("The body part the effect sits on (Root = the unit's feet).")]
+    public BodyPoint chargeBone = BodyPoint.RightHand;
+    [Tooltip("Offset from that bone in metres, in the character's space (x right, y up, z forward).")]
+    public Vector3 chargeOffset = Vector3.zero;
+    [Tooltip("Size in the world (1 = the prefab's own size, whatever the bone's scale).")]
+    [Min(0.01f)] public float chargeScale = 1f;
+    [Tooltip("Without a Charge Prefab: name of a child object of the user's prefab (kept OFF), e.g. 'Charge slash blue'.")]
+    public string chargeObjectName = "";
+    [Tooltip("Frame of the animation where the charge starts.")]
+    public int chargeFromFrame = 60;
+    [Tooltip("Second of the effect's OWN timeline where its release happens (Hovl 'Charge slash': 0.5). Parts that emit " +
+             "before it are the charge (they repeat); parts that emit at it are the release.")]
+    [Min(0.01f)] public float chargeReleaseTime = 0.5f;
+
     // ------------------------------------------------------------------ 2. moving
     [Header("2. Approach (melee units only)")]
     public ApproachMode approach = ApproachMode.None;

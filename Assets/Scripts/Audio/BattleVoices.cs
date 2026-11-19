@@ -191,6 +191,14 @@ public static class BattleVoices
 
     static void Run(IEnumerator routine) { EnsureRunner(); _runner.StartCoroutine(routine); }
 
+    /// <summary>The battle is restarted (Retreat): every line being said stops, nothing waits to be said.</summary>
+    public static void StopAll()
+    {
+        if (_runner != null) _runner.StopAllCoroutines();
+        foreach (var kv in _sources) if (kv.Value != null) kv.Value.Stop();
+        _spokeBattleStart.Clear();
+    }
+
     static void EnsureRunner()
     {
         if (_runner != null) return;

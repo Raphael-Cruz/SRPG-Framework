@@ -180,6 +180,14 @@ public class MusicManager : MonoBehaviour
         fadeCoroutine = StartCoroutine(StopRoutine(seconds));
     }
 
+    /// <summary>Stops at once, no fade (e.g. a battle restarted: its track must start again from the beginning).</summary>
+    public void StopNow()
+    {
+        if (fadeCoroutine != null) { StopCoroutine(fadeCoroutine); fadeCoroutine = null; }
+        if (audioSource != null) { audioSource.Stop(); audioSource.clip = null; }
+        level = 0f;
+    }
+
     /// <summary>Same as Stop (older name).</summary>
     public void StopMusic(float seconds = 1.5f) => Stop(seconds);
 

@@ -43,16 +43,11 @@ public class AimPitchPose : MonoBehaviour
     {
         if (!_on || _anim == null || _aim == null) return;
 
-        // the frame of the clip now playing
-        AnimatorClipInfo[] clips = _anim.GetCurrentAnimatorClipInfo(0);
-        if (clips.Length == 0 || clips[0].clip == null) return;
-        AnimatorStateInfo st = _anim.GetCurrentAnimatorStateInfo(0);
-        AnimationClip clip = clips[0].clip;
-        float frame = Mathf.Clamp01(st.normalizedTime) * clip.length * clip.frameRate;
+        // the frame of the skill's clip (not Idle's while the Animator is still blending into it)
+        if (!SkillAnimFrame.TryGet(_anim, out float frame, out _)) return;
 
         // weight: 0 before 'from', eases in over 'blend' frames, holds, eases out after 'until'
         float w = Mathf.Clamp01((frame - _from) / _blend) * (1f - Mathf.Clamp01((frame - _until) / _blend));
-        if (_anim.IsInTransition(0) && st.normalizedTime < 0.05f) w = 0f;
         if (w <= 0.0001f) return;
         w = Mathf.SmoothStep(0f, 1f, w);
 

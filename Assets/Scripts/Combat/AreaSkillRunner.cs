@@ -79,6 +79,7 @@ public static class AreaSkillRunner
             if (p != null) user.Visual.TriggerAttack(p); else user.Visual.TriggerAttack();
         }
         // the upper body aims at the projectile's angle (e.g. into the sky), from the chosen frame
+        SkillChargeEffect.Begin(user, p, aim);           // a charge-and-release effect on the user, if the skill has one
         AimPitchPose pose = null;
         if (p != null && p.aimPitchFromFrame >= 0 && user.Visual != null)
             pose = AimPitchPose.Begin(user.Visual.GetComponentInChildren<Animator>(), aim, p.aimPitchFromFrame,

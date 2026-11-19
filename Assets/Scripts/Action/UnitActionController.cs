@@ -383,6 +383,12 @@ public void StartSkill(AbilityData ability)
         {
             UiSounds.Confirm();
             movementController.CancelMove();      // no movement range left on screen
+            if (selectedUnit.SelfSkillShowPlaying)
+            {
+                // the menu comes back when its animation is over
+                StartCoroutine(AfterSelfSkillShow(selectedUnit));
+                return;
+            }
         }
         CheckRemainingActions(selectedUnit);
         return;
@@ -438,6 +444,22 @@ private void HandleAttackConfirmed(Unit unit)
 public void MarkActing()
 {
     State = UnitActionState.Acting;
+}
+
+// a self-buff's animation is playing: no menu and no map input until it is over
+private System.Collections.IEnumerator AfterSelfSkillShow(Unit unit)
+{
+    State = UnitActionState.Acting;
+    SkillWindowUI.Find()?.Close();
+    actionMenu.Hide();
+    InputManager input = InputManager.Instance;
+    bool blockedBefore = input != null && input.GameplayBlocked;
+    if (input != null) input.GameplayBlocked = true;
+
+    while (unit != null && unit.SelfSkillShowPlaying) yield return null;
+
+    if (input != null) input.GameplayBlocked = blockedBefore;
+    if (unit != null && unit == selectedUnit) CheckRemainingActions(unit);
 }
 
 private void CheckRemainingActions(Unit unit)
