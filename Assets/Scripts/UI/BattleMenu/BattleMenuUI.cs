@@ -448,7 +448,9 @@ public class BattleMenuUI : MonoBehaviour
     {
         if (_bound) return;
         _bound = true;
-        var prefab = Resources.Load<GameObject>("UI/SettingsMenu");
+        // the battle's own Settings look (Resources/UI/BattleSettingsMenu: the BatlleOptionsMenu frames), else the title's
+        var prefab = Resources.Load<GameObject>("UI/BattleSettingsMenu");
+        if (prefab == null) prefab = Resources.Load<GameObject>("UI/SettingsMenu");
         _settingsPrefab = prefab != null ? prefab.GetComponent<Title.SettingsMenu>() : null;
 
         _group = GetComponent<CanvasGroup>();
@@ -565,7 +567,9 @@ public class BattleMenuUI : MonoBehaviour
     {
         var prefab = Resources.Load<GameObject>("UI/SettingsMenu");
         var settings = prefab != null ? prefab.GetComponent<Title.SettingsMenu>() : null;
-        Texture2D rightFrame = settings != null ? settings.rightFrame : null;
+        // the battle's option frame (Option_Frame: its dark panel is 84% x 63% of the image, 4.6% below its centre)
+        Texture2D rightFrame = Resources.Load<Texture2D>(Art + "Option_Frame");
+        if (rightFrame == null && settings != null) rightFrame = settings.rightFrame;
         _font = settings != null ? settings.font : null;
         plateSprite = Resources.Load<Sprite>(Art + "Button");
         selectedPlateSprite = Resources.Load<Sprite>(Art + "Button_Glow");
@@ -626,27 +630,28 @@ public class BattleMenuUI : MonoBehaviour
         // ---- conditions: the Settings screen's right frame
         var cond = NewGroup("Conditions", root);
         var cf = NewRaw("Frame", (RectTransform)cond.transform, rightFrame, Color.white).rectTransform;
-        float ch = 620f, cw = ch * (rightFrame != null ? rightFrame.width / (float)rightFrame.height : 1.4f);
+        float ch = 620f, cw = ch * (rightFrame != null ? rightFrame.width / (float)rightFrame.height : 1f);
         cf.sizeDelta = new Vector2(cw, ch);
         var condText = NewText("Text", cf, 30, TextColor, TextAlignmentOptions.TopLeft);
-        Place(condText.rectTransform, new Vector2(0f, -10f), new Vector2(cw * 0.66f, ch * 0.6f));
+        Place(condText.rectTransform, new Vector2(0f, -0.046f * ch), new Vector2(cw * 0.84f * 0.86f, ch * 0.63f * 0.86f));
         condText.textWrappingMode = TextWrappingModes.Normal;
         condText.lineSpacing = 8f;
 
         // ---- confirm prompt
         var ask = NewGroup("Confirm", root);
         var af = NewRaw("Frame", (RectTransform)ask.transform, rightFrame, Color.white).rectTransform;
-        float ah = 380f, aw = ah * (rightFrame != null ? rightFrame.width / (float)rightFrame.height : 1.4f);
+        float ah = 440f, aw = ah * (rightFrame != null ? rightFrame.width / (float)rightFrame.height : 1f);
         af.sizeDelta = new Vector2(aw, ah);
+        float acy = -0.046f * ah, pw = aw * 0.84f, ph = ah * 0.63f;          // the frame's dark panel
         var q = NewText("Question", af, 32, HeaderColor, TextAlignmentOptions.Center);
-        Place(q.rectTransform, new Vector2(0f, 40f), new Vector2(aw * 0.7f, 110f));
+        Place(q.rectTransform, new Vector2(0f, acy + ph * 0.2f), new Vector2(pw * 0.88f, ph * 0.42f));
         q.textWrappingMode = TextWrappingModes.Normal;
         var askGlow = NewImage("Glow", af, GlowColor); askGlow.sprite = Resources.Load<Sprite>(Art + "Glow");
-        askGlow.rectTransform.sizeDelta = new Vector2(220f, 64f);
+        askGlow.rectTransform.sizeDelta = new Vector2(pw * 0.44f, 60f);
         var yes = NewText("Yes", af, 32, TextColor, TextAlignmentOptions.Center);
-        Place(yes.rectTransform, new Vector2(-130f, -60f), new Vector2(200f, 56f));
+        Place(yes.rectTransform, new Vector2(-pw * 0.24f, acy - ph * 0.25f), new Vector2(pw * 0.4f, 56f));
         var no = NewText("No", af, 32, TextColor, TextAlignmentOptions.Center);
-        Place(no.rectTransform, new Vector2(130f, -60f), new Vector2(200f, 56f));
+        Place(no.rectTransform, new Vector2(pw * 0.24f, acy - ph * 0.25f), new Vector2(pw * 0.4f, 56f));
         cond.gameObject.SetActive(false); ask.gameObject.SetActive(false);
 
         group.alpha = 0f;

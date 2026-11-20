@@ -148,7 +148,8 @@ public class CombatSystem : MonoBehaviour
             else
             {
                 target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit);
-                for (int h = 1; h < hits && target.IsAlive; h++) target.TakeDamage(damage, isCrit);   // the other hits
+                BattleStats.RecordHit(attacker, target, damage, !target.IsAlive);
+                for (int h = 1; h < hits && target.IsAlive; h++) { target.TakeDamage(damage, isCrit); BattleStats.RecordHit(attacker, target, damage, !target.IsAlive); }   // the other hits
             }
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} x{hits} damage no Palco de Batalha!");
@@ -185,6 +186,7 @@ public class CombatSystem : MonoBehaviour
                 else
                 {
                     target.TakeDamage(damage, isCrit);                       // one damage number per hit
+                    BattleStats.RecordHit(attacker, target, damage, !target.IsAlive);
                     if (landedHits == 1) BattleVoices.OnAttackLanded(attacker, target, isCrit);
                 }
                 Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {(isMiss ? "MISS" : damage.ToString())} on the grid (hit {landedHits}/{hits}, secondary: {isSecondary})");
@@ -231,7 +233,7 @@ public class CombatSystem : MonoBehaviour
             yield return new WaitForSeconds(0.5f);
 
             if (isMiss) { Unit.RaiseMiss(target); BattleVoices.OnDodged(target); }
-            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit); }
+            else { target.TakeDamage(damage, isCrit); BattleVoices.OnAttackLanded(attacker, target, isCrit); BattleStats.RecordHit(attacker, target, damage, !target.IsAlive); }
 
             Debug.Log($"{attacker.Data.UnitName} attacked {target.Data.UnitName} for {damage} damage no Grid! (Secondary: {isSecondary})");
 

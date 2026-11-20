@@ -41,6 +41,27 @@ namespace Title
         public float rightContentCenterX = -0.021f;
         [Range(1f, 1.3f)] public float selectedScale = 1.1f;
 
+        [Header("Layout inside the frames (fractions of the frame's height from its centre, + = up)")]
+        [Tooltip("Left frame: the title in its top box.")]
+        public float leftTitleY = 0.262f;
+        [Tooltip("Left frame: the first category.")]
+        public float leftTabsTopY = 0.17f;
+        [Tooltip("Left frame: gap between categories, in pixels of an 800-high frame.")]
+        public float leftTabStep = 58f;
+        [Tooltip("Left frame: BACK.")]
+        public float leftBackY = -0.305f;
+        [Tooltip("Left frame: width of the title / category texts (fraction of the frame's width).")]
+        public float leftTextWidth = 0.56f;
+        [Tooltip("Right frame: top of the options list.")]
+        public float rightTopY = 0.25f;
+        [Tooltip("Right frame: the description line at the bottom.")]
+        public float rightDescY = -0.335f;
+        [Tooltip("Right frame: width of the option rows (fraction of the frame's width).")]
+        public float rightRowWidth = 0.78f;
+        [Tooltip("Where the two frames sit on a 1920x1080 screen (left frame from the screen's left edge, right frame from the centre).")]
+        public Vector2 leftFramePosition = new Vector2(500f, -10f);
+        public Vector2 rightFramePosition = new Vector2(250f, -10f);
+
         public bool IsOpen { get; private set; }
 
         enum Kind { Slider, Toggle, Choice, Header, Info }
@@ -226,43 +247,43 @@ namespace Title
             var lrt = left.rectTransform;
             lrt.anchorMin = lrt.anchorMax = new Vector2(0f, 0.5f);
             float lh = 800f, lw = lh * (leftFrame != null ? leftFrame.width / (float)leftFrame.height : 0.49f);
-            lrt.sizeDelta = new Vector2(lw, lh); lrt.anchoredPosition = new Vector2(500f, -10f);
+            lrt.sizeDelta = new Vector2(lw, lh); lrt.anchoredPosition = leftFramePosition;
             float lx = lw * leftContentCenterX;      // the panel drawn in leftFrame.png is right of the png's centre
 
             _title = Text("Title", lrt, font, 44,          // EB Garamond: the title font has no Ç / Õ for "CONFIGURAÇÕES"
                  headerColor, TextAlignmentOptions.Center);
-            Place(_title.rectTransform, new Vector2(lx, lh * 0.262f), new Vector2(lw * 0.6f, 54f));
+            Place(_title.rectTransform, new Vector2(lx, lh * leftTitleY), new Vector2(lw * (leftTextWidth + 0.04f), 54f));
             _title.enableAutoSizing = true; _title.fontSizeMin = 24; _title.fontSizeMax = 36;
 
             var glow = Raw("Glow", lrt, GlowTexture(), glowColor);
             _selector = glow.rectTransform;
             _selector.sizeDelta = new Vector2(lw * 0.66f, 60f);
 
-            float y0 = lh * 0.17f, step = 58f;
+            float y0 = lh * leftTabsTopY, step = leftTabStep;
             for (int i = 0; i < _tabs.Count; i++)
             {
                 var t = Text("Tab_" + i, lrt, font, 30, textColor, TextAlignmentOptions.Center);
                 t.enableAutoSizing = true; t.fontSizeMin = 16; t.fontSizeMax = 30;
                 t.characterSpacing = 6f;
-                Place(t.rectTransform, new Vector2(lx, y0 - i * step), new Vector2(lw * 0.56f, 50f));
+                Place(t.rectTransform, new Vector2(lx, y0 - i * step), new Vector2(lw * leftTextWidth, 50f));
                 _tabs[i].text = t;
             }
             _back = Text("Back", lrt, font, 32, textColor, TextAlignmentOptions.Center);
             _back.enableAutoSizing = true; _back.fontSizeMin = 16; _back.fontSizeMax = 32;
             _back.characterSpacing = 6f;
-            Place(_back.rectTransform, new Vector2(lx, -lh * 0.305f), new Vector2(lw * 0.56f, 56f));
+            Place(_back.rectTransform, new Vector2(lx, lh * leftBackY), new Vector2(lw * leftTextWidth, 56f));
 
             // ---- right: options
             var right = Raw("RightFrame", root, rightFrame, Color.white).rectTransform;
             right.anchorMin = right.anchorMax = new Vector2(0.5f, 0.5f);
             float rh = 800f, rw = rh * (rightFrame != null ? rightFrame.width / (float)rightFrame.height : 1.22f);
-            right.sizeDelta = new Vector2(rw, rh); right.anchoredPosition = new Vector2(250f, -10f);
+            right.sizeDelta = new Vector2(rw, rh); right.anchoredPosition = rightFramePosition;
 
             _rowHighlight = Img("RowHighlight", right, null, new Color(gold.r, gold.g, gold.b, 0.13f));
-            _rowHighlight.rectTransform.sizeDelta = new Vector2(rw * 0.78f, 36f);
+            _rowHighlight.rectTransform.sizeDelta = new Vector2(rw * rightRowWidth, 36f);
             float rx = rw * rightContentCenterX;
 
-            float cx = 0f, top = rh * 0.25f, rowH = 38f;
+            float cx = 0f, top = rh * rightTopY, rowH = 38f;
             foreach (var tab in _tabs)
             {
                 var content = new GameObject("Content_" + tab.name.en, typeof(RectTransform)).GetComponent<RectTransform>();
@@ -275,15 +296,15 @@ namespace Title
                     rrt.SetParent(content, false);
                     float h = r.kind == Kind.Header ? 46f : rowH;
                     y -= h * 0.5f;
-                    rrt.anchoredPosition = new Vector2(cx, y); rrt.sizeDelta = new Vector2(rw * 0.78f, h);
+                    rrt.anchoredPosition = new Vector2(cx, y); rrt.sizeDelta = new Vector2(rw * rightRowWidth, h);
                     y -= h * 0.5f;
                     r.rt = rrt;
-                    BuildRow(r, rrt, rw * 0.78f);
+                    BuildRow(r, rrt, rw * rightRowWidth);
                 }
             }
 
             _desc = Text("Description", right, font, 24, dimColor, TextAlignmentOptions.Center);
-            Place(_desc.rectTransform, new Vector2(rx, -rh * 0.335f), new Vector2(rw * 0.74f, 40f));
+            Place(_desc.rectTransform, new Vector2(rx, rh * rightDescY), new Vector2(rw * (rightRowWidth - 0.04f), 40f));
             _desc.enableAutoSizing = true; _desc.fontSizeMin = 14; _desc.fontSizeMax = 24;
             _desc.fontStyle = FontStyles.Italic;
 

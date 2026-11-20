@@ -34,6 +34,9 @@ public static class DialogueVoice
         _source.Play();
     }
 
+    /// <summary>A dialogue voice line is playing.</summary>
+    public static bool IsPlaying => _source != null && _source.isPlaying;
+
     public static void Stop()
     {
         if (_source != null && _source.isPlaying) _source.Stop();

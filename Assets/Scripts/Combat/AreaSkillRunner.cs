@@ -246,6 +246,7 @@ public static class AreaSkillRunner
 
         target.Visual?.TriggerHit();
         target.TakeDamage(r.damage, r.crit);
+        BattleStats.RecordHit(user, target, r.damage, !target.IsAlive);
         BattleVoices.OnAttackLanded(user, target, r.crit);
     }
 

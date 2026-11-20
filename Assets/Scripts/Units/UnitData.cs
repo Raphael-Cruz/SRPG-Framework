@@ -38,6 +38,11 @@ public class UnitData : ScriptableObject
     [Tooltip("Nível atual da unidade. Determina quais valores da classe são consumidos.")]
     [Range(1, 50)]
     public int Level = 1;
+    [Tooltip("EXP towards the next level (100 per level). Won on the victory screen.")]
+    public int Exp = 0;
+
+    [Tooltip("Items this unit may drop when it falls (enemies), each with its chance (0-100).")]
+    public System.Collections.Generic.List<ItemDrop> Drops = new System.Collections.Generic.List<ItemDrop>();
 
     [Header("Modificadores Individuais do Personagem (Unit-Specific)")]
     [Tooltip("Bônus adicionais específicos deste indivíduo (somados aos valores da classe).")]

@@ -160,6 +160,12 @@ public static class BattleVoices
         src.Play();
     }
 
+    /// <summary>A battle line is being spoken right now (the victory scene waits for it).</summary>
+    public static bool IsSpeaking
+    {
+        get { foreach (var kv in _sources) if (kv.Value != null && kv.Value.isPlaying) return true; return false; }
+    }
+
     static AudioSource SourceFor(Unit unit)
     {
         if (_sources.TryGetValue(unit, out var s) && s != null) return s;

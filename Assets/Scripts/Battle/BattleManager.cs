@@ -35,6 +35,12 @@ public class BattleManager : MonoBehaviour
              "sem sangue), em qualquer dificuldade. Desligado: segue a dificuldade (Rookie = só fade; Veteran = morte).")]
     public bool playersOnlyWithdraw = false;
 
+    [Header("Rewards (victory screen)")]
+    [Tooltip("Gold the party gets for winning.")]
+    public int rewardGold = 0;
+    [Tooltip("Items the party gets for winning (names in the item database). Enemies' drops are added to these.")]
+    [ItemSearch] public System.Collections.Generic.List<string> rewardItems = new System.Collections.Generic.List<string>();
+
     public BattleState State { get; private set; } = BattleState.Preparing;
 
     public event Action<BattleState> OnBattleStateChanged;
@@ -64,6 +70,8 @@ public class BattleManager : MonoBehaviour
         if (QuickSave.TryResumeBattle(this, turnManager, HandleUnitTurnEnded, SetState)) return;
 
         QuickSave.SnapshotBattleStart();   // what Retreat puts back (the inventory as the battle began)
+        BattleStats.Reset();               // the victory screen's numbers start here
+        BattleRewards.Reset(rewardGold, rewardItems);
         SetState(BattleState.Preparing);
 
         SetState(BattleState.Fighting);
@@ -145,14 +153,15 @@ public class BattleManager : MonoBehaviour
         EndBattle();
 
         Debug.Log("Battle Won");
-        BattleVoices.OnVictory();   // one random party member's win line
         OnVictory?.Invoke();
+        // (the win line is spoken in the victory scene, once the last death / dialogue is over: VictoryScreenUI)
 
-        // Retorna para a cena de exploração (ou para a cena que abriu a batalha por cima, como a intro)
-        if (GameManager.Instance != null)
+        // the victory scene and screen (EXP, rewards, grade); Continue goes back to exploration (or to the scene that
+        // opened the battle on top, like the intro)
+        VictoryScreenUI.Play(() =>
         {
-            GameManager.Instance.ReturnFromBattle(true);
-        }
+            if (GameManager.Instance != null) GameManager.Instance.ReturnFromBattle(true);
+        });
     }
 
 
