@@ -16,6 +16,34 @@ public class BattleResults
         public int levelBefore, expBefore, gained, levelAfter, expAfter;
         public bool mvp, fell;
         public readonly List<AbilityData> newSkills = new List<AbilityData>();
+        /// <summary>The stats a level-up raised (label, before, after) - only those that changed.</summary>
+        public readonly List<StatChange> statChanges = new List<StatChange>();
+        public bool LeveledUp => levelAfter > levelBefore;
+    }
+
+    public struct StatChange { public LocalizedText label; public int before, after; }
+
+    static readonly (LocalizedText label, System.Func<UnitData, int> get)[] Stats =
+    {
+        (new LocalizedText("HP", "PV"),    d => d.MaxHP),
+        (new LocalizedText("AP", "AP"),    d => d.MaxAP),
+        (new LocalizedText("STR", "FOR"),  d => d.Strength),
+        (new LocalizedText("DEX", "DES"),  d => d.Dexterity),
+        (new LocalizedText("DEF", "DEF"),  d => d.Defense),
+        (new LocalizedText("RES", "RES"),  d => d.Resistance),
+        (new LocalizedText("MOV", "MOV"),  d => d.MovementRange),
+        (new LocalizedText("CRIT", "CRIT"), d => d.Crit),
+    };
+
+    // the character's stats at a level (its class table for that level + its own bonuses and equipment)
+    static int[] StatsAt(UnitData d, int level)
+    {
+        int keep = d.Level;
+        d.Level = level;
+        var v = new int[Stats.Length];
+        for (int i = 0; i < Stats.Length; i++) v[i] = Stats[i].get(d);
+        d.Level = keep;
+        return v;
     }
 
     public const int ExpPerLevel = 100, ParticipationExp = 10, MvpBonusExp = 20;
@@ -55,6 +83,9 @@ public class BattleResults
             if (gained <= 0) gained = ParticipationExp;
             u.mvp = d == r.mvp;
             if (u.mvp) gained += MvpBonusExp;
+            // TEST: extra EXP set on the BattleManager (to try level-ups) - to be removed when EXP is tuned
+            if (BattleManager.Instance != null && BattleManager.Instance.testExpBonus != null)
+                foreach (var b in BattleManager.Instance.testExpBonus) if (b != null && b.unit == d) gained += b.exp;
             u.gained = gained;
 
             // levels: 100 EXP each; the skills each new level unlocks
@@ -63,8 +94,13 @@ public class BattleResults
             while (exp >= ExpPerLevel) { exp -= ExpPerLevel; level++; }
             u.levelAfter = level; u.expAfter = exp;
             if (level > u.levelBefore)
+            {
                 foreach (AbilityData a in d.GetAbilities(level))
                     if (!had.Contains(a) && a.SkillType == AbilityType.Active) u.newSkills.Add(a);
+                int[] before = StatsAt(d, u.levelBefore), after = StatsAt(d, level);
+                for (int i = 0; i < Stats.Length; i++)
+                    if (after[i] != before[i]) u.statChanges.Add(new StatChange { label = Stats[i].label, before = before[i], after = after[i] });
+            }
             r.units.Add(u);
         }
 

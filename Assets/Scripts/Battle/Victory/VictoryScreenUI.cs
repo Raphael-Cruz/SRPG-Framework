@@ -29,6 +29,7 @@ public class VictoryScreenUI : MonoBehaviour
     static readonly LocalizedText TTurns = new LocalizedText("Turns", "Turnos");
     static readonly LocalizedText TGold = new LocalizedText("Gold", "Ouro");
     static readonly LocalizedText TContinue = new LocalizedText("Continue", "Continuar");
+    static readonly LocalizedText TNext = new LocalizedText("Next", "Próximo");
     static readonly LocalizedText TLevelUp = new LocalizedText("LEVEL UP!", "SUBIU DE NÍVEL!");
     static readonly LocalizedText TNewSkill = new LocalizedText("New skill", "Nova skill");
     static readonly LocalizedText TLvl = new LocalizedText("LVL", "NV");
@@ -47,16 +48,38 @@ public class VictoryScreenUI : MonoBehaviour
     [Range(0f, 1f)] public float victoryMusicVolume = 1f;
 
     [Header("Timing (seconds)")]
-    public float cinematicSeconds = 3.2f;
     public float bannerDropSeconds = 0.45f;
     public float expFillSeconds = 1.4f;
     public float pageHoldSeconds = 1.6f;
 
-    [Header("Victory scene camera")]
-    [Tooltip("Degrees the camera circles the party during the victory scene.")]
-    public float orbitDegrees = 70f;
-    [Tooltip("Distance and height of the camera from the party's centre.")]
-    public float orbitDistance = 7f, orbitHeight = 3.2f;
+    [Header("Victory scene")]
+    [Tooltip("Seconds the victory shot lasts (after the flash), before the screen comes in.")]
+    public float shotSeconds = 6.5f;
+    [Tooltip("The flash that hides the party lining up: seconds to white, held, back.")]
+    public float flashIn = 0.25f, flashHold = 0.2f, flashOut = 0.9f;
+    [Tooltip("Line-up: the MVP in front; the others one row behind, side by side one tile apart (metres).")]
+    public float lineupSpacing = 1.4f, lineupRowGap = 1.4f;
+    [Tooltip("Camera: distance from the MVP and height at the start of the shot; it slowly moves in and around.")]
+    public float shotDistance = 4.4f, shotHeight = 1.7f;
+    [Tooltip("How much closer (0..1) and how many degrees around the camera goes during the shot.")]
+    [Range(0f, 0.6f)] public float shotPushIn = 0.22f;
+    public float shotArcDegrees = 14f;
+    [Tooltip("Height of the point the camera looks at (metres above the ground).")]
+    public float shotLookHeight = 1.15f;
+    [Tooltip("Field of view of the camera during the shot (narrower = the party bigger, and less of the map drawn).")]
+    public float shotFieldOfView = 36f;
+
+    [Header("Victory scene - GPU (the shot looks across the map)")]
+    [Tooltip("Far clip of the camera during the shot (metres): the far forest is not drawn.")]
+    public float shotFarClip = 70f;
+    [Tooltip("Shadow distance during the shot (metres).")]
+    public float shotShadowDistance = 22f;
+    [Tooltip("LOD bias during the shot (lower = simpler trees / props sooner).")]
+    public float shotLodBias = 0.6f;
+    [Tooltip("Terrain grass and tree detail during the shot (metres): grass drawn up to, trees become billboards after.")]
+    public float shotGrassDistance = 22f, shotTreeBillboardDistance = 25f;
+    [Tooltip("Render scale during the shot (URP; 1 = full resolution). Put back when the screen comes in.")]
+    [Range(0.5f, 1f)] public float shotRenderScale = 0.8f;
 
     // ------------------------------------------------------------------ parts (bound by name)
     CanvasGroup _group, _bannerGroup, _bodyGroup;
@@ -127,14 +150,19 @@ public class VictoryScreenUI : MonoBehaviour
         _group.alpha = 0f; _bannerGroup.alpha = 0f; _bodyGroup.alpha = 0f;
         yield return WaitUntilQuiet();
 
-        // 1. the victory scene: the music, one party member's win line, the camera around the party
+        // 1. the victory scene: nothing but the victory on screen (no battle HUD, no tile highlights, no cursors),
+        //    the music, one party member's win line, the camera around the party
+        HideBattleUI();
         if (victoryMusic != null && MusicManager.Get() != null) MusicManager.Get().Play(victoryMusic, victoryMusicVolume, 0.4f, 0f, true, 0.6f);
         BattleVoices.OnVictory();
         yield return VictoryCinematic();
 
         // 2. the banner
         Fill();
-        yield return Fade(_group, 0f, 1f, 0.35f);
+        FreezeBackground();
+        RestoreShotQuality();
+        _group.alpha = 1f;
+        yield return FadeDim(0f, DimAlpha, 0.35f);
         yield return BannerDrop();
 
         // 3. the body, the rewards, the grade
@@ -142,21 +170,36 @@ public class VictoryScreenUI : MonoBehaviour
         yield return RewardsIn();
         yield return GradeIn();
 
-        // 4. the units, two at a time
+        // 4. the units: first those who did NOT level up, two at a time (each page moves on by itself); then each
+        //    one who leveled up ALONE, with the stats it gained and its new skills - the player moves on with E
         _results.Apply();                     // the new levels / EXP are the characters' now
-        var units = _results.units;
-        for (int page = 0; page * 2 < Mathf.Max(1, units.Count); page++)
+        var pages = new List<List<BattleResults.UnitResult>>();
+        var steady = _results.units.FindAll(u => !u.LeveledUp);
+        for (int i = 0; i < steady.Count; i += 2) pages.Add(steady.GetRange(i, Mathf.Min(2, steady.Count - i)));
+        foreach (BattleResults.UnitResult u in _results.units) if (u.LeveledUp) pages.Add(new List<BattleResults.UnitResult> { u });
+        for (int p = 0; p < pages.Count; p++)
         {
-            yield return PageIn(units, page * 2);
-            yield return FillPage(units, page * 2);
-            bool last = (page + 1) * 2 >= units.Count;
-            if (!last) { yield return Hold(pageHoldSeconds); yield return PageOut(); }
+            _fast = false;
+            List<BattleResults.UnitResult> page = pages[p];
+            bool leveled = page.Count == 1 && page[0].LeveledUp;
+            bool last = p == pages.Count - 1;
+            yield return PageIn(page, 0);
+            yield return FillPage(page, 0);
+            if (leveled) yield return ShowLevelUp(page[0]);
+            if (last) break;
+            if (leveled) yield return WaitForNext();          // a level-up stays until the player presses E
+            else yield return Hold(pageHoldSeconds);
+            HideLevelUp();
+            yield return PageOut();
         }
 
-        // 5. continue
+        // 5. continue - presses made while the pages were moving on (E mashed to go to the next one) are thrown away
+        //    first, so they never end the screen by accident
         _fast = false;
-        float t = 0f;
+        _continue.text = TContinue.Current.ToUpper();
         TakeInput();
+        for (float guard = 0f; guard < 0.6f; guard += Time.unscaledDeltaTime) { GameInput.TakeConfirm(); yield return null; }
+        float t = 0f;
         while (!ContinuePressed())
         {
             t += Time.unscaledDeltaTime;
@@ -169,7 +212,119 @@ public class VictoryScreenUI : MonoBehaviour
         yield return Fade(_group, 1f, 0f, 0.4f);
         IsShowing = false;
         var cb = _onContinue; _onContinue = null;
+        UnfreezeBackground();
         cb?.Invoke();
+    }
+
+    // a level-up page waits for the player: the button reads NEXT, E / Enter / click / pad (A) moves on
+    IEnumerator WaitForNext()
+    {
+        _continue.text = TNext.Current.ToUpper();
+        _continueReady = true;                                   // (no speed-up while waiting)
+        for (float guard = 0f; guard < 0.4f; guard += Time.unscaledDeltaTime) { GameInput.TakeConfirm(); yield return null; }
+        float t = 0f;
+        while (!ContinuePressed())
+        {
+            t += Time.unscaledDeltaTime;
+            _continue.color = Color.Lerp(TextColor, Gold, 0.5f + 0.5f * Mathf.Sin(t * 3.5f));
+            ItemSelectionInput();
+            yield return null;
+        }
+        _continue.color = TextColor;
+        UiSounds.UpDown();
+        _continueReady = false;
+        _continue.text = TContinue.Current.ToUpper();
+    }
+
+    // ------------------------------------------------------------------ level-up panel (under the card)
+    RectTransform _levelPanel;
+    readonly List<TMP_Text> _statTexts = new List<TMP_Text>();
+    readonly List<RectTransform> _skillRows = new List<RectTransform>();
+
+    IEnumerator ShowLevelUp(BattleResults.UnitResult u)
+    {
+        if (_levelPanel == null) yield break;
+        if (_cards.Count > 0) _cards[0].newSkill.text = "";       // the panel shows the skills with their icons
+        _levelPanel.gameObject.SetActive(true);
+        foreach (TMP_Text t in _statTexts) t.gameObject.SetActive(false);
+        foreach (RectTransform r in _skillRows) r.gameObject.SetActive(false);
+
+        string arrow = " <color=#B98A4A>\u2192</color> ";
+        for (int i = 0; i < _statTexts.Count && i < u.statChanges.Count; i++)
+        {
+            BattleResults.StatChange c = u.statChanges[i];
+            TMP_Text t = _statTexts[i];
+            t.text = "<color=#A99B80>" + c.label.Current + "</color>  " + c.before + arrow + "<color=#FFD27A>" + c.after + "</color>";
+            t.gameObject.SetActive(true);
+            StartCoroutine(PopIn(t.transform, 0.25f));
+            UiSounds.UpDown();
+            yield return Hold(0.12f, false);
+        }
+        for (int i = 0; i < _skillRows.Count && i < u.newSkills.Count; i++)
+        {
+            AbilityData a = u.newSkills[i];
+            RectTransform r = _skillRows[i];
+            var icon = r.Find("Icon").GetComponent<Image>();
+            icon.sprite = a.Icon; icon.enabled = a.Icon != null;
+            r.Find("Name").GetComponent<TMP_Text>().text = "<color=#A99B80>" + TNewSkill.Current + ":</color> " + a.GetDisplayName();
+            r.gameObject.SetActive(true);
+            StartCoroutine(PopIn(r, 0.3f));
+            UiSounds.Confirm();
+            yield return Hold(0.18f, false);
+        }
+    }
+
+    void HideLevelUp() { if (_levelPanel != null) _levelPanel.gameObject.SetActive(false); }
+
+    /// <summary>The level-up panel (stats raised + new skills) under the first card; made at runtime for a prefab
+    /// built before it existed, and by BuildHierarchy.</summary>
+    public RectTransform BuildLevelUpPanel(RectTransform body, TMP_FontAsset font)
+    {
+        var panel = NewRect("LevelUpPanel", body); PlaceBox(panel, 160, 644, 775, 772);
+        float x0 = 160f, y0 = 644f, w = 615f, h = 128f;
+        RectTransform R(string n, float ax0, float ay0, float ax1, float ay1, RectTransform parent)
+        {
+            var r = NewRect(n, parent);
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+            r.anchoredPosition = new Vector2(((ax0 + ax1) * 0.5f - x0 - w * 0.5f) * K, (h * 0.5f - ((ay0 + ay1) * 0.5f - y0)) * K);
+            r.sizeDelta = new Vector2((ax1 - ax0) * K, (ay1 - ay0) * K);
+            return r;
+        }
+        var line = R("Line", 165, 645, 770, 649, panel).gameObject.AddComponent<Image>();
+        line.sprite = _glowSprite != null ? _glowSprite : Resources.Load<Sprite>("UI/BatlleOptionsMenu/Glow");
+        line.color = new Color(1f, 0.74f, 0.36f, 0.45f); line.raycastTarget = false;
+        // 8 stats: 4 columns x 2 rows
+        for (int i = 0; i < 8; i++)
+        {
+            float cx = 165f + (i % 4) * 152f, cy = 654f + (i / 4) * 30f;
+            var t = TextIn(R("Stat_" + i, cx, cy, cx + 148f, cy + 28f, panel), font, 24, HeaderColor, TextAlignmentOptions.Left);
+            t.richText = true;
+        }
+        // 2 new skills: icon + name
+        for (int i = 0; i < 2; i++)
+        {
+            float cx = 165f + i * 305f;
+            var row = R("Skill_" + i, cx, 718f, cx + 300f, 768f, panel);
+            var icon = NewImage("Icon", row, null, Color.white); icon.preserveAspect = true;
+            icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0f, 0.5f); icon.rectTransform.pivot = new Vector2(0f, 0.5f);
+            icon.rectTransform.anchoredPosition = Vector2.zero; icon.rectTransform.sizeDelta = new Vector2(46f, 46f) * K;
+            var name = TextIn(NewRect("Name", row), font, 24, Gold, TextAlignmentOptions.Left);
+            name.rectTransform.anchorMin = Vector2.zero; name.rectTransform.anchorMax = Vector2.one;
+            name.rectTransform.offsetMin = new Vector2(54f * K, 0f); name.rectTransform.offsetMax = Vector2.zero;
+            name.richText = true;
+        }
+        panel.gameObject.SetActive(false);
+        return panel;
+    }
+
+    void BindLevelUpPanel()
+    {
+        Transform p = transform.Find("Body/LevelUpPanel");
+        _levelPanel = p != null ? (RectTransform)p : BuildLevelUpPanel(_body, _unitsTitle != null ? _unitsTitle.font : null);
+        _statTexts.Clear(); _skillRows.Clear();
+        for (int i = 0; ; i++) { Transform t = _levelPanel.Find("Stat_" + i); if (t == null) break; _statTexts.Add(t.GetComponent<TMP_Text>()); }
+        for (int i = 0; ; i++) { Transform t = _levelPanel.Find("Skill_" + i); if (t == null) break; _skillRows.Add((RectTransform)t); }
+        _levelPanel.gameObject.SetActive(false);
     }
 
     /// <summary>Waits until nothing is happening any more for a moment: no attack being shown, no death in progress or
@@ -177,7 +332,7 @@ public class VictoryScreenUI : MonoBehaviour
     IEnumerator WaitUntilQuiet()
     {
         float quiet = 0f, waited = 0f;
-        while (quiet < 0.8f && waited < 40f)
+        while (quiet < 0.3f && waited < 40f)
         {
             waited += Time.unscaledDeltaTime;
             quiet = Busy() ? 0f : quiet + Time.unscaledDeltaTime;
@@ -194,50 +349,228 @@ public class VictoryScreenUI : MonoBehaviour
         if (director != null && director.IsPlaying) return true;
         if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return true;
         if (BattleVoices.IsSpeaking || DialogueVoice.IsPlaying) return true;
-        foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
-            if (u != null && !u.IsAlive) return true;           // a fallen unit still on the field (dying / fading)
-        return false;
+        return false;                                         // (a body still fading out does not hold the scene)
+    }
+
+    /// <summary>Every other UI of the battle goes away for the victory: all the battle scene's canvases (HUD, turn
+    /// order, HP bars, menus, damage numbers...), the movement / attack tile highlights, the cursors and the path line.
+    /// The battle scene is left right after, so nothing is put back.</summary>
+    void HideBattleUI()
+    {
+        Canvas own = GetComponent<Canvas>();
+        foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        {
+            if (c == null || c == own || !c.isRootCanvas || c.transform.IsChildOf(transform)) continue;
+            if (c.gameObject.scene != gameObject.scene) continue;   // e.g. the loading screen kept between scenes
+            c.enabled = false;
+        }
+        GridTile.HighlightsSuppressed = true;
+        if (ArrowController.Instance != null) ArrowController.Instance.gameObject.SetActive(false);
+        var marker = FindFirstObjectByType<TileMarkerController>();
+        if (marker != null) marker.gameObject.SetActive(false);
+        var path = FindFirstObjectByType<PathRenderer>();
+        if (path != null) path.gameObject.SetActive(false);
     }
 
     // the camera circles the party, who cheer
+    // ------------------------------------------------------------------ frozen background (GPU)
+    // Behind the screen the 3D scene would keep rendering every frame (the victory camera looks across the whole
+    // forest: trees, grass, shadows to the horizon) for a picture that is dimmed and covered by the panels. It is
+    // rendered ONCE into a texture shown behind the UI, and the camera stops drawing the world meanwhile.
+    RawImage _backdrop;
+    RenderTexture _frozen;
+    Camera _frozenCam;
+    int _frozenMask;
+    CameraClearFlags _frozenClear;
+
+    void FreezeBackground()
+    {
+        Camera cam = Camera.main;
+        if (cam == null || _backdrop == null) return;
+        int w = Mathf.Max(320, Screen.width / 2), h = Mathf.Max(180, Screen.height / 2);   // half size: it is dimmed anyway
+        _frozen = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+        RenderTexture prev = cam.targetTexture;
+        cam.targetTexture = _frozen;
+        cam.Render();
+        cam.targetTexture = prev;
+        _backdrop.texture = _frozen;
+        _backdrop.gameObject.SetActive(true);
+        _frozenCam = cam;
+        _frozenMask = cam.cullingMask; _frozenClear = cam.clearFlags;
+        cam.cullingMask = 0;                                    // draws nothing of the world any more
+        cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black;
+    }
+
+    void UnfreezeBackground()
+    {
+        if (_frozenCam != null) { _frozenCam.cullingMask = _frozenMask; _frozenCam.clearFlags = _frozenClear; _frozenCam = null; }
+        if (_backdrop != null) { _backdrop.texture = null; _backdrop.gameObject.SetActive(false); }
+        if (_frozen != null) { _frozen.Release(); Destroy(_frozen); _frozen = null; }
+    }
+
+    void OnDestroy() { UnfreezeBackground(); RestoreShotQuality(); }
+
+    // The victory scene: a flash hides the party lining up (the MVP in front, the others one row behind, side by side
+    // one tile apart, everyone facing the camera); they play their win pose (Animator: int "MVP" 1 / 0, trigger "Win";
+    // or a "Victory" trigger); the camera slowly moves in and around them. GPU: the shot looks across the map, so
+    // the far plane, shadows, LODs and terrain detail are lowered for it and put back afterwards.
     IEnumerator VictoryCinematic()
     {
         Camera cam = Camera.main;
         var party = new List<Unit>();
         foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
-            if (u != null && u.IsAlive && u.Team != UnitTeam.Enemy) party.Add(u);
-        if (cam == null || party.Count == 0 || cinematicSeconds <= 0f) yield break;
+            if (u != null && u.IsAlive && u.Team == UnitTeam.Player) party.Add(u);
+        if (cam == null || party.Count == 0 || shotSeconds <= 0f) yield break;
 
-        Vector3 centre = Vector3.zero;
-        foreach (Unit u in party) centre += u.transform.position;
-        centre /= party.Count;
-        foreach (Unit u in party)
-        {
-            Animator a = u.GetComponentInChildren<Animator>();
-            if (a == null) continue;
-            foreach (AnimatorControllerParameter p in a.parameters)
-                if (p.name == "Victory" && p.type == AnimatorControllerParameterType.Trigger) { a.SetTrigger("Victory"); break; }
-        }
+        Unit mvp = null;
+        if (_results != null && _results.mvp != null) mvp = party.Find(u => u.Data == _results.mvp);
+        if (mvp == null) mvp = party[0];
 
+        // 1) the flash (the canvas shows only the flash: dim, banner and panels are still hidden)
+        SetDim(0f);
+        _group.alpha = 1f;
+        yield return FlashTo(1f, flashIn);
+
+        // 2) behind the flash: the line-up, the camera, the poses, lighter rendering
         var controller = cam.GetComponentInParent<CameraController>();
         if (controller == null) controller = FindFirstObjectByType<CameraController>();
         if (controller != null) controller.enabled = false;           // the scene owns the camera now
 
-        Vector3 from = cam.transform.position - centre; from.y = 0f;
-        float startYaw = from.sqrMagnitude > 0.01f ? Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg : 0f;
-        Vector3 startPos = cam.transform.position; Quaternion startRot = cam.transform.rotation;
-        for (float t = 0f; t < cinematicSeconds; t += Time.unscaledDeltaTime)
+        Vector3 front = Ground(mvp.transform.position);
+        Vector3 toCam = cam.transform.position - front; toCam.y = 0f;
+        if (toCam.sqrMagnitude < 0.01f) toCam = -mvp.transform.forward;
+        toCam.Normalize();
+        Vector3 away = -toCam;                                       // from the camera into the scene
+        Vector3 right = Vector3.Cross(Vector3.up, away).normalized;
+
+        Vector3 camStart = front + toCam * shotDistance + Vector3.up * shotHeight;
+        PlaceFacing(mvp, front, camStart);
+        int slot = 0;
+        foreach (Unit u in party)
+        {
+            if (u == mvp) continue;
+            // behind the MVP, alternating right / left, one tile apart: +1, -1, +2, -2 ...
+            int n = slot / 2 + 1; float side = slot % 2 == 0 ? 1f : -1f; slot++;
+            Vector3 p = front + away * lineupRowGap + right * (side * n * lineupSpacing);
+            PlaceFacing(u, Ground(p), camStart);
+        }
+        foreach (Unit u in party) PlayWinPose(u, u == mvp);
+        foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
+            if (u != null && !party.Contains(u))
+                foreach (Renderer r in u.GetComponentsInChildren<Renderer>()) r.enabled = false;   // only the party in the shot
+
+        Vector3 look = front + away * (party.Count > 1 ? lineupRowGap * 0.45f : 0f) + Vector3.up * shotLookHeight;
+        cam.transform.position = camStart;
+        cam.transform.rotation = Quaternion.LookRotation(look - camStart);
+        ApplyShotQuality(cam);
+
+        yield return new WaitForSecondsRealtime(flashHold);
+        StartCoroutine(FlashTo(0f, flashOut));
+
+        // 3) the shot: slowly in and a little around
+        Vector3 offset = camStart - look;
+        for (float t = 0f; t < shotSeconds; t += Time.unscaledDeltaTime)
         {
             if (TakeConfirm()) break;
-            float k = t / cinematicSeconds;
-            float yaw = (startYaw + orbitDegrees * Mathf.SmoothStep(0f, 1f, k)) * Mathf.Deg2Rad;
-            Vector3 target = centre + new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * orbitDistance + Vector3.up * orbitHeight;
-            Quaternion look = Quaternion.LookRotation(centre + Vector3.up * 1.1f - target);
-            float blend = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.8f));          // glide from where it was
-            cam.transform.position = Vector3.Lerp(startPos, target, blend);
-            cam.transform.rotation = Quaternion.Slerp(startRot, look, blend);
+            float k = Mathf.SmoothStep(0f, 1f, t / shotSeconds);
+            Vector3 o = Quaternion.AngleAxis(shotArcDegrees * k, Vector3.up) * offset * (1f - shotPushIn * k);
+            cam.transform.position = look + o;
+            cam.transform.rotation = Quaternion.LookRotation(-o);
             yield return null;
         }
+    }
+
+    static Vector3 Ground(Vector3 p)
+    {
+        if (DeathAftermath.GroundY(p, out float y)) p.y = y;
+        return p;
+    }
+
+    static void PlaceFacing(Unit u, Vector3 pos, Vector3 camPos)
+    {
+        u.transform.position = pos;
+        Vector3 f = camPos - pos; f.y = 0f;
+        if (f.sqrMagnitude > 0.001f) u.transform.rotation = Quaternion.LookRotation(f.normalized);
+    }
+
+    // the character's win pose: int "MVP" (1 = the MVP, 0 = not) then trigger "Win"; else a "Victory" trigger
+    static void PlayWinPose(Unit u, bool isMvp)
+    {
+        Animator a = u.GetComponentInChildren<Animator>();
+        if (a == null) return;
+        bool win = false, victory = false;
+        foreach (AnimatorControllerParameter p in a.parameters)
+        {
+            if (p.name == "MVP" && p.type == AnimatorControllerParameterType.Int) a.SetInteger("MVP", isMvp ? 1 : 0);
+            if (p.name == "Win" && p.type == AnimatorControllerParameterType.Trigger) win = true;
+            if (p.name == "Victory" && p.type == AnimatorControllerParameterType.Trigger) victory = true;
+        }
+        if (win) a.SetTrigger("Win"); else if (victory) a.SetTrigger("Victory");
+    }
+
+    IEnumerator FlashTo(float target, float seconds)
+    {
+        Color c = _flash.color; float from = c.a;
+        for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+        {
+            c.a = Mathf.Lerp(from, target, Mathf.SmoothStep(0f, 1f, t / seconds)); _flash.color = c;
+            yield return null;
+        }
+        c.a = target; _flash.color = c;
+    }
+
+    // ---- dim
+    const float DimAlpha = 0.68f;
+    Image _dim;
+    void SetDim(float a) { if (_dim != null) { var c = _dim.color; c.a = a; _dim.color = c; } }
+    IEnumerator FadeDim(float a, float b, float s)
+    {
+        for (float t = 0f; t < s; t += Time.unscaledDeltaTime) { SetDim(Mathf.Lerp(a, b, t / s)); yield return null; }
+        SetDim(b);
+    }
+
+    // ---- lighter rendering during the shot (global settings: always put back)
+    bool _shotQuality;
+    float _keepFar, _keepShadow, _keepLod;
+    readonly List<(Terrain t, float detail, float billboard)> _keepTerrains = new List<(Terrain, float, float)>();
+    Camera _shotCam;
+
+    void ApplyShotQuality(Camera cam)
+    {
+        if (_shotQuality) return;
+        _shotQuality = true; _shotCam = cam;
+        _keepFar = cam.farClipPlane; _keepShadow = QualitySettings.shadowDistance; _keepLod = QualitySettings.lodBias;
+        _keepFov = cam.fieldOfView; cam.fieldOfView = shotFieldOfView;
+        cam.farClipPlane = Mathf.Min(cam.farClipPlane, shotFarClip);
+        QualitySettings.shadowDistance = Mathf.Min(_keepShadow, shotShadowDistance);
+        QualitySettings.lodBias = Mathf.Min(_keepLod, shotLodBias);
+        var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+        if (urp != null)
+        {
+            _keepUrpShadow = urp.shadowDistance; urp.shadowDistance = Mathf.Min(urp.shadowDistance, shotShadowDistance);
+            _keepScale = urp.renderScale; urp.renderScale = Mathf.Min(urp.renderScale, shotRenderScale);
+        }
+        _keepTerrains.Clear();
+        foreach (Terrain t in Terrain.activeTerrains)
+        {
+            if (t == null) continue;
+            _keepTerrains.Add((t, t.detailObjectDistance, t.treeBillboardDistance));
+            t.detailObjectDistance = Mathf.Min(t.detailObjectDistance, shotGrassDistance);
+            t.treeBillboardDistance = Mathf.Min(t.treeBillboardDistance, shotTreeBillboardDistance);
+        }
+    }
+    float _keepUrpShadow = -1f, _keepScale = 1f, _keepFov = 60f;
+
+    void RestoreShotQuality()
+    {
+        if (!_shotQuality) return;
+        _shotQuality = false;
+        if (_shotCam != null) { _shotCam.farClipPlane = _keepFar; _shotCam.fieldOfView = _keepFov; }
+        QualitySettings.shadowDistance = _keepShadow; QualitySettings.lodBias = _keepLod;
+        var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+        if (urp != null && _keepUrpShadow >= 0f) { urp.shadowDistance = _keepUrpShadow; urp.renderScale = _keepScale; }
+        foreach (var k in _keepTerrains) if (k.t != null) { k.t.detailObjectDistance = k.detail; k.t.treeBillboardDistance = k.billboard; }
+        _keepTerrains.Clear();
     }
 
     IEnumerator BannerDrop()
@@ -255,12 +588,12 @@ public class VictoryScreenUI : MonoBehaviour
         }
         _banner.anchoredPosition = home; _banner.localScale = Vector3.one;
         UiSounds.Confirm();
-        _shine.SweepNow();
+        if (_title.gameObject.activeSelf) _shine.SweepNow(); else StartCoroutine(LetterShineLoop());
         StartCoroutine(FlashRoutine(0.55f, 0.35f));
         StartCoroutine(Shake(_banner, 9f, 0.25f));
         StartCoroutine(SparksLoop());
         StartCoroutine(HaloPulse());
-        yield return Fade(_subtitle, 0f, 1f, Speed(0.3f));
+        if (_subtitle.gameObject.activeSelf) yield return Fade(_subtitle, 0f, 1f, Speed(0.3f));
     }
 
     IEnumerator BodyIn()
@@ -434,6 +767,12 @@ public class VictoryScreenUI : MonoBehaviour
 
     void Fill()
     {
+        // English: the drawn VICTORY / BATTLE COMPLETED of the art (a light runs through its letters);
+        // other languages: the text-free plate with the localized title (gilded text with its own light sweep)
+        bool drawn = TVictory.Current == TVictory.en;
+        _artEN.SetActive(drawn); _shineMask.SetActive(drawn);
+        _artPT.SetActive(!drawn);
+        _title.gameObject.SetActive(!drawn); _subtitle.gameObject.SetActive(!drawn);
         _title.text = TVictory.Current;
         _subtitle.text = "- " + TCompleted.Current.ToUpper() + " -";
         _subtitle.alpha = 0f;
@@ -613,6 +952,7 @@ public class VictoryScreenUI : MonoBehaviour
     bool ContinuePressed() => GameInput.TakeConfirm() || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame);
     static bool TakeConfirm() => GameInput.TakeConfirm() || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame);
     static bool PeekConfirm() => (Keyboard.current != null && (Keyboard.current.eKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.spaceKey.wasPressedThisFrame))
+                                 || (Gamepad.current != null && Gamepad.current.buttonSouth.wasPressedThisFrame)
                                  || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame);
 
     static IEnumerator Fade(CanvasGroup g, float a, float b, float s)
@@ -644,10 +984,24 @@ public class VictoryScreenUI : MonoBehaviour
         _bound = true;
         _group = GetComponent<CanvasGroup>();
         _flash = T<Image>("Flash");
+        _dim = T<Image>("Dim");
+        Transform bd = transform.Find("Backdrop");
+        if (bd == null)
+        {
+            var r = NewRect("Backdrop", transform); r.SetAsFirstSibling(); Stretch(r);
+            r.gameObject.AddComponent<RawImage>().raycastTarget = false;
+            bd = r;
+        }
+        _backdrop = bd.GetComponent<RawImage>();
+        _backdrop.gameObject.SetActive(false);
         _bannerGroup = T<CanvasGroup>("Banner"); _banner = (RectTransform)_bannerGroup.transform;
         _bodyGroup = T<CanvasGroup>("Body"); _body = (RectTransform)_bodyGroup.transform;
         _halo = T<RectTransform>("Banner/Halo"); _haloImg = _halo.GetComponent<Image>();
         _sparks = T<RectTransform>("Banner/Sparks");
+        _artEN = T<RectTransform>("Banner/Art").gameObject;
+        _artPT = T<RectTransform>("Banner/ArtPlate").gameObject;
+        _shineMask = T<RectTransform>("Banner/LetterShine").gameObject;
+        _shineBand = T<RectTransform>("Banner/LetterShine/Band");
         _title = T<TMP_Text>("Banner/Title"); _shine = _title.GetComponent<TextGoldShine>();
         _subtitle = T<TMP_Text>("Banner/Subtitle");
         _unitsTitle = T<TMP_Text>("Body/UnitsTitle");
@@ -658,7 +1012,7 @@ public class VictoryScreenUI : MonoBehaviour
         _slotRow = T<RectTransform>("Body/Slots");
         _slotTemplate = T<RectTransform>("Body/Slots/SlotTemplate").gameObject;
         _slotTemplate.SetActive(false);
-        _continue = T<TMP_Text>("Body/Continue");
+        _continue = T<TMP_Text>("Body/ContinueButton/Text");
         _gradeSeal = T<RectTransform>("Body/GradeSeal");
         _grade = T<TMP_Text>("Body/GradeSeal/Letter");
         _gradeLabel = T<TMP_Text>("Body/GradeSeal/Label");
@@ -683,6 +1037,7 @@ public class VictoryScreenUI : MonoBehaviour
         }
         _cardHome0 = _cards.Count > 0 ? _cards[0].rt.localPosition : Vector3.zero;
         _cardHome1 = _cards.Count > 1 ? _cards[1].rt.localPosition : Vector3.zero;
+        BindLevelUpPanel();
     }
 
     TC T<TC>(string path) where TC : Component
@@ -692,8 +1047,28 @@ public class VictoryScreenUI : MonoBehaviour
         return t.GetComponent<TC>();
     }
 
-    // mock-up pixels (1671 x 941, top-left origin) -> canvas units (1920 x 1080 reference, centre origin)
-    const float K = 1.08f, MX = 835.5f, MY = 470.5f;
+    // the light running through the drawn letters (English art): a soft band inside the letters' mask
+    GameObject _artEN, _artPT, _shineMask;
+    RectTransform _shineBand;
+    static readonly float BandFrom = (540f - MX) * K - 90f, BandTo = (1116f - MX) * K + 90f;
+
+    IEnumerator LetterShineLoop()
+    {
+        while (IsShowing && _shineBand != null)
+        {
+            for (float t = 0f; t < 0.95f; t += Time.unscaledDeltaTime)
+            {
+                _shineBand.anchoredPosition = new Vector2(Mathf.Lerp(BandFrom, BandTo, Mathf.SmoothStep(0f, 1f, t / 0.95f)), _shineBand.anchoredPosition.y);
+                yield return null;
+            }
+            _shineBand.anchoredPosition = new Vector2(BandFrom - 400f, _shineBand.anchoredPosition.y);
+            yield return new WaitForSecondsRealtime(3.2f);
+        }
+    }
+
+    // Composition (art pixels, top-left origin): the banner (VictoryBanner, 1661 x 546) at 0,0 and the panels
+    // (VictoryBody, 1533 x 591) at 65,345 -> 1661 x 936, scaled by K into the 1920 x 1080 canvas, centred.
+    const float K = 1.1f, MX = 830.5f, MY = 468f, BodyX = 65f, BodyY = 345f;
     static Vector2 M(float x, float y) => new Vector2((x - MX) * K, (MY - y) * K);
     static void PlaceBox(RectTransform r, float x0, float y0, float x1, float y1)
     {
@@ -711,8 +1086,13 @@ public class VictoryScreenUI : MonoBehaviour
             var sm = s != null ? s.GetComponent<Title.SettingsMenu>() : null;
             if (sm != null) font = sm.font;
         }
-        Sprite banner = Resources.Load<Sprite>(Art + "VictoryBanner"), body = Resources.Load<Sprite>(Art + "VictoryBody");
-        Sprite portraitFrame = Resources.Load<Sprite>(Art + "VictoryPortraitFrame"), slotFrame = Resources.Load<Sprite>(Art + "VictorySlotFrame");
+        Sprite S(string n)
+        {
+            Sprite one = Resources.Load<Sprite>(Art + n);
+            if (one != null) return one;
+            Sprite[] all = Resources.LoadAll<Sprite>(Art + n);     // imported as Multiple (e.g. TopVictoryPortraitFrame_0)
+            return all.Length > 0 ? all[0] : null;
+        }
         Sprite glow = Resources.Load<Sprite>("UI/BatlleOptionsMenu/Glow");
 
         var root = (RectTransform)transform;
@@ -723,36 +1103,53 @@ public class VictoryScreenUI : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
         var cg = gameObject.AddComponent<CanvasGroup>(); cg.alpha = 0f;
 
-        Stretch(NewImage("Dim", root, null, new Color(0f, 0f, 0f, 0.55f)).rectTransform);
+        var backdrop = NewRect("Backdrop", root); Stretch(backdrop);
+        backdrop.gameObject.AddComponent<RawImage>().raycastTarget = false;
+        backdrop.gameObject.SetActive(false);
+        Stretch(NewImage("Dim", root, null, new Color(0f, 0f, 0f, 0.68f)).rectTransform);
 
-        // ---- body (panels) first, the banner over it
+        // ---- body (the two panels and the Continue plate); the banner goes over it
         var bodyRt = NewGroup("Body", root);
-        var bodyArt = NewImage("Art", bodyRt, body, Color.white); PlaceBox(bodyArt.rectTransform, 0, 360, 1603, 941);
-        var units = NewText("UnitsTitle", bodyRt, font, 40, HeaderColor, TextAlignmentOptions.Center); PlaceBox(units.rectTransform, 355, 442, 580, 492);
-        var rewards = NewText("RewardsTitle", bodyRt, font, 40, HeaderColor, TextAlignmentOptions.Center); PlaceBox(rewards.rectTransform, 1110, 442, 1370, 492);
+        var bodyArt = NewImage("Art", bodyRt, S("VictoryBody"), Color.white); PlaceBox(bodyArt.rectTransform, BodyX, BodyY, BodyX + 1533, BodyY + 591);
+        var units = NewText("UnitsTitle", bodyRt, font, 40, HeaderColor, TextAlignmentOptions.Center); PlaceBox(units.rectTransform, 300, 436, 625, 486);
+        var rewards = NewText("RewardsTitle", bodyRt, font, 40, HeaderColor, TextAlignmentOptions.Center); PlaceBox(rewards.rectTransform, 1040, 436, 1365, 486);
         units.characterSpacing = rewards.characterSpacing = 4f;
+        var lineL = NewImage("TitleLine_0", bodyRt, glow, new Color(1f, 0.74f, 0.36f, 0.55f)); PlaceBox(lineL.rectTransform, 175, 488, 750, 496);
+        var lineR = NewImage("TitleLine_1", bodyRt, glow, new Color(1f, 0.74f, 0.36f, 0.55f)); PlaceBox(lineR.rectTransform, 915, 488, 1490, 496);
 
         for (int i = 0; i < 2; i++)
         {
-            float y0 = 514f + i * 128f;
-            var card = NewGroup("Card_" + i, bodyRt); PlaceBox(card, 160, y0, 780, y0 + 124);
-            float cx0 = 160, cy0 = y0;   // the card's own pixel frame: positions below are mock pixels relative to it
+            float y0 = 502f + i * 136f;
+            var card = NewGroup("Card_" + i, bodyRt); PlaceBox(card, 150, y0, 775, y0 + 130);
+            float cx0 = 150f, w = 625f, h = 130f;
             RectTransform C(string n, float x0, float yy0, float x1, float yy1, RectTransform parent)
             {
                 var r = NewRect(n, parent);
                 r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
-                float w = 620f, h = 124f;
-                r.anchoredPosition = new Vector2(((x0 + x1) * 0.5f - cx0 - w * 0.5f) * K, (h * 0.5f - ((yy0 + yy1) * 0.5f - cy0)) * K);
+                r.anchoredPosition = new Vector2(((x0 + x1) * 0.5f - cx0 - w * 0.5f) * K, (h * 0.5f - ((yy0 + yy1) * 0.5f - y0)) * K);
                 r.sizeDelta = new Vector2((x1 - x0) * K, (yy1 - yy0) * K);
                 return r;
             }
-            var portrait = C("Portrait", 172, y0 + 12, 276, y0 + 98, card).gameObject.AddComponent<Image>();
+            // the portrait slot (the user's layout, 2026-11-20): SlotBackground, the TOP half of the frame, the portrait
+            // (scaled up so the head comes out over that top half), the BOTTOM half of the frame in front
+            RectTransform P(string n, Vector2 pos, Vector2 size, float scale)
+            {
+                var r = NewRect(n, card);
+                r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+                r.anchoredPosition = pos; r.sizeDelta = size; r.localScale = Vector3.one * scale;
+                return r;
+            }
+            var bg = P("Background", new Vector2(-263.5f, 9f), new Vector2(127.6f, 96.5f), 1f).gameObject.AddComponent<Image>();
+            bg.sprite = S("SlotBackground"); bg.raycastTarget = false;
+            var top = P("TopFrame", new Vector2(-253.4f, -3.5f), new Vector2(233.9f, 204.8f), 1f).gameObject.AddComponent<Image>();
+            top.sprite = S("TopVictoryPortraitFrame"); top.raycastTarget = false;
+            var portrait = P("Portrait", new Vector2(-263.5f, 43f), new Vector2(125.4f, 98.7f), 1.29f).gameObject.AddComponent<Image>();
             portrait.preserveAspect = true; portrait.raycastTarget = false;
-            var frame = C("Frame", 162, y0 + 2, 286, y0 + 108, card).gameObject.AddComponent<Image>();
-            frame.sprite = portraitFrame; frame.raycastTarget = false;
-            var name = TextIn(C("Name", 300, y0 + 4, 560, y0 + 44, card), font, 34, HeaderColor, TextAlignmentOptions.Left);
-            var level = TextIn(C("Level", 600, y0 + 4, 770, y0 + 44, card), font, 30, HeaderColor, TextAlignmentOptions.Right);
-            var bar = C("Bar", 300, y0 + 52, 770, y0 + 66, card);
+            var bottom = P("BottomFrame", new Vector2(-253.4f, -3.5f), new Vector2(233.9f, 204.8f), 1f).gameObject.AddComponent<Image>();
+            bottom.sprite = S("BottomPortraitFrame"); bottom.raycastTarget = false;
+            TextIn(C("Name", 305, y0 + 6, 560, y0 + 44, card), font, 34, HeaderColor, TextAlignmentOptions.Left);
+            TextIn(C("Level", 600, y0 + 6, 770, y0 + 44, card), font, 30, HeaderColor, TextAlignmentOptions.Right);
+            var bar = C("Bar", 305, y0 + 54, 770, y0 + 68, card);
             var track = bar.gameObject.AddComponent<Image>(); track.color = new Color(0.07f, 0.05f, 0.04f, 0.95f); track.raycastTarget = false;
             var edge = bar.gameObject.AddComponent<Outline>(); edge.effectColor = new Color(0.8f, 0.6f, 0.33f, 0.8f); edge.effectDistance = new Vector2(1.5f, -1.5f);
             var fillRt = NewRect("Fill", bar);
@@ -761,12 +1158,12 @@ public class VictoryScreenUI : MonoBehaviour
             var fill = fillRt.gameObject.AddComponent<Image>(); fill.color = new Color(1f, 0.74f, 0.3f, 1f); fill.raycastTarget = false;
             var spark = NewImage("Spark", fillRt, glow, new Color(1f, 0.85f, 0.5f, 0.9f)).rectTransform;
             spark.anchorMin = spark.anchorMax = new Vector2(0f, 0.5f); spark.sizeDelta = new Vector2(60f, 34f);
-            var exp = TextIn(C("Exp", 300, y0 + 72, 520, y0 + 104, card), font, 28, TextColor, TextAlignmentOptions.Left);
-            var lu = TextIn(C("LevelUp", 520, y0 + 70, 770, y0 + 104, card), font, 28, Gold, TextAlignmentOptions.Right);
+            TextIn(C("Exp", 305, y0 + 74, 520, y0 + 106, card), font, 28, TextColor, TextAlignmentOptions.Left);
+            var lu = TextIn(C("LevelUp", 520, y0 + 72, 770, y0 + 106, card), font, 28, Gold, TextAlignmentOptions.Right);
             lu.fontStyle = FontStyles.Bold;
-            var ns = TextIn(C("NewSkill", 300, y0 + 102, 770, y0 + 124, card), font, 20, Gold, TextAlignmentOptions.Left);
+            var ns = TextIn(C("NewSkill", 305, y0 + 106, 770, y0 + 128, card), font, 20, Gold, TextAlignmentOptions.Left);
             ns.fontStyle = FontStyles.Italic;
-            var mvp = C("MVP", 150, y0 - 4, 226, y0 + 24, card);
+            var mvp = C("MVP", 142, y0 - 6, 218, y0 + 22, card);
             mvp.localRotation = Quaternion.Euler(0f, 0f, 12f);
             var mvpBg = mvp.gameObject.AddComponent<Image>(); mvpBg.color = new Color(0.55f, 0.08f, 0.1f, 0.95f); mvpBg.raycastTarget = false;
             var mvpEdge = mvp.gameObject.AddComponent<Outline>(); mvpEdge.effectColor = new Color(1f, 0.78f, 0.38f, 1f); mvpEdge.effectDistance = new Vector2(1.5f, -1.5f);
@@ -774,24 +1171,32 @@ public class VictoryScreenUI : MonoBehaviour
             mvpText.text = "MVP"; mvpText.fontStyle = FontStyles.Bold;
         }
 
-        var turns = NewText("Turns", bodyRt, font, 38, HeaderColor, TextAlignmentOptions.Left); PlaceBox(turns.rectTransform, 925, 528, 1150, 580);
-        var gold = NewText("Gold", bodyRt, font, 38, HeaderColor, TextAlignmentOptions.Left); PlaceBox(gold.rectTransform, 1160, 528, 1390, 580);
+        _glowSprite = glow;
+        BuildLevelUpPanel(bodyRt, font);
 
-        var slots = NewRect("Slots", bodyRt); PlaceBox(slots, 925, 622, 1500, 718);
+        var turns = NewText("Turns", bodyRt, font, 38, HeaderColor, TextAlignmentOptions.Left); PlaceBox(turns.rectTransform, 905, 504, 1140, 552);
+        var gold = NewText("Gold", bodyRt, font, 38, HeaderColor, TextAlignmentOptions.Left); PlaceBox(gold.rectTransform, 1150, 504, 1390, 552);
+
+        var slots = NewRect("Slots", bodyRt); PlaceBox(slots, 905, 574, 1500, 672);
         var hl = slots.gameObject.AddComponent<HorizontalLayoutGroup>();
-        hl.spacing = 14f * K; hl.childAlignment = TextAnchor.MiddleLeft; hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
-        var tpl = NewRect("SlotTemplate", slots); tpl.sizeDelta = new Vector2(96f * K, 93f * K);
+        hl.spacing = 10f * K; hl.childAlignment = TextAnchor.MiddleLeft; hl.childControlWidth = hl.childControlHeight = false; hl.childForceExpandWidth = hl.childForceExpandHeight = false;
+        // an item slot = SlotBackground behind, the item's icon, VictoryPortraitFrame in front (like the portraits)
+        const float slotW = 108f, slotH = slotW * 168f / 213f, ssx = slotW / 213f;
+        var tpl = NewRect("SlotTemplate", slots); tpl.sizeDelta = new Vector2(slotW * K, slotH * K);
         var sglow = NewImage("Glow", tpl, glow, new Color(1f, 0.7f, 0.3f, 0.75f)); sglow.rectTransform.sizeDelta = tpl.sizeDelta * 1.5f;
-        var sframe = NewImage("Frame", tpl, slotFrame, Color.white); Stretch(sframe.rectTransform);
-        var sicon = NewImage("Icon", tpl, null, Color.white); sicon.preserveAspect = true; sicon.rectTransform.sizeDelta = tpl.sizeDelta * 0.66f;
+        var sbg = NewImage("Background", tpl, S("ItemSlotBackground"), Color.white); sbg.rectTransform.sizeDelta = tpl.sizeDelta - Vector2.one * (18f * ssx * K * 2f);
+        var sicon = NewImage("Icon", tpl, null, Color.white); sicon.preserveAspect = true; sicon.rectTransform.sizeDelta = tpl.sizeDelta * 0.62f;
+        var sframe = NewImage("Frame", tpl, S("VictoryPortraitFrame"), Color.white);
+        sframe.rectTransform.sizeDelta = new Vector2(338f, 296f) * ssx * K;                      // the whole image; its visible part on the slot
+        sframe.rectTransform.anchoredPosition = new Vector2(14.5f, -18f) * ssx * K;
         var scount = TextIn(NewRect("Count", tpl), font, 20, TextColor, TextAlignmentOptions.Center); Stretch(scount.rectTransform);
         scount.textWrappingMode = TextWrappingModes.Normal; scount.margin = new Vector4(8, 8, 8, 8);
-        var itemName = NewText("ItemName", bodyRt, font, 26, DimColor, TextAlignmentOptions.Left); PlaceBox(itemName.rectTransform, 925, 726, 1500, 762);
+        var itemName = NewText("ItemName", bodyRt, font, 26, DimColor, TextAlignmentOptions.Left); PlaceBox(itemName.rectTransform, 905, 678, 1500, 712);
         itemName.fontStyle = FontStyles.Italic;
 
-        var seal = NewGroup("GradeSeal", bodyRt); PlaceBox(seal, 1400, 506, 1505, 611);
+        var seal = NewGroup("GradeSeal", bodyRt); PlaceBox(seal, 1415, 490, 1515, 590);
         var ring = NewImage("Ring", seal, glow, new Color(1f, 0.72f, 0.3f, 0.65f)); ring.rectTransform.sizeDelta = seal.sizeDelta * 1.6f;
-        var disc = NewImage("Disc", seal, null, new Color(0.1f, 0.06f, 0.04f, 0.92f));     // square, tilted (user's pick) disc.rectTransform.sizeDelta = seal.sizeDelta * 0.82f;
+        var disc = NewImage("Disc", seal, null, new Color(0.1f, 0.06f, 0.04f, 0.92f)); disc.rectTransform.sizeDelta = seal.sizeDelta * 0.82f;   // square, tilted
         var discEdge = disc.gameObject.AddComponent<Outline>(); discEdge.effectColor = new Color(1f, 0.78f, 0.38f, 1f); discEdge.effectDistance = new Vector2(2f, -2f);
         var letter = TextIn(NewRect("Letter", seal), font, 70, Gold, TextAlignmentOptions.Center); Stretch(letter.rectTransform);
         letter.rectTransform.offsetMin = new Vector2(0f, 14f); letter.fontStyle = FontStyles.Bold;
@@ -799,19 +1204,29 @@ public class VictoryScreenUI : MonoBehaviour
         glabel.rectTransform.anchorMin = new Vector2(0f, 0f); glabel.rectTransform.anchorMax = new Vector2(1f, 0.32f);
         glabel.rectTransform.offsetMin = glabel.rectTransform.offsetMax = Vector2.zero;
 
-        var cont = NewText("Continue", bodyRt, font, 40, TextColor, TextAlignmentOptions.Center); PlaceBox(cont.rectTransform, 690, 806, 982, 862);
+        // the Continue button sits on the panels' bottom plate (its diamonds on the plate's diamonds)
+        var btn = NewImage("ContinueButton", bodyRt, S("Continue_Button"), Color.white); PlaceBox(btn.rectTransform, BodyX + 448, BodyY + 350, BodyX + 448 + 708, BodyY + 350 + 236);
+        var cont = TextIn(NewRect("Text", btn.rectTransform), font, 40, TextColor, TextAlignmentOptions.Center);
+        cont.rectTransform.anchorMin = new Vector2(120f / 708f, 1f - 172f / 236f); cont.rectTransform.anchorMax = new Vector2(520f / 708f, 1f - 84f / 236f);
+        cont.rectTransform.offsetMin = cont.rectTransform.offsetMax = Vector2.zero;
         cont.characterSpacing = 4f;
 
-        // ---- banner
+        // ---- banner: the art with its drawn VICTORY (English) or the text-free plate + localized text (other languages)
         var bannerRt = NewGroup("Banner", root);
-        var halo = NewImage("Halo", bannerRt, glow, new Color(1f, 0.7f, 0.3f, 0.4f)); PlaceBox(halo.rectTransform, 470, 170, 1200, 340);
-        var bannerArt = NewImage("Art", bannerRt, banner, Color.white); PlaceBox(bannerArt.rectTransform, 9, 0, 1670, 392);
-        var sparks = NewRect("Sparks", bannerRt); PlaceBox(sparks, 560, 200, 1112, 310);
-        var title = NewText("Title", bannerRt, font, 140, Color.white, TextAlignmentOptions.Center); PlaceBox(title.rectTransform, 520, 196, 1152, 318);
+        var halo = NewImage("Halo", bannerRt, glow, new Color(1f, 0.7f, 0.3f, 0.4f)); PlaceBox(halo.rectTransform, 450, 150, 1210, 360);
+        var art = NewImage("Art", bannerRt, S("VictoryBanner"), Color.white); PlaceBox(art.rectTransform, 0, 0, 1661, 546);
+        var plate = NewImage("ArtPlate", bannerRt, S("VictoryBanner_Plate"), Color.white); PlaceBox(plate.rectTransform, 0, 0, 1661, 546);
+        var letters = NewImage("LetterShine", bannerRt, S("VictoryTitleMask"), Color.white); PlaceBox(letters.rectTransform, 0, 0, 1661, 546);
+        letters.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+        var band = NewImage("Band", letters.rectTransform, S("ShineBand"), new Color(1f, 0.97f, 0.85f, 0.95f)).rectTransform;
+        band.sizeDelta = new Vector2(150f, 260f); band.anchoredPosition = new Vector2(BandFrom - 400f, (273f - 256f) * K);
+        band.localRotation = Quaternion.Euler(0f, 0f, -18f);
+        var sparks = NewRect("Sparks", bannerRt); PlaceBox(sparks, 548, 205, 1108, 305);
+        var title = NewText("Title", bannerRt, font, 140, Color.white, TextAlignmentOptions.Center); PlaceBox(title.rectTransform, 540, 200, 1116, 312);
         title.characterSpacing = 2f; title.fontStyle = FontStyles.Bold;
         title.outlineWidth = 0.18f; title.outlineColor = new Color32(40, 22, 6, 255);
         title.gameObject.AddComponent<TextGoldShine>();
-        var sub = NewText("Subtitle", bannerRt, font, 28, HeaderColor, TextAlignmentOptions.Center); PlaceBox(sub.rectTransform, 650, 336, 1022, 369);
+        var sub = NewText("Subtitle", bannerRt, font, 28, HeaderColor, TextAlignmentOptions.Center); PlaceBox(sub.rectTransform, 640, 333, 1012, 368);
         sub.characterSpacing = 3f;
 
         Stretch(NewImage("Flash", root, null, new Color(1f, 0.9f, 0.7f, 0f)).rectTransform);
