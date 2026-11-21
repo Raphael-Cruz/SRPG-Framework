@@ -41,17 +41,6 @@ public class BattleManager : MonoBehaviour
     [Tooltip("Items the party gets for winning (names in the item database). Enemies' drops are added to these.")]
     [ItemSearch] public System.Collections.Generic.List<string> rewardItems = new System.Collections.Generic.List<string>();
 
-    [System.Serializable]
-    public class TestExpBonus
-    {
-        public UnitData unit;
-        public int exp = 100;
-    }
-
-    [Header("TEST - remove once the EXP values are tuned")]
-    [Tooltip("Extra EXP given at the victory to test level-ups (e.g. Gunnar +100). Scheduled to be removed.")]
-    public System.Collections.Generic.List<TestExpBonus> testExpBonus = new System.Collections.Generic.List<TestExpBonus>();
-
     public BattleState State { get; private set; } = BattleState.Preparing;
 
     public event Action<BattleState> OnBattleStateChanged;

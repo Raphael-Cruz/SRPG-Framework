@@ -449,6 +449,7 @@ namespace ForestIntro
             foreach (var go in hidden) if (go != null) go.SetActive(true);
             RenderSettings.fog = fogWasOn;
             SetBlack(1f);
+            LoadingScreen.HideNow();                     // (the victory screen left black + LOADING up) our own black is under it
             if (_musicStarted && music != null)
                 MusicManager.Get().Play(music, musicVolume * musicUnderEffects, 1.5f, _resumeAt, loopMusic);   // continues where it was
             else StartMusic();

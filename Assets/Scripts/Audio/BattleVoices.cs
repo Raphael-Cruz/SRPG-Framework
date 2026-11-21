@@ -145,6 +145,16 @@ public static class BattleVoices
         Say(who, BattleVoiceSet.Pick(set.win), set.volume);
     }
 
+    /// <summary>The victory line of one unit (the battle's MVP, in the victory scene).</summary>
+    public static void OnVictory(Unit who)
+    {
+        if (who == null) return;
+        var set = SetFor(who);
+        if (set == null || !BattleVoiceSet.Has(set.win)) return;
+        LastWinner = who;
+        Say(who, BattleVoiceSet.Pick(set.win), set.volume);
+    }
+
     /// <summary>The unit that spoke the victory line (for the future victory screen zoom).</summary>
     public static Unit LastWinner { get; private set; }
 

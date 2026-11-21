@@ -46,6 +46,9 @@ public class VictoryScreenUI : MonoBehaviour
     [Tooltip("Played when the victory scene starts (Assets/OST/Victory's Call).")]
     public AudioClip victoryMusic;
     [Range(0f, 1f)] public float victoryMusicVolume = 1f;
+    [Tooltip("Played when a character levels up (empty = the menu confirm sound).")]
+    public AudioClip levelUpSound;
+    [Range(0f, 1f)] public float levelUpVolume = 1f;
 
     [Header("Timing (seconds)")]
     public float bannerDropSeconds = 0.45f;
@@ -54,20 +57,38 @@ public class VictoryScreenUI : MonoBehaviour
 
     [Header("Victory scene")]
     [Tooltip("Seconds the victory shot lasts (after the flash), before the screen comes in.")]
-    public float shotSeconds = 6.5f;
+    public float shotSeconds = 7.5f;
     [Tooltip("The flash that hides the party lining up: seconds to white, held, back.")]
     public float flashIn = 0.25f, flashHold = 0.2f, flashOut = 0.9f;
     [Tooltip("Line-up: the MVP in front; the others one row behind, side by side one tile apart (metres).")]
     public float lineupSpacing = 1.4f, lineupRowGap = 1.4f;
     [Tooltip("Camera: distance from the MVP and height at the start of the shot; it slowly moves in and around.")]
-    public float shotDistance = 4.4f, shotHeight = 1.7f;
+    public float shotDistance = 6.5f, shotHeight = 2.6f;
     [Tooltip("How much closer (0..1) and how many degrees around the camera goes during the shot.")]
-    [Range(0f, 0.6f)] public float shotPushIn = 0.22f;
+    [Range(0f, 0.6f)] public float shotPushIn = 0.28f;
     public float shotArcDegrees = 14f;
     [Tooltip("Height of the point the camera looks at (metres above the ground).")]
     public float shotLookHeight = 1.15f;
     [Tooltip("Field of view of the camera during the shot (narrower = the party bigger, and less of the map drawn).")]
     public float shotFieldOfView = 36f;
+
+    [Header("Victory scene - poses that travel (their clips run in place)")]
+    [Tooltip("Animator state names: while in the run state the character runs, in the slide state it slides to a stop.")]
+    public string runStateName = "Running 0", slideStateName = "Slide";
+    [Tooltip("Animator states whose clip carries its own travel (root motion, e.g. Gunnar's run + slide in one clip): the character moves exactly as the clip does.")]
+    public string[] rootMotionStateNames = { "Running+Baseball Slide_adjusted_fit" };
+    [Tooltip("Which side of the picture a travelling pose runs to: -1 = left, 1 = right, 0 = the side its body points to at the end of the pose before.")]
+    [Range(-1, 1)] public int travelSide = -1;
+    [Tooltip("Objects inside the party's models whose name contains any of these are hidden during the victory scene (e.g. Ivar's shield).")]
+    public string[] hideInWinPose = { "SHIELD_HANDLE" };
+    [Tooltip("How much of a root-motion clip's own travel is used (1 = all of it; less = a shorter slide). Its in-place run part moves at Run Speed.")]
+    [Range(0.1f, 1f)] public float rootMotionScale = 0.5f;
+    [Tooltip("The camera follows the MVP at most this far (m) from the line-up, so it never ends inside rocks or trees.")]
+    public float followMaxDistance = 5f;
+    [Tooltip("Running speed (m/s); the slide starts at this speed and stops in Slide Seconds.")]
+    public float runSpeed = 3f, slideSeconds = 0.9f;
+    [Tooltip("How much the camera follows the MVP when it moves (0 = not at all, 1 = keeps it in the centre).")]
+    [Range(0f, 1f)] public float followMvp = 0.85f;
 
     [Header("Victory scene - GPU (the shot looks across the map)")]
     [Tooltip("Far clip of the camera during the shot (metres): the far forest is not drawn.")]
@@ -151,10 +172,9 @@ public class VictoryScreenUI : MonoBehaviour
         yield return WaitUntilQuiet();
 
         // 1. the victory scene: nothing but the victory on screen (no battle HUD, no tile highlights, no cursors),
-        //    the music, one party member's win line, the camera around the party
+        //    the music, the camera around the party, the MVP's win line (after the flash)
         HideBattleUI();
         if (victoryMusic != null && MusicManager.Get() != null) MusicManager.Get().Play(victoryMusic, victoryMusicVolume, 0.4f, 0f, true, 0.6f);
-        BattleVoices.OnVictory();
         yield return VictoryCinematic();
 
         // 2. the banner
@@ -209,7 +229,11 @@ public class VictoryScreenUI : MonoBehaviour
         }
         UiSounds.Confirm();
         BattleRewards.GiveToParty();
-        yield return Fade(_group, 1f, 0f, 0.4f);
+        // the battlefield is never seen again: black + LOADING comes over the screen, and only then does the screen
+        // go and the battle unload under it (the scene that comes next takes the loading screen away)
+        if (MusicManager.Get() != null) MusicManager.Get().Stop(0.6f);
+        yield return LoadingScreen.ShowRoutine();
+        _group.alpha = 0f;
         IsShowing = false;
         var cb = _onContinue; _onContinue = null;
         UnfreezeBackground();
@@ -406,6 +430,27 @@ public class VictoryScreenUI : MonoBehaviour
         if (_frozenCam != null) { _frozenCam.cullingMask = _frozenMask; _frozenCam.clearFlags = _frozenClear; _frozenCam = null; }
         if (_backdrop != null) { _backdrop.texture = null; _backdrop.gameObject.SetActive(false); }
         if (_frozen != null) { _frozen.Release(); Destroy(_frozen); _frozen = null; }
+        foreach (GameObject g in _hiddenProps) if (g != null) g.SetActive(true);
+        _hiddenProps.Clear();
+    }
+
+    // props a win pose does not use (e.g. Ivar's shield) are put away during the victory scene
+    readonly List<GameObject> _hiddenProps = new List<GameObject>();
+
+    void HideWinProps(Unit u)
+    {
+        if (u == null || hideInWinPose == null) return;
+        foreach (Transform t in u.GetComponentsInChildren<Transform>(true))
+        {
+            if (t == u.transform || !t.gameObject.activeSelf) continue;
+            foreach (string n in hideInWinPose)
+                if (!string.IsNullOrEmpty(n) && t.name.IndexOf(n, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    t.gameObject.SetActive(false);
+                    _hiddenProps.Add(t.gameObject);
+                    break;
+                }
+        }
     }
 
     void OnDestroy() { UnfreezeBackground(); RestoreShotQuality(); }
@@ -454,7 +499,12 @@ public class VictoryScreenUI : MonoBehaviour
             Vector3 p = front + away * lineupRowGap + right * (side * n * lineupSpacing);
             PlaceFacing(u, Ground(p), camStart);
         }
-        foreach (Unit u in party) PlayWinPose(u, u == mvp);
+        foreach (Unit u in party) { HideWinProps(u); PlayWinPose(u, u == mvp); }
+        // a pose that travels (e.g. Gunnar: hit, run, slide) goes across the picture, a little toward the camera
+        _travelDir = (right * 0.95f + toCam * 0.15f).normalized;
+        _toCam = toCam;
+        _travellers.Clear(); _slideStart.Clear(); _runDir.Clear(); _lastBody.Clear(); _lastRootPos.Clear(); _clipTravels.Clear();
+        _travellers.AddRange(party);
         foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
             if (u != null && !party.Contains(u))
                 foreach (Renderer r in u.GetComponentsInChildren<Renderer>()) r.enabled = false;   // only the party in the shot
@@ -466,17 +516,153 @@ public class VictoryScreenUI : MonoBehaviour
 
         yield return new WaitForSecondsRealtime(flashHold);
         StartCoroutine(FlashTo(0f, flashOut));
+        BattleVoices.OnVictory(mvp);   // only the MVP speaks, once the flash opens on the scene
 
         // 3) the shot: slowly in and a little around
         Vector3 offset = camStart - look;
+        Vector3 lookNow = look;
         for (float t = 0f; t < shotSeconds; t += Time.unscaledDeltaTime)
         {
             if (TakeConfirm()) break;
+            MoveTravellers(Time.unscaledDeltaTime);
+            // the camera keeps the MVP in the picture when it runs off
+            Vector3 mvpLook = new Vector3(mvp.transform.position.x, look.y, mvp.transform.position.z) + (look - new Vector3(front.x, look.y, front.z));
+            Vector3 lookTarget = look + Vector3.ClampMagnitude((mvpLook - look) * followMvp, followMaxDistance);
+            lookNow = Vector3.Lerp(lookNow, lookTarget, 1f - Mathf.Exp(-4f * Time.unscaledDeltaTime));
             float k = Mathf.SmoothStep(0f, 1f, t / shotSeconds);
             Vector3 o = Quaternion.AngleAxis(shotArcDegrees * k, Vector3.up) * offset * (1f - shotPushIn * k);
-            cam.transform.position = look + o;
+            cam.transform.position = lookNow + o;
             cam.transform.rotation = Quaternion.LookRotation(-o);
             yield return null;
+        }
+        StopRootMotion();
+    }
+
+    // characters whose win pose runs and slides: their clips run in place, so they are moved here
+    readonly List<Unit> _travellers = new List<Unit>();
+    readonly Dictionary<Unit, float> _slideStart = new Dictionary<Unit, float>();
+    readonly Dictionary<Unit, Vector3> _runDir = new Dictionary<Unit, Vector3>();
+    Vector3 _travelDir, _toCam;
+    // animators moved by their own clip: the model's resting local pose under the unit
+    readonly Dictionary<Animator, Pose> _rootMotion = new Dictionary<Animator, Pose>();
+    readonly Dictionary<Unit, Vector3> _lastBody = new Dictionary<Unit, Vector3>();
+    readonly Dictionary<Unit, Vector3> _lastRootPos = new Dictionary<Unit, Vector3>();
+    readonly HashSet<Unit> _clipTravels = new HashSet<Unit>();
+
+    bool RootMotionState(AnimatorStateInfo st)
+    {
+        if (rootMotionStateNames == null) return false;
+        foreach (string n in rootMotionStateNames) if (!string.IsNullOrEmpty(n) && st.IsName(n)) return true;
+        return false;
+    }
+
+    // the clip moves the model; that travel is handed to the unit (so the camera, ground and grid follow it)
+    void FollowRootMotion(Unit u, Animator a)
+    {
+        if (!_rootMotion.TryGetValue(a, out Pose rest))
+        {
+            _rootMotion[a] = new Pose(a.transform.localPosition, a.transform.localRotation);
+            a.applyRootMotion = true;
+            return;
+        }
+        if (a.transform == u.transform)
+        {
+            // the animator is on the unit: root motion moves it directly; keep it on the ground,
+            // turned the way its swing ended (mostly across the picture), like the in-place run
+            float dt = Time.unscaledDeltaTime;
+            Vector3 dir = RunDirection(u, a);
+            u.transform.rotation = Quaternion.Slerp(Quaternion.Euler(0f, u.transform.eulerAngles.y, 0f), Quaternion.LookRotation(dir), 1f - Mathf.Exp(-10f * dt));
+            // the clip's run part may run in place (only the slide travels): until the clip itself
+            // starts travelling, push it forward at Run Speed; once the clip moves, the clip leads
+            Vector3 pos = u.transform.position;
+            float clipSpeed = 0f;
+            if (_lastRootPos.TryGetValue(u, out Vector3 last) && dt > 0f)
+            {
+                Vector3 d = pos - last; d.y = 0f;
+                clipSpeed = d.magnitude / dt;
+            }
+            if (clipSpeed > runSpeed * 0.6f) _clipTravels.Add(u);
+            // the clip's own travel, shortened (a long slide carries it out of the picture)
+            if (_clipTravels.Contains(u) && _lastRootPos.TryGetValue(u, out Vector3 prev))
+            {
+                Vector3 d = pos - prev; d.y = 0f;
+                pos = new Vector3(prev.x, pos.y, prev.z) + d * rootMotionScale;
+            }
+            // the whole in-place run moves at Run Speed (how long it runs is set by the transition's offset into the clip)
+            if (!_clipTravels.Contains(u))
+                pos += u.transform.forward * runSpeed * Mathf.Clamp01(1f - clipSpeed / Mathf.Max(0.1f, runSpeed)) * dt;
+            u.transform.position = Ground(pos);
+            _lastRootPos[u] = u.transform.position;
+            return;
+        }
+        Vector3 moved = a.transform.position - u.transform.TransformPoint(rest.position);
+        Quaternion turned = a.transform.rotation * Quaternion.Inverse(u.transform.rotation * rest.rotation);
+        moved.y = 0f;
+        float yaw = turned.eulerAngles.y;
+        u.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * u.transform.rotation;
+        u.transform.position = Ground(u.transform.position + moved);
+        a.transform.localPosition = rest.position;
+        a.transform.localRotation = rest.rotation;
+    }
+
+    // it runs where its body points when the run starts (the end of its swing), not a fixed side
+    Vector3 RunDirection(Unit u, Animator a)
+    {
+        if (_runDir.TryGetValue(u, out Vector3 dir)) return dir;
+        dir = _lastBody.TryGetValue(u, out Vector3 body) ? body : a.isHuman ? a.bodyRotation * Vector3.forward : u.transform.forward;
+        dir.y = 0f;
+        dir = dir.sqrMagnitude > 0.01f ? dir.normalized : _travelDir;
+        // keep the side of the picture its body points to, but always ACROSS the picture and a little
+        // away from the camera - never at it (a clip may start with the body facing the camera)
+        Vector3 away = new Vector3(-_toCam.x, 0f, -_toCam.z).normalized;
+        Vector3 camRight = Vector3.Cross(Vector3.up, away);
+        float side = travelSide != 0 ? travelSide : Vector3.Dot(dir, camRight) >= 0f ? 1f : -1f;
+        dir = (camRight * side + away * 0.3f).normalized;
+        _runDir[u] = dir;
+        return dir;
+    }
+
+    void StopRootMotion()
+    {
+        foreach (var kv in _rootMotion)
+        {
+            if (kv.Key == null) continue;
+            kv.Key.applyRootMotion = false;
+            if (kv.Key.GetComponent<Unit>() != null) continue;
+            kv.Key.transform.localPosition = kv.Value.position;
+            kv.Key.transform.localRotation = kv.Value.rotation;
+        }
+        _rootMotion.Clear();
+    }
+
+    void MoveTravellers(float dt)
+    {
+        foreach (Unit u in _travellers)
+        {
+            if (u == null) continue;
+            Animator a = u.GetComponentInChildren<Animator>();
+            if (a == null) continue;
+            AnimatorStateInfo st = a.IsInTransition(0) ? a.GetNextAnimatorStateInfo(0) : a.GetCurrentAnimatorStateInfo(0);
+            // where the body points in the pose BEFORE the travel (the end of the swing) picks the side it runs to
+            if (!_runDir.ContainsKey(u) && !a.IsInTransition(0) && a.isHuman && !RootMotionState(st) && !st.IsName(runStateName) && !st.IsName(slideStateName))
+                _lastBody[u] = a.bodyRotation * Vector3.forward;
+            if (RootMotionState(st) || _rootMotion.ContainsKey(a))
+            {
+                FollowRootMotion(u, a);
+                continue;
+            }
+            float speed;
+            if (st.IsName(runStateName)) speed = runSpeed;
+            else if (st.IsName(slideStateName))
+            {
+                if (!_slideStart.ContainsKey(u)) _slideStart[u] = Time.unscaledTime;
+                speed = runSpeed * Mathf.Clamp01(1f - (Time.unscaledTime - _slideStart[u]) / Mathf.Max(0.1f, slideSeconds));
+            }
+            else continue;
+            if (speed <= 0f) continue;
+            Vector3 dir = RunDirection(u, a);
+            u.transform.rotation = Quaternion.Slerp(u.transform.rotation, Quaternion.LookRotation(dir), 1f - Mathf.Exp(-10f * dt));
+            u.transform.position = Ground(u.transform.position + dir * speed * dt);
         }
     }
 
@@ -695,6 +881,19 @@ public class VictoryScreenUI : MonoBehaviour
         for (int i = 0; i < _cards.Count; i++) { _cards[i].g.alpha = 1f; _cards[i].rt.localPosition = CardHome(i); }
     }
 
+    // the screen's own 2D sound source (SFX volume), for the level-up sound
+    AudioSource _sfx;
+    AudioSource Sfx()
+    {
+        if (_sfx == null)
+        {
+            _sfx = gameObject.AddComponent<AudioSource>();
+            _sfx.playOnAwake = false; _sfx.spatialBlend = 0f; _sfx.ignoreListenerPause = true;
+            AudioManager.Route(_sfx, AudioCategory.SFX);
+        }
+        return _sfx;
+    }
+
     IEnumerator FillPage(List<BattleResults.UnitResult> units, int first)
     {
         var levels = new int[_cards.Count];
@@ -735,7 +934,8 @@ public class VictoryScreenUI : MonoBehaviour
         c.level.text = TLvl.Current + " " + lvl;
         c.levelUp.text = TLevelUp.Current;
         c.levelUp.color = Gold;
-        UiSounds.Confirm();
+        if (levelUpSound != null) Sfx().PlayOneShot(levelUpSound, levelUpVolume);
+        else UiSounds.Confirm();
         StartCoroutine(PopIn(c.levelUp.transform, 0.3f));
         StartCoroutine(PopIn(c.level.transform, 0.3f));
         if (u.newSkills.Count > 0)

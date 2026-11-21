@@ -23,8 +23,14 @@ public static class BattleStats
     public static readonly List<UnitData> Party = new List<UnitData>();
     static readonly Dictionary<UnitData, Entry> _byData = new Dictionary<UnitData, Entry>();
 
-    // EXP rules (2026-11-19): a hit 10, a kill 30, each +-3 per level of difference (enemy - unit)
-    public const int ExpPerHit = 10, ExpPerKill = 30, ExpPerLevelGap = 3, ExpMinHit = 1, ExpMinKill = 5;
+    // EXP rules (tuned 2026-11-21; 100 EXP = 1 level, BattleResults.ExpPerLevel):
+    //  - each blow that lands: 10, +-3 per level the enemy is above / below the unit, between 1 and 30
+    //  - a kill adds 30 on top, +-8 per level of difference, between 5 and 100 (beating a stronger enemy pays well;
+    //    farming weaker ones pays almost nothing)
+    //  Same level: hit 10, hit + kill 40. A unit that lands ~3 blows and 1 kill gets ~60 (+20 as MVP): about one level
+    //  every two battles for the front line, a bit slower for the others.
+    public const int ExpPerHit = 10, ExpPerKill = 30, ExpHitPerLevelGap = 3, ExpKillPerLevelGap = 8;
+    public const int ExpMinHit = 1, ExpMaxHit = 30, ExpMinKill = 5, ExpMaxKill = 100;
 
     static bool _listening;
 
@@ -70,11 +76,11 @@ public static class BattleStats
         e.damageDealt += Mathf.Max(0, damage);
         e.hits++;
         int gap = (target.Data != null ? target.Data.Level : 1) - (attacker.Data != null ? attacker.Data.Level : 1);
-        e.exp += Mathf.Max(ExpMinHit, ExpPerHit + ExpPerLevelGap * gap);
+        e.exp += Mathf.Clamp(ExpPerHit + ExpHitPerLevelGap * gap, ExpMinHit, ExpMaxHit);
         if (killed)
         {
             e.kills++;
-            e.exp += Mathf.Max(ExpMinKill, ExpPerKill + ExpPerLevelGap * gap);
+            e.exp += Mathf.Clamp(ExpPerKill + ExpKillPerLevelGap * gap, ExpMinKill, ExpMaxKill);
             if (target.Team == UnitTeam.Enemy) BattleRewards.RollDrops(target);   // its drops
         }
     }

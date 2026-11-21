@@ -98,7 +98,7 @@ public class GameManager : MonoBehaviour
     IEnumerator UnloadBattleRoutine(bool victory)
     {
         InAdditiveBattle = false;
-        yield return new WaitForSecondsRealtime(1.2f);                // let the last blow / result land
+        if (!victory) yield return new WaitForSecondsRealtime(1.2f);  // let the last blow land (a victory already had its screen)
         var battleScene = SceneManager.GetSceneByName(_battleScene);
         if (_strayCheck != null && battleScene.IsValid() && _returnScene.IsValid())
             foreach (var go in _returnScene.GetRootGameObjects())
@@ -108,6 +108,13 @@ public class GameManager : MonoBehaviour
         if (_returnScene.IsValid() && _returnScene.isLoaded) SceneManager.SetActiveScene(_returnScene);
         var done = _onBattleDone; _onBattleDone = null;
         done?.Invoke(victory);
+        // the victory screen leaves black + LOADING up: if the waiting scene did not take it away itself, it goes
+        // once that scene is drawing smoothly again
+        if (LoadingScreen.IsShowing)
+        {
+            yield return LoadingScreen.WaitUntilReady();
+            LoadingScreen.Hide();
+        }
     }
 
     /// <summary>The battle running now (additive) and the scene waiting under it (empty when not additive).</summary>
@@ -169,6 +176,7 @@ public class GameManager : MonoBehaviour
         else
         {
             Debug.LogWarning("Nenhuma cena anterior salva!");
+            LoadingScreen.Hide();   // (a battle played on its own in the Editor: nowhere to go, do not stay black)
         }
     }
 }

@@ -46,7 +46,8 @@ public class BattleResults
         return v;
     }
 
-    public const int ExpPerLevel = 100, ParticipationExp = 10, MvpBonusExp = 20;
+    // 100 EXP per level; anyone who took part but landed no blow gets 10; the MVP gets +20; level cap 99
+    public const int ExpPerLevel = 100, ParticipationExp = 10, MvpBonusExp = 20, MaxLevel = 99;
 
     public readonly List<UnitResult> units = new List<UnitResult>();
     public int turns, gold;
@@ -83,15 +84,13 @@ public class BattleResults
             if (gained <= 0) gained = ParticipationExp;
             u.mvp = d == r.mvp;
             if (u.mvp) gained += MvpBonusExp;
-            // TEST: extra EXP set on the BattleManager (to try level-ups) - to be removed when EXP is tuned
-            if (BattleManager.Instance != null && BattleManager.Instance.testExpBonus != null)
-                foreach (var b in BattleManager.Instance.testExpBonus) if (b != null && b.unit == d) gained += b.exp;
             u.gained = gained;
 
             // levels: 100 EXP each; the skills each new level unlocks
             int level = u.levelBefore, exp = u.expBefore + gained;
             List<AbilityData> had = d.GetAbilities(level);
-            while (exp >= ExpPerLevel) { exp -= ExpPerLevel; level++; }
+            while (exp >= ExpPerLevel && level < MaxLevel) { exp -= ExpPerLevel; level++; }
+            if (level >= MaxLevel) { level = MaxLevel; exp = 0; }
             u.levelAfter = level; u.expAfter = exp;
             if (level > u.levelBefore)
             {
