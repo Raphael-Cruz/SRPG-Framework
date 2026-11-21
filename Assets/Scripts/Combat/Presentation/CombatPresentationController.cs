@@ -417,6 +417,7 @@ public class CombatPresentationController : MonoBehaviour
             {
                 missSoundPlayed = true;
                 PlaySfx(missSound, missSoundVolume);
+                if (clonedDefenderVisual != null) clonedDefenderVisual.TriggerDodge();   // the defender dodges the blow
                 if (currentPresentation != null && currentPresentation.hitVfxOnMiss) PlayHitVfx();
             }
             return;

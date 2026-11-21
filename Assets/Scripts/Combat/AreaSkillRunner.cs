@@ -237,6 +237,7 @@ public static class AreaSkillRunner
         {
             Unit.RaiseMiss(target);
             BattleVoices.OnDodged(target);
+            target.Visual?.TriggerDodge();
             return;
         }
         if (p != null && p.hitVfx != null)

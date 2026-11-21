@@ -13,6 +13,8 @@ public static class BattleStats
         public Unit unit;                 // null once it fell and was removed
         public UnitData data;
         public int damageDealt, hits, kills, exp;
+        /// <summary>Fell in the battle: knocked out (Rookie / a battle where nobody dies: back after it) or dead (Veteran).</summary>
+        public bool knockedOut, died;
     }
 
     static readonly Dictionary<Unit, Entry> _byUnit = new Dictionary<Unit, Entry>();
@@ -83,6 +85,14 @@ public static class BattleStats
             e.exp += Mathf.Clamp(ExpPerKill + ExpKillPerLevelGap * gap, ExpMinKill, ExpMaxKill);
             if (target.Team == UnitTeam.Enemy) BattleRewards.RollDrops(target);   // its drops
         }
+    }
+
+    /// <summary>A party member fell: knocked out (it only withdrew) or dead for good.</summary>
+    public static void RecordFall(Unit unit, bool withdrew)
+    {
+        if (unit == null || unit.Team != UnitTeam.Player) return;
+        Entry e = For(unit);
+        if (withdrew) e.knockedOut = true; else e.died = true;
     }
 
     public static IEnumerable<Entry> All => _byData.Values;

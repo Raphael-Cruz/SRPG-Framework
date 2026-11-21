@@ -46,6 +46,9 @@ public class VictoryScreenUI : MonoBehaviour
     [Tooltip("Played when the victory scene starts (Assets/OST/Victory's Call).")]
     public AudioClip victoryMusic;
     [Range(0f, 1f)] public float victoryMusicVolume = 1f;
+    [Tooltip("Played instead of the victory music when a party member died in the battle (the dead-player scene). Temporary track.")]
+    public AudioClip deadPartyMusic;
+    [Range(0f, 1f)] public float deadPartyMusicVolume = 1f;
     [Tooltip("Played when a character levels up (empty = the menu confirm sound).")]
     public AudioClip levelUpSound;
     [Range(0f, 1f)] public float levelUpVolume = 1f;
@@ -83,6 +86,15 @@ public class VictoryScreenUI : MonoBehaviour
     public string[] hideInWinPose = { "SHIELD_HANDLE" };
     [Tooltip("How much of a root-motion clip's own travel is used (1 = all of it; less = a shorter slide). Its in-place run part moves at Run Speed.")]
     [Range(0.1f, 1f)] public float rootMotionScale = 0.5f;
+
+    [Header("Victory scene - a party member died (the battle's DeadPlayerScene)")]
+    [Tooltip("The mini scene shown instead of the line-up when someone died. Empty = the object named DeadPlayerScene in the battle.")]
+    public GameObject deadPlayerScene;
+    [Tooltip("Camera distance / height from the scene's front (its -Z side); a child named CameraPoint overrides it.")]
+    public float deadShotDistance = 7f, deadShotHeight = 2.4f;
+    public float deadLookHeight = 0.9f, deadShotArcDegrees = 6f;
+    [Tooltip("Extra tombs (more than one dead): side spacing and how far behind the first one (m).")]
+    public float deadTombSpacing = 0.95f, deadTombRowGap = 1.4f;
     [Tooltip("The camera follows the MVP at most this far (m) from the line-up, so it never ends inside rocks or trees.")]
     public float followMaxDistance = 5f;
     [Tooltip("Running speed (m/s); the slide starts at this speed and stops in Slide Seconds.")]
@@ -174,7 +186,11 @@ public class VictoryScreenUI : MonoBehaviour
         // 1. the victory scene: nothing but the victory on screen (no battle HUD, no tile highlights, no cursors),
         //    the music, the camera around the party, the MVP's win line (after the flash)
         HideBattleUI();
-        if (victoryMusic != null && MusicManager.Get() != null) MusicManager.Get().Play(victoryMusic, victoryMusicVolume, 0.4f, 0f, true, 0.6f);
+        bool someoneDied = false;
+        foreach (BattleStats.Entry e in BattleStats.All) if (e.died) someoneDied = true;
+        AudioClip track = someoneDied && deadPartyMusic != null ? deadPartyMusic : victoryMusic;
+        float trackVolume = track == deadPartyMusic ? deadPartyMusicVolume : victoryMusicVolume;
+        if (track != null && MusicManager.Get() != null) MusicManager.Get().Play(track, trackVolume, 0.4f, 0f, true, 0.6f);
         yield return VictoryCinematic();
 
         // 2. the banner
@@ -432,6 +448,8 @@ public class VictoryScreenUI : MonoBehaviour
         if (_frozen != null) { _frozen.Release(); Destroy(_frozen); _frozen = null; }
         foreach (GameObject g in _hiddenProps) if (g != null) g.SetActive(true);
         _hiddenProps.Clear();
+        foreach (GameObject g in _poseModels) if (g != null) Destroy(g);
+        _poseModels.Clear();
     }
 
     // props a win pose does not use (e.g. Ivar's shield) are put away during the victory scene
@@ -471,6 +489,17 @@ public class VictoryScreenUI : MonoBehaviour
         if (_results != null && _results.mvp != null) mvp = party.Find(u => u.Data == _results.mvp);
         if (mvp == null) mvp = party[0];
 
+        // who fell: a member who DIED turns the scene into the dead-player mini scene; the KNOCKED OUT lie in the line-up
+        int deadCount = 0;
+        var knocked = new List<UnitData>();
+        foreach (BattleStats.Entry e in BattleStats.All)
+        {
+            if (e.died) deadCount++;
+            else if (e.knockedOut && e.data != null && !party.Exists(u => u.Data == e.data)) knocked.Add(e.data);
+        }
+        GameObject deadScene = deadCount > 0 ? (deadPlayerScene != null ? deadPlayerScene : VictoryPoses.FindDeadScene()) : null;
+        if (deadScene != null) { yield return DeadPlayerCinematic(cam, deadScene, party, deadCount); yield break; }
+
         // 1) the flash (the canvas shows only the flash: dim, banner and panels are still hidden)
         SetDim(0f);
         _group.alpha = 1f;
@@ -500,6 +529,20 @@ public class VictoryScreenUI : MonoBehaviour
             PlaceFacing(u, Ground(p), camStart);
         }
         foreach (Unit u in party) { HideWinProps(u); PlayWinPose(u, u == mvp); }
+        // the knocked out: their units are gone, a copy of each lies in the back row ("Knocked") instead of a win pose
+        foreach (UnitData d in knocked)
+        {
+            int n = slot / 2 + 1; float side = slot % 2 == 0 ? 1f : -1f; slot++;
+            Vector3 p = Ground(front + away * lineupRowGap + right * (side * n * lineupSpacing));
+            Vector3 f = camStart - p; f.y = 0f;
+            GameObject model = VictoryPoses.SpawnModel(d, p, Quaternion.LookRotation(f.sqrMagnitude > 0.001f ? f.normalized : toCam));
+            if (model == null) continue;
+            _poseModels.Add(model);
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true))     // same props put away as for the others
+                foreach (string h in hideInWinPose ?? new string[0])
+                    if (!string.IsNullOrEmpty(h) && t != model.transform && t.name.IndexOf(h, StringComparison.OrdinalIgnoreCase) >= 0) t.gameObject.SetActive(false);
+            VictoryPoses.Play(model.GetComponentInChildren<Animator>(), VictoryPoses.KnockedState, 0f);
+        }
         // a pose that travels (e.g. Gunnar: hit, run, slide) goes across the picture, a little toward the camera
         _travelDir = (right * 0.95f + toCam * 0.15f).normalized;
         _toCam = toCam;
@@ -509,7 +552,7 @@ public class VictoryScreenUI : MonoBehaviour
             if (u != null && !party.Contains(u))
                 foreach (Renderer r in u.GetComponentsInChildren<Renderer>()) r.enabled = false;   // only the party in the shot
 
-        Vector3 look = front + away * (party.Count > 1 ? lineupRowGap * 0.45f : 0f) + Vector3.up * shotLookHeight;
+        Vector3 look = front + away * (party.Count + knocked.Count > 1 ? lineupRowGap * 0.45f : 0f) + Vector3.up * shotLookHeight;
         cam.transform.position = camStart;
         cam.transform.rotation = Quaternion.LookRotation(look - camStart);
         ApplyShotQuality(cam);
@@ -537,6 +580,114 @@ public class VictoryScreenUI : MonoBehaviour
         }
         StopRootMotion();
     }
+
+    // ------------------------------------------------------------------ a party member died (Veteran)
+
+    // The victory scene when someone died: the battle's "DeadPlayerScene" (a tomb per dead member; the living in
+    // Disbelief on the stone, Sad and Defeated; Mads, an ally, takes Sad), a slow, quiet shot, no win line.
+    IEnumerator DeadPlayerCinematic(Camera cam, GameObject scene, List<Unit> party, int deadCount)
+    {
+        SetDim(0f);
+        _group.alpha = 1f;
+        yield return FlashTo(1f, flashIn);
+
+        var controller = cam.GetComponentInParent<CameraController>();
+        if (controller == null) controller = FindFirstObjectByType<CameraController>();
+        if (controller != null) controller.enabled = false;
+
+        scene.SetActive(true);
+        Transform root = scene.transform;
+
+        // a tomb for each one who died: the first is the scene's own, the others next to it (behind, right / left)
+        Transform tomb = root.Find("Tomb");
+        if (tomb != null)
+            for (int i = 1; i < deadCount; i++)
+            {
+                int n = (i + 1) / 2; float side = i % 2 == 1 ? 1f : -1f;
+                GameObject copy = Instantiate(tomb.gameObject, tomb.parent);
+                copy.name = "Tomb (" + i + ")";
+                copy.transform.position = tomb.position + root.right * (side * n * deadTombSpacing) + root.forward * deadTombRowGap;
+                _poseModels.Add(copy);
+            }
+        Vector3 grave = TombCenter(tomb, root);
+
+        // who goes where: an ally (Mads) is Sad; the party fills Disbelief, Defeated, then Sad
+        Transform disbelief = root.Find("Disbelief_Player"), sad = root.Find("Sad"), defeated = root.Find("Defeated");
+        Unit ally = null;
+        foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
+            if (u != null && u.IsAlive && u.Team == UnitTeam.Ally && (ally == null || (u.Data != null && u.Data.name.Contains("Mads")))) ally = u;
+        var placed = new List<Unit>();
+        if (ally != null && sad != null) { PlaceAt(ally, sad, grave, VictoryPoses.SadState); placed.Add(ally); sad = null; }
+        var spots = new List<KeyValuePair<Transform, string>>();
+        if (disbelief != null) spots.Add(new KeyValuePair<Transform, string>(disbelief, VictoryPoses.DisbeliefState));
+        if (defeated != null) spots.Add(new KeyValuePair<Transform, string>(defeated, VictoryPoses.DefeatedState));
+        if (sad != null) spots.Add(new KeyValuePair<Transform, string>(sad, VictoryPoses.SadState));
+        int k = 0;
+        foreach (Unit u in party)
+        {
+            if (k >= spots.Count) break;
+            PlaceAt(u, spots[k].Key, grave, spots[k].Value);
+            placed.Add(u); k++;
+        }
+        foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
+            if (u != null && !placed.Contains(u))
+                foreach (Renderer r in u.GetComponentsInChildren<Renderer>()) r.enabled = false;   // only the mourners in the shot
+
+        // the shot: from the front of the scene (or its "CameraPoint", if it has one), slowly in
+        Vector3 center = grave;
+        int count = 1;
+        foreach (Unit u in placed) { center += u.transform.position; count++; }
+        center /= count;
+        Vector3 look = center + Vector3.up * deadLookHeight;
+        Transform point = root.Find("CameraPoint");
+        Vector3 camStart = point != null ? point.position : center - root.forward * deadShotDistance + Vector3.up * deadShotHeight;
+        if (point != null) look = point.position + point.forward * Vector3.Distance(point.position, look);
+        cam.transform.position = camStart;
+        cam.transform.rotation = Quaternion.LookRotation(look - camStart);
+        ApplyShotQuality(cam);
+
+        yield return new WaitForSecondsRealtime(flashHold);
+        StartCoroutine(FlashTo(0f, flashOut));
+
+        Vector3 offset = camStart - look;
+        for (float t = 0f; t < shotSeconds; t += Time.unscaledDeltaTime)
+        {
+            if (TakeConfirm()) break;
+            float e = Mathf.SmoothStep(0f, 1f, t / shotSeconds);
+            Vector3 o = Quaternion.AngleAxis(deadShotArcDegrees * e, Vector3.up) * offset * (1f - shotPushIn * e);
+            cam.transform.position = look + o;
+            cam.transform.rotation = Quaternion.LookRotation(-o);
+            yield return null;
+        }
+    }
+
+    // where the tomb stands (the middle of its pieces, at their foot)
+    static Vector3 TombCenter(Transform tomb, Transform root)
+    {
+        if (tomb == null) return root.position;
+        Renderer[] rs = tomb.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return tomb.position;
+        Bounds b = rs[0].bounds;
+        foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+        return new Vector3(b.center.x, b.min.y, b.center.z);
+    }
+
+    // a mourner at its mark: turned to the tomb (or the way the mark is turned, if it was rotated), in its pose
+    void PlaceAt(Unit u, Transform mark, Vector3 grave, string state)
+    {
+        Quaternion rot = mark.rotation;
+        if (Quaternion.Angle(rot, Quaternion.identity) < 0.5f)
+        {
+            Vector3 f = grave - mark.position; f.y = 0f;
+            if (f.sqrMagnitude > 0.001f) rot = Quaternion.LookRotation(f.normalized);
+        }
+        u.transform.SetPositionAndRotation(mark.position, rot);
+        HideWinProps(u);
+        VictoryPoses.Play(u.GetComponentInChildren<Animator>(), state);
+    }
+
+    // copies made for the victory scene (knocked-out models, extra tombs): gone when the screen is left
+    readonly List<GameObject> _poseModels = new List<GameObject>();
 
     // characters whose win pose runs and slides: their clips run in place, so they are moved here
     readonly List<Unit> _travellers = new List<Unit>();

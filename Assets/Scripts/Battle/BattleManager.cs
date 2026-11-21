@@ -31,9 +31,15 @@ public class BattleManager : MonoBehaviour
     public System.Collections.Generic.List<BattleCondition> lossConditions;
 
     [Header("Defeated playable characters")]
-    [Tooltip("Nesta batalha nenhum personagem jogável morre: ao cair, ele só some em fade (sem animação de morte, " +
-             "sem sangue), em qualquer dificuldade. Desligado: segue a dificuldade (Rookie = só fade; Veteran = morte).")]
-    public bool playersOnlyWithdraw = false;
+    [Tooltip("O que acontece com um personagem jogável que cai nesta batalha. " +
+             "Follow Difficulty: segue a dificuldade do jogo (Rookie = K.O., só some em fade e volta depois; Veteran = morre). " +
+             "Always Knock Out: ninguém morre nesta batalha, em qualquer dificuldade (ex.: a batalha da intro). " +
+             "Always Die: morre sempre, em qualquer dificuldade (para testar a morte / a cena do túmulo).")]
+    [UnityEngine.Serialization.FormerlySerializedAs("playersOnlyWithdraw")]
+    public PlayerDefeatRule playerDefeat = PlayerDefeatRule.FollowDifficulty;
+
+    /// <summary>(old name) true when nobody dies in this battle.</summary>
+    public bool playersOnlyWithdraw => playerDefeat == PlayerDefeatRule.AlwaysKnockOut;
 
     [Header("Rewards (victory screen)")]
     [Tooltip("Gold the party gets for winning.")]
@@ -67,6 +73,7 @@ public class BattleManager : MonoBehaviour
     public void StartBattle()
     {
         // a quick-saved battle being resumed: put its state back instead of starting from the beginning
+        VictoryPoses.HideDeadScene();      // the dead-player mini scene is only for the victory
         if (QuickSave.TryResumeBattle(this, turnManager, HandleUnitTurnEnded, SetState)) return;
 
         QuickSave.SnapshotBattleStart();   // what Retreat puts back (the inventory as the battle began)

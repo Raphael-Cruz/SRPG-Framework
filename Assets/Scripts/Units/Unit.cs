@@ -720,6 +720,7 @@ public class Unit : MonoBehaviour
 
         // Fire the event immediately so AI and turn managers know it's dead
         OnDied?.Invoke(this);
+        BattleStats.RecordFall(this, GameDifficulty.DefeatIsWithdraw(this));   // the victory scene: knocked out or dead
         
         StartCoroutine(DieRoutine());
     }

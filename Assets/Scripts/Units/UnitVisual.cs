@@ -93,6 +93,8 @@ public class UnitVisual : MonoBehaviour
     [SerializeField] private string deathTriggerName = "Death1";
     [Tooltip("Animator Trigger parameter that plays the 'got hit' animation. Must exist in the controller; if it doesn't, nothing happens.")]
     [SerializeField] private string hitTriggerName = "Impact";
+    [Tooltip("Animator Trigger parameter that plays the dodge when an attack MISSES this unit (state 'Dodge'). Missing = nothing.")]
+    [SerializeField] private string dodgeTriggerName = "Dodge";
 
 
     private void Awake()
@@ -228,6 +230,20 @@ public class UnitVisual : MonoBehaviour
                 return;
             }
         }
+    }
+
+    // Plays the dodge (an attack missed this unit). Safe when the controller has no such trigger.
+    public void TriggerDodge()
+    {
+        if (isDead) return;
+        if (animator == null || string.IsNullOrEmpty(dodgeTriggerName)) return;
+        foreach (AnimatorControllerParameter p in animator.parameters)
+            if (p.name == dodgeTriggerName && p.type == AnimatorControllerParameterType.Trigger)
+            {
+                animator.ResetTrigger(hitTriggerName);
+                animator.SetTrigger(dodgeTriggerName);
+                return;
+            }
     }
 
     private string lastAttackTrigger;
