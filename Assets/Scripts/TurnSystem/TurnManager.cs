@@ -97,8 +97,12 @@ public class TurnManager : MonoBehaviour
         Instance = this;
     }
 
+    /// <summary>The battle is over (won / lost): no turn, round or phase starts any more.</summary>
+    public bool Halted { get; private set; }
+
     public void StartBattle()
     {
+        Halted = false;
         roundNumber = 0;
         currentIndex = -1;
         anyTurnStarted = false;
@@ -109,6 +113,7 @@ public class TurnManager : MonoBehaviour
 
     private void StartNewRound()
     {
+        if (Halted) return;
         skippingPlayerPhase = false;   // End Turn only skips the rest of the CURRENT player phase
         turnOrder = initiativeOrder.GenerateOrder();
 
@@ -134,6 +139,7 @@ public class TurnManager : MonoBehaviour
 
     public void AdvanceTurn()
     {
+        if (Halted) return;                                     // the battle ended: nobody else plays
         if (deathHolds > 0) { advancePending = true; return; }   // a death is being shown: the turn waits for it
 
         currentIndex++;
@@ -155,6 +161,7 @@ public class TurnManager : MonoBehaviour
 
     private void StartUnitTurn(Unit unit)
     {
+        if (Halted) return;
         // End Turn (battle menu): the player's remaining units of this phase pass without acting
         if (skippingPlayerPhase)
         {
@@ -258,11 +265,17 @@ public class TurnManager : MonoBehaviour
         });
     }
 
+    // The battle ended (BattleManager.EndBattle): the flow stops for good - the turn that a last death was holding
+    // does not move on to the next unit (no selector, no movement tiles, no AI turn under the victory scene).
     public void Halt()
     {
+        Halted = true;
+        advancePending = false;
+        pendingResume = null;
         if (CurrentUnit != null)
         {
             CurrentUnit.SetActiveTurn(false);
+            if (selectionManager != null && selectionManager.SelectedUnit == CurrentUnit) selectionManager.DeselectCurrentUnit();
         }
     }
 

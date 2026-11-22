@@ -23,7 +23,8 @@ public class VictoryScreenUI : MonoBehaviour
 {
     // ------------------------------------------------------------------ texts (EN / PT)
     static readonly LocalizedText TVictory = new LocalizedText("VICTORY", "VITÓRIA");
-    static readonly LocalizedText TCompleted = new LocalizedText("Battle completed", "Batalha concluída");
+    static readonly LocalizedText TCompleted = new LocalizedText("Battle Completed", "Batalha Concluída");
+    static readonly LocalizedText TAtWhatCost = new LocalizedText("But at What Cost?", "Mas a Que Preço?");
     static readonly LocalizedText TUnits = new LocalizedText("Units", "Unidades");
     static readonly LocalizedText TRewards = new LocalizedText("Rewards", "Recompensas");
     static readonly LocalizedText TTurns = new LocalizedText("Turns", "Turnos");
@@ -95,6 +96,14 @@ public class VictoryScreenUI : MonoBehaviour
     public float deadLookHeight = 0.9f, deadShotArcDegrees = 6f;
     [Tooltip("Extra tombs (more than one dead): side spacing and how far behind the first one (m).")]
     public float deadTombSpacing = 0.95f, deadTombRowGap = 1.4f;
+    [Tooltip("How long the tomb scene lasts (s) before the screen comes in.")]
+    public float deadShotSeconds = 12f;
+    [Tooltip("Mourners' feet: height of the lowest foot bone over the ground (m) - raise it if the feet sink.")]
+    public float footClearance = 0.04f;
+    [Tooltip("Disbelief on the stone: hips height over the stone's surface (m), and how far from the stone's centre to " +
+             "its edge on the tomb's side he sits (0 = centre, 1 = edge).")]
+    public float seatHipsHeight = 0.1f;
+    [Range(0f, 1f)] public float seatEdge = 0.55f;
     [Tooltip("The camera follows the MVP at most this far (m) from the line-up, so it never ends inside rocks or trees.")]
     public float followMaxDistance = 5f;
     [Tooltip("Running speed (m/s); the slide starts at this speed and stops in Slide Seconds.")]
@@ -450,6 +459,7 @@ public class VictoryScreenUI : MonoBehaviour
         _hiddenProps.Clear();
         foreach (GameObject g in _poseModels) if (g != null) Destroy(g);
         _poseModels.Clear();
+        BattleVoices.Muted = false;
     }
 
     // props a win pose does not use (e.g. Ivar's shield) are put away during the victory scene
@@ -587,6 +597,8 @@ public class VictoryScreenUI : MonoBehaviour
     // Disbelief on the stone, Sad and Defeated; Mads, an ally, takes Sad), a slow, quiet shot, no win line.
     IEnumerator DeadPlayerCinematic(Camera cam, GameObject scene, List<Unit> party, int deadCount)
     {
+        BattleVoices.StopAll();                 // nobody celebrates at a tomb: no win / kill lines from here on
+        BattleVoices.Muted = true;
         SetDim(0f);
         _group.alpha = 1f;
         yield return FlashTo(1f, flashIn);
@@ -617,6 +629,7 @@ public class VictoryScreenUI : MonoBehaviour
         foreach (Unit u in FindObjectsByType<Unit>(FindObjectsSortMode.None))
             if (u != null && u.IsAlive && u.Team == UnitTeam.Ally && (ally == null || (u.Data != null && u.Data.name.Contains("Mads")))) ally = u;
         var placed = new List<Unit>();
+        ClearMourners();
         if (ally != null && sad != null) { PlaceAt(ally, sad, grave, VictoryPoses.SadState); placed.Add(ally); sad = null; }
         var spots = new List<KeyValuePair<Transform, string>>();
         if (disbelief != null) spots.Add(new KeyValuePair<Transform, string>(disbelief, VictoryPoses.DisbeliefState));
@@ -650,15 +663,17 @@ public class VictoryScreenUI : MonoBehaviour
         StartCoroutine(FlashTo(0f, flashOut));
 
         Vector3 offset = camStart - look;
-        for (float t = 0f; t < shotSeconds; t += Time.unscaledDeltaTime)
+        for (float t = 0f; t < deadShotSeconds; t += Time.unscaledDeltaTime)
         {
             if (TakeConfirm()) break;
-            float e = Mathf.SmoothStep(0f, 1f, t / shotSeconds);
+            float e = Mathf.SmoothStep(0f, 1f, t / deadShotSeconds);
             Vector3 o = Quaternion.AngleAxis(deadShotArcDegrees * e, Vector3.up) * offset * (1f - shotPushIn * e);
             cam.transform.position = look + o;
             cam.transform.rotation = Quaternion.LookRotation(-o);
             yield return null;
+            foreach (Mourner m in _mourners) KeepGrounded(m, 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
         }
+        ClearMourners();
     }
 
     // where the tomb stands (the middle of its pieces, at their foot)
@@ -681,9 +696,87 @@ public class VictoryScreenUI : MonoBehaviour
             Vector3 f = grave - mark.position; f.y = 0f;
             if (f.sqrMagnitude > 0.001f) rot = Quaternion.LookRotation(f.normalized);
         }
-        u.transform.SetPositionAndRotation(mark.position, rot);
+        u.transform.SetPositionAndRotation(Ground(mark.position), rot);
         HideWinProps(u);
-        VictoryPoses.Play(u.GetComponentInChildren<Animator>(), state);
+        Animator a = u.GetComponentInChildren<Animator>();
+        if (VictoryPoses.Play(a, state, 0f)) a.Update(0f);       // posed now (the flash hides it), so it can be measured
+        var m = new Mourner { unit = u, anim = a };
+        if (state == VictoryPoses.DisbeliefState) SeatOnStone(m, mark, grave);
+        _mourners.Add(m);
+        KeepGrounded(m, 1f);
+    }
+
+    // ---- the mourners' contact with the ground: the clips' feet / seat do not match this terrain or this stone
+    class Mourner { public Unit unit; public Animator anim; public Collider seat; }
+    readonly List<Mourner> _mourners = new List<Mourner>();
+    readonly List<Collider> _seatColliders = new List<Collider>();
+
+    // the one in Disbelief sits on the stone next to its mark: moved onto the stone's edge toward the tomb, its hips
+    // resting on the stone's surface (a temporary collider on the stone's mesh finds that surface)
+    void SeatOnStone(Mourner m, Transform mark, Vector3 grave)
+    {
+        if (m.anim == null || !m.anim.isHuman) return;
+        Transform scene = mark.parent;
+        Transform tomb = scene != null ? scene.Find("Tomb") : null;
+        MeshRenderer stone = null; float best = 2.5f;
+        if (scene != null)
+            foreach (MeshRenderer r in scene.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (tomb != null && r.transform.IsChildOf(tomb)) continue;
+                Vector3 c = r.bounds.center; c.y = mark.position.y;
+                float d = Vector3.Distance(c, mark.position);
+                if (d < best) { best = d; stone = r; }
+            }
+        if (stone == null) return;
+        var mf = stone.GetComponent<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null) return;
+        var col = stone.gameObject.AddComponent<MeshCollider>();
+        col.sharedMesh = mf.sharedMesh;
+        _seatColliders.Add(col);
+        Physics.SyncTransforms();
+        m.seat = col;
+
+        // where to sit: the stone's edge on the tomb's side
+        Bounds b = stone.bounds;
+        Vector3 toTomb = grave - b.center; toTomb.y = 0f;
+        toTomb = toTomb.sqrMagnitude > 0.001f ? toTomb.normalized : -m.unit.transform.forward;
+        float half = Mathf.Min(b.extents.x, b.extents.z);
+        Vector3 seatPoint = b.center + toTomb * half * seatEdge;
+        Transform hips = m.anim.GetBoneTransform(HumanBodyBones.Hips);
+        Vector3 shift = seatPoint - hips.position; shift.y = 0f;
+        m.unit.transform.position += shift;
+    }
+
+    // feet on the ground (standing / kneeling poses) or hips on the seat; k = how much of the error to correct now
+    void KeepGrounded(Mourner m, float k)
+    {
+        if (m.unit == null || m.anim == null || !m.anim.isHuman) return;
+        float error;
+        if (m.seat != null)
+        {
+            Transform hips = m.anim.GetBoneTransform(HumanBodyBones.Hips);
+            if (!m.seat.Raycast(new Ray(hips.position + Vector3.up * 2f, Vector3.down), out RaycastHit hit, 5f)) return;
+            error = hit.point.y + seatHipsHeight - hips.position.y;
+        }
+        else
+        {
+            float low = float.MaxValue;
+            foreach (HumanBodyBones bone in new[] { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftToes, HumanBodyBones.RightToes })
+            {
+                Transform t = m.anim.GetBoneTransform(bone);
+                if (t != null) low = Mathf.Min(low, t.position.y);
+            }
+            if (low == float.MaxValue || !DeathAftermath.GroundY(m.unit.transform.position, out float gy)) return;
+            error = gy + footClearance - low;
+        }
+        m.unit.transform.position += Vector3.up * (error * k);
+    }
+
+    void ClearMourners()
+    {
+        foreach (Collider c in _seatColliders) if (c != null) Destroy(c);
+        _seatColliders.Clear();
+        _mourners.Clear();
     }
 
     // copies made for the victory scene (knocked-out models, extra tombs): gone when the screen is left
@@ -1118,14 +1211,17 @@ public class VictoryScreenUI : MonoBehaviour
 
     void Fill()
     {
-        // English: the drawn VICTORY / BATTLE COMPLETED of the art (a light runs through its letters);
-        // other languages: the text-free plate with the localized title (gilded text with its own light sweep)
-        bool drawn = TVictory.Current == TVictory.en;
-        _artEN.SetActive(drawn); _shineMask.SetActive(drawn);
-        _artPT.SetActive(!drawn);
-        _title.gameObject.SetActive(!drawn); _subtitle.gameObject.SetActive(!drawn);
+        // the banner art has two empty plates: the title (gilded text with its light sweep) in the big one, the
+        // subtitle in the small one - "Battle Completed", or "But at What Cost?" when a party member died
+        bool someoneDied = false;
+        foreach (BattleStats.Entry e in BattleStats.All) if (e.died) someoneDied = true;
+        _artEN.SetActive(true); _shineMask.SetActive(false);
+        _artPT.SetActive(false);
+        _title.gameObject.SetActive(true); _subtitle.gameObject.SetActive(true);
         _title.text = TVictory.Current;
-        _subtitle.text = "- " + TCompleted.Current.ToUpper() + " -";
+        _title.enableAutoSizing = true; _title.fontSizeMax = Mathf.Max(_title.fontSizeMax, 140f); _title.fontSizeMin = 60f;
+        _subtitle.text = (someoneDied ? TAtWhatCost : TCompleted).Current;
+        _subtitle.enableAutoSizing = true; _subtitle.fontSizeMax = Mathf.Max(_subtitle.fontSizeMax, 28f); _subtitle.fontSizeMin = 16f;
         _subtitle.alpha = 0f;
         _unitsTitle.text = TUnits.Current.ToUpper();
         _rewardsTitle.text = TRewards.Current.ToUpper();
@@ -1562,7 +1658,7 @@ public class VictoryScreenUI : MonoBehaviour
         cont.rectTransform.offsetMin = cont.rectTransform.offsetMax = Vector2.zero;
         cont.characterSpacing = 4f;
 
-        // ---- banner: the art with its drawn VICTORY (English) or the text-free plate + localized text (other languages)
+        // ---- banner: the art (two empty plates) + the localized title and subtitle as text
         var bannerRt = NewGroup("Banner", root);
         var halo = NewImage("Halo", bannerRt, glow, new Color(1f, 0.7f, 0.3f, 0.4f)); PlaceBox(halo.rectTransform, 450, 150, 1210, 360);
         var art = NewImage("Art", bannerRt, S("VictoryBanner"), Color.white); PlaceBox(art.rectTransform, 0, 0, 1661, 546);

@@ -52,7 +52,10 @@ public static class BattleVoices
     // ------------------------------------------------------------------ events
 
     /// <summary>A new battle: everyone may say their battle-start line again.</summary>
-    public static void OnBattleStarted() => _spokeBattleStart.Clear();
+    public static void OnBattleStarted() { _spokeBattleStart.Clear(); Muted = false; }
+
+    /// <summary>No character line plays while this is on (the victory scene at a party member's tomb: nobody celebrates).</summary>
+    public static bool Muted { get; set; }
 
     /// <summary>TurnManager: a unit's turn started. Round 1 only: its battle-start line (once per battle).
     /// A unit listed in the scene's BattleVoiceRules (Battle Start On First Move) says it only when it first moves.</summary>
@@ -162,7 +165,7 @@ public static class BattleVoices
 
     public static void Say(Unit unit, AudioClip clip, float volume)
     {
-        if (unit == null || clip == null) return;
+        if (unit == null || clip == null || Muted) return;
         var src = SourceFor(unit);
         src.Stop();
         src.clip = clip;

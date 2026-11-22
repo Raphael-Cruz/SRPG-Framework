@@ -69,6 +69,7 @@ public class BattleResults
         {
             BattleStats.Entry e = BattleStats.For(d);
             if (e == null || e.damageDealt <= 0) continue;
+            if (e.unit == null || !e.unit.IsAlive) continue;       // the MVP is one who is still standing
             if (best == null || e.damageDealt > best.damageDealt || (e.damageDealt == best.damageDealt && e.kills > best.kills)) best = e;
         }
         r.mvp = best != null ? best.data : null;
@@ -84,6 +85,7 @@ public class BattleResults
             if (gained <= 0) gained = ParticipationExp;
             u.mvp = d == r.mvp;
             if (u.mvp) gained += MvpBonusExp;
+            if (u.fell) gained = 0;         // fell in the battle (knocked out or dead): no EXP for it
             u.gained = gained;
 
             // levels: 100 EXP each; the skills each new level unlocks

@@ -279,11 +279,13 @@ public class UnitVisual : MonoBehaviour
     // ---- Waiting for a triggered animation to finish ----
     private int stateBeforeTrigger;
     private bool animationPending;
+    private float triggeredAt;
 
     private void RememberStateBeforeTrigger()
     {
         stateBeforeTrigger = animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
         animationPending = true;
+        triggeredAt = Time.time;
     }
 
     // Waits until the animation started by TriggerAttack/TriggerDeath is over:
@@ -317,6 +319,9 @@ public class UnitVisual : MonoBehaviour
             if (settled && info.shortNameHash == stateBeforeTrigger) break;       // back to the state it left
             if (settled && !info.loop && info.normalizedTime >= 1f) break;        // clip reached its end
             if (settled && info.loop && sawOneShot) break;                        // back to ANY looping state (idle, idle2...)
+            // the reaction played and ended BEFORE this wait started (e.g. hit in Idle2, back in Idle while the
+            // attacker was still walking back): a looping state other than the one it left, a while after the trigger
+            if (settled && info.loop && info.shortNameHash != stateBeforeTrigger && Time.time - triggeredAt > 0.3f) break;
 
             t += Time.deltaTime;
             yield return null;
