@@ -289,8 +289,18 @@ public class BattleScenarioDirector : MonoBehaviour
         if (e.seenAlive)
         {
             e.seenAlive = false;
-            Fire(e);
+            if (FallMatches(e)) Fire(e);
         }
+    }
+
+    // Knocked out (a playable character who only withdrew: Rookie / a battle where nobody dies) or dead for good
+    // (Veteran / Always Die; enemies and allies always die) - from what the battle recorded when it fell.
+    private static bool FallMatches(ScenarioEvent e)
+    {
+        if (e.fall == ScenarioFallType.Any) return true;
+        BattleStats.Entry entry = BattleStats.For(e.targetUnit);
+        bool knockedOut = entry != null && entry.knockedOut && !entry.died;
+        return e.fall == ScenarioFallType.KnockedOut ? knockedOut : !knockedOut;
     }
 
     // Finds the live unit matching the event's UnitData and remembers it,
@@ -668,15 +678,24 @@ public class BattleScenarioDirector : MonoBehaviour
 
     private IEnumerator RunDialogue(ScenarioAction action)
     {
-        if (DialogueManager.Instance == null || action.dialogue == null ||
-            action.dialogue.firstTimeLines == null || action.dialogue.firstTimeLines.Count == 0)
+        // the sequence's First Time Lines in order; a sequence with only Random Repeated Lines (e.g. a death line
+        // with a few variants) says ONE of them, drawn at random
+        List<DialogueLine> lines = null;
+        if (DialogueManager.Instance != null && action.dialogue != null)
+        {
+            if (action.dialogue.firstTimeLines != null && action.dialogue.firstTimeLines.Count > 0)
+                lines = action.dialogue.firstTimeLines;
+            else if (action.dialogue.randomRepeatedLines != null && action.dialogue.randomRepeatedLines.Count > 0)
+                lines = new List<DialogueLine> { action.dialogue.randomRepeatedLines[UnityEngine.Random.Range(0, action.dialogue.randomRepeatedLines.Count)] };
+        }
+        if (lines == null)
         {
             Debug.LogWarning("[BattleScenarioDirector] PlayDialogue skipped: missing DialogueManager or sequence is empty.");
             yield break;
         }
 
         bool finished = false;
-        DialogueManager.Instance.StartInteractiveDialogue(action.dialogue.firstTimeLines, () => finished = true);
+        DialogueManager.Instance.StartInteractiveDialogue(lines, () => finished = true);
 
         while (!finished)
             yield return null;

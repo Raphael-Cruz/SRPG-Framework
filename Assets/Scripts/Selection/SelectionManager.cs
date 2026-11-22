@@ -74,12 +74,13 @@ public class SelectionManager : MonoBehaviour
 
      // Clicking the selected unit again leaves movement selection
     // and returns to action choices.
-    if (selectedUnit == unit)
+    if (selectedUnit == unit && UnitActionController.Instance != null && UnitActionController.Instance.SelectedUnit == unit)
     {
         UiSounds.Confirm();
         UnitActionController.Instance.OpenActionSelection();
         return;
     }
+    // (selected here, but the action controller let go of it: pick it again from the start)
 
 
 

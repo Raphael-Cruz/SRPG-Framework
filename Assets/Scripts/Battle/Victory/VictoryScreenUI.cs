@@ -104,6 +104,11 @@ public class VictoryScreenUI : MonoBehaviour
              "its edge on the tomb's side he sits (0 = centre, 1 = edge).")]
     public float seatHipsHeight = 0.1f;
     [Range(0f, 1f)] public float seatEdge = 0.55f;
+    [Tooltip("The dead one's weapon planted by its tomb: where (x = right, y = toward the back of the scene, m, from the tomb), " +
+             "how much of it goes into the ground (0..1 of its length) and its lean (degrees).")]
+    public Vector2 plantedWeaponOffset = new Vector2(1.2f, -0.55f);
+    [Range(0f, 0.6f)] public float plantedWeaponDepth = 0.22f;
+    public float plantedWeaponTilt = 8f;
     [Tooltip("The camera follows the MVP at most this far (m) from the line-up, so it never ends inside rocks or trees.")]
     public float followMaxDistance = 5f;
     [Tooltip("Running speed (m/s); the slide starts at this speed and stops in Slide Seconds.")]
@@ -414,11 +419,29 @@ public class VictoryScreenUI : MonoBehaviour
             c.enabled = false;
         }
         GridTile.HighlightsSuppressed = true;
+        HideWorldUI();
         if (ArrowController.Instance != null) ArrowController.Instance.gameObject.SetActive(false);
         var marker = FindFirstObjectByType<TileMarkerController>();
         if (marker != null) marker.gameObject.SetActive(false);
         var path = FindFirstObjectByType<PathRenderer>();
         if (path != null) path.gameObject.SetActive(false);
+    }
+
+    // Nothing of the battle's UI may show in the victory scenes, and it is not only canvases: the units' status
+    // icons and labels (sprites / world texts over their heads), selection rings, path lines, trails and the
+    // effects running on them (a buff's aura) are drawn in the 3D world.
+    void HideWorldUI()
+    {
+        foreach (Renderer r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+        {
+            if (r == null || !r.enabled || r.gameObject.scene != gameObject.scene) continue;
+            if (r.transform.IsChildOf(transform)) continue;
+            bool worldUi = r is SpriteRenderer || r is LineRenderer || r is TrailRenderer ||
+                           (r.GetComponent<TMP_Text>() != null && r.GetComponentInParent<Canvas>() == null);
+            bool unitEffect = r is ParticleSystemRenderer && r.GetComponentInParent<Unit>() != null;
+            if (worldUi || unitEffect) r.enabled = false;
+        }
+        DamageNumbersUI.ClearAll();
     }
 
     // the camera circles the party, who cheer
@@ -623,6 +646,21 @@ public class VictoryScreenUI : MonoBehaviour
             }
         Vector3 grave = TombCenter(tomb, root);
 
+        // the weapon of each one who died, planted in the ground by its tomb (the first tomb, then the copies)
+        var deadData = new List<UnitData>();
+        foreach (BattleStats.Entry e in BattleStats.All) if (e.died && e.data != null) deadData.Add(e.data);
+        for (int i = 0; i < deadData.Count; i++)
+        {
+            Vector3 tombAt = grave;
+            if (i > 0 && tomb != null)
+            {
+                int n = (i + 1) / 2; float side = i % 2 == 1 ? 1f : -1f;
+                tombAt = grave + root.right * (side * n * deadTombSpacing) + root.forward * deadTombRowGap;
+            }
+            GameObject planted = PlantWeapon(deadData[i], tombAt + root.right * plantedWeaponOffset.x + root.forward * plantedWeaponOffset.y, root);
+            if (planted != null) _poseModels.Add(planted);
+        }
+
         // who goes where: an ally (Mads) is Sad; the party fills Disbelief, Defeated, then Sad
         Transform disbelief = root.Find("Disbelief_Player"), sad = root.Find("Sad"), defeated = root.Find("Defeated");
         Unit ally = null;
@@ -698,12 +736,107 @@ public class VictoryScreenUI : MonoBehaviour
         }
         u.transform.SetPositionAndRotation(Ground(mark.position), rot);
         HideWinProps(u);
+        HideWeapons(u);                     // nobody holds a weapon at a tomb
         Animator a = u.GetComponentInChildren<Animator>();
         if (VictoryPoses.Play(a, state, 0f)) a.Update(0f);       // posed now (the flash hides it), so it can be measured
         var m = new Mourner { unit = u, anim = a };
         if (state == VictoryPoses.DisbeliefState) SeatOnStone(m, mark, grave);
         _mourners.Add(m);
         KeepGrounded(m, 1f);
+    }
+
+    // ---- weapons: the meshes held in the hands (not the body, not a quiver on the back)
+    static List<Transform> HeldWeapons(GameObject model)
+    {
+        var list = new List<Transform>();
+        Animator a = model.GetComponentInChildren<Animator>(true);
+        Transform left = a != null && a.isHuman ? a.GetBoneTransform(HumanBodyBones.LeftHand) : null;
+        Transform right = a != null && a.isHuman ? a.GetBoneTransform(HumanBodyBones.RightHand) : null;
+        foreach (MeshRenderer r in model.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Transform t = r.transform;
+            bool inHand = (left != null && t.IsChildOf(left)) || (right != null && t.IsChildOf(right));
+            if (!inHand) continue;
+            // the top object under the hand bone is the weapon (its children are parts of it)
+            Transform top = t;
+            while (top.parent != null && top.parent != left && top.parent != right) top = top.parent;
+            if (!list.Contains(top)) list.Add(top);
+        }
+        return list;
+    }
+
+    void HideWeapons(Unit u)
+    {
+        foreach (Transform w in HeldWeapons(u.gameObject))
+            if (w.gameObject.activeSelf) { w.gameObject.SetActive(false); _hiddenProps.Add(w.gameObject); }
+    }
+
+    // The fallen one's weapon (the biggest it held: a sword over a shield, a bow over an arrow), taken from its
+    // model, planted point-down in the ground at 'at', a little tilted. Its grip is where the hand held it, so
+    // the point is the end of its longest side that is farther from the hand.
+    GameObject PlantWeapon(UnitData data, Vector3 at, Transform scene)
+    {
+        if (data == null || data.Prefab == null) return null;
+        var holder = new GameObject("PlantedWeaponHolder");
+        holder.SetActive(false);
+        GameObject model = Instantiate(data.Prefab, holder.transform);
+        Transform best = null; float bestSize = 0f; Vector3 bestScale = Vector3.one;
+        foreach (Transform w in HeldWeapons(model))
+        {
+            float size = 0f;
+            foreach (MeshRenderer r in w.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) size = Mathf.Max(size, Vector3.Scale(mf.sharedMesh.bounds.size, r.transform.lossyScale).magnitude);
+            }
+            if (size > bestSize) { bestSize = size; best = w; bestScale = w.lossyScale; }
+        }
+        if (best == null) { Destroy(holder); return null; }
+        // where the hand holds it (the grip), in the weapon's own space: the point is the far end from it
+        Transform hand = best.parent;
+        Vector3 gripLocal = hand != null ? best.InverseTransformPoint(hand.position) : Vector3.zero;
+        best.SetParent(null, false);
+        best.localScale = bestScale;
+        best.gameObject.name = data.name + " (planted weapon)";
+        foreach (MonoBehaviour m in best.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(m);
+        foreach (Collider c in best.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+        Destroy(holder);
+        if (best.gameObject.scene != gameObject.scene) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(best.gameObject, gameObject.scene);
+
+        // its longest side, in the weapon's own space, and which way the point is (away from the grip)
+        Bounds lb = default; bool any = false;
+        foreach (MeshFilter mf in best.GetComponentsInChildren<MeshFilter>(true))
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds mb = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 local = best.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                if (!any) { lb = new Bounds(local, Vector3.zero); any = true; } else lb.Encapsulate(local);
+            }
+        }
+        if (!any) { best.position = at; return best.gameObject; }
+        Vector3 axis = lb.size.x >= lb.size.y && lb.size.x >= lb.size.z ? Vector3.right : lb.size.y >= lb.size.z ? Vector3.up : Vector3.forward;
+        float endA = Vector3.Dot(lb.max, axis), endB = Vector3.Dot(lb.min, axis), grip = Vector3.Dot(gripLocal, axis);
+        Vector3 pointLocal = axis * (Mathf.Abs(endA - grip) >= Mathf.Abs(endB - grip) ? 1f : -1f);   // toward the end far from the hand
+
+        // point down, leaning a little back from the camera's side of the scene
+        Vector3 down = Quaternion.AngleAxis(plantedWeaponTilt, scene.right) * Vector3.down;
+        best.rotation = Quaternion.FromToRotation(best.rotation * pointLocal, down) * best.rotation;
+        // a turn around its own length so its flat side faces the camera's side of the scene
+        best.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(Vector3.ProjectOnPlane(best.rotation * Vector3.forward, down), -scene.forward, down), down) * best.rotation;
+
+        // the point goes into the ground: its tip a part of the length below it
+        float length = Vector3.Dot(lb.size, new Vector3(Mathf.Abs(axis.x), Mathf.Abs(axis.y), Mathf.Abs(axis.z)));
+        Vector3 tipLocal = lb.center + pointLocal * (length * 0.5f);
+        Vector3 ground = Ground(at);
+        best.position = at;
+        Vector3 tipWorld = best.TransformPoint(tipLocal);
+        best.position += new Vector3(at.x - tipWorld.x, ground.y - length * best.lossyScale.y * 0f - tipWorld.y, at.z - tipWorld.z);
+        float worldLength = (best.TransformPoint(lb.center + pointLocal * (length * 0.5f)) - best.TransformPoint(lb.center - pointLocal * (length * 0.5f))).magnitude;
+        best.position += Vector3.down * worldLength * plantedWeaponDepth;
+        return best.gameObject;
     }
 
     // ---- the mourners' contact with the ground: the clips' feet / seat do not match this terrain or this stone
@@ -1018,7 +1151,7 @@ public class VictoryScreenUI : MonoBehaviour
         }
         _banner.anchoredPosition = home; _banner.localScale = Vector3.one;
         UiSounds.Confirm();
-        if (_title.gameObject.activeSelf) _shine.SweepNow(); else StartCoroutine(LetterShineLoop());
+        _shine.SweepNow();
         StartCoroutine(FlashRoutine(0.55f, 0.35f));
         StartCoroutine(Shake(_banner, 9f, 0.25f));
         StartCoroutine(SparksLoop());
@@ -1215,8 +1348,7 @@ public class VictoryScreenUI : MonoBehaviour
         // subtitle in the small one - "Battle Completed", or "But at What Cost?" when a party member died
         bool someoneDied = false;
         foreach (BattleStats.Entry e in BattleStats.All) if (e.died) someoneDied = true;
-        _artEN.SetActive(true); _shineMask.SetActive(false);
-        _artPT.SetActive(false);
+        _artEN.SetActive(true);
         _title.gameObject.SetActive(true); _subtitle.gameObject.SetActive(true);
         _title.text = TVictory.Current;
         _title.enableAutoSizing = true; _title.fontSizeMax = Mathf.Max(_title.fontSizeMax, 140f); _title.fontSizeMin = 60f;
@@ -1446,9 +1578,6 @@ public class VictoryScreenUI : MonoBehaviour
         _halo = T<RectTransform>("Banner/Halo"); _haloImg = _halo.GetComponent<Image>();
         _sparks = T<RectTransform>("Banner/Sparks");
         _artEN = T<RectTransform>("Banner/Art").gameObject;
-        _artPT = T<RectTransform>("Banner/ArtPlate").gameObject;
-        _shineMask = T<RectTransform>("Banner/LetterShine").gameObject;
-        _shineBand = T<RectTransform>("Banner/LetterShine/Band");
         _title = T<TMP_Text>("Banner/Title"); _shine = _title.GetComponent<TextGoldShine>();
         _subtitle = T<TMP_Text>("Banner/Subtitle");
         _unitsTitle = T<TMP_Text>("Body/UnitsTitle");
@@ -1494,24 +1623,7 @@ public class VictoryScreenUI : MonoBehaviour
         return t.GetComponent<TC>();
     }
 
-    // the light running through the drawn letters (English art): a soft band inside the letters' mask
-    GameObject _artEN, _artPT, _shineMask;
-    RectTransform _shineBand;
-    static readonly float BandFrom = (540f - MX) * K - 90f, BandTo = (1116f - MX) * K + 90f;
-
-    IEnumerator LetterShineLoop()
-    {
-        while (IsShowing && _shineBand != null)
-        {
-            for (float t = 0f; t < 0.95f; t += Time.unscaledDeltaTime)
-            {
-                _shineBand.anchoredPosition = new Vector2(Mathf.Lerp(BandFrom, BandTo, Mathf.SmoothStep(0f, 1f, t / 0.95f)), _shineBand.anchoredPosition.y);
-                yield return null;
-            }
-            _shineBand.anchoredPosition = new Vector2(BandFrom - 400f, _shineBand.anchoredPosition.y);
-            yield return new WaitForSecondsRealtime(3.2f);
-        }
-    }
+    GameObject _artEN;        // the banner art (two empty plates: the title and subtitle are text)
 
     // Composition (art pixels, top-left origin): the banner (VictoryBanner, 1661 x 546) at 0,0 and the panels
     // (VictoryBody, 1533 x 591) at 65,345 -> 1661 x 936, scaled by K into the 1920 x 1080 canvas, centred.
@@ -1662,12 +1774,6 @@ public class VictoryScreenUI : MonoBehaviour
         var bannerRt = NewGroup("Banner", root);
         var halo = NewImage("Halo", bannerRt, glow, new Color(1f, 0.7f, 0.3f, 0.4f)); PlaceBox(halo.rectTransform, 450, 150, 1210, 360);
         var art = NewImage("Art", bannerRt, S("VictoryBanner"), Color.white); PlaceBox(art.rectTransform, 0, 0, 1661, 546);
-        var plate = NewImage("ArtPlate", bannerRt, S("VictoryBanner_Plate"), Color.white); PlaceBox(plate.rectTransform, 0, 0, 1661, 546);
-        var letters = NewImage("LetterShine", bannerRt, S("VictoryTitleMask"), Color.white); PlaceBox(letters.rectTransform, 0, 0, 1661, 546);
-        letters.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-        var band = NewImage("Band", letters.rectTransform, S("ShineBand"), new Color(1f, 0.97f, 0.85f, 0.95f)).rectTransform;
-        band.sizeDelta = new Vector2(150f, 260f); band.anchoredPosition = new Vector2(BandFrom - 400f, (273f - 256f) * K);
-        band.localRotation = Quaternion.Euler(0f, 0f, -18f);
         var sparks = NewRect("Sparks", bannerRt); PlaceBox(sparks, 548, 205, 1108, 305);
         var title = NewText("Title", bannerRt, font, 140, Color.white, TextAlignmentOptions.Center); PlaceBox(title.rectTransform, 540, 200, 1116, 312);
         title.characterSpacing = 2f; title.fontStyle = FontStyles.Bold;

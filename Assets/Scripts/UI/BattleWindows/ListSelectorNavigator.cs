@@ -10,7 +10,7 @@ using UnityEngine.UI;
 //    The arrow keys belong to the camera and do nothing here,
 //  - follows the mouse when it hovers a row,
 //  - keeps the selected row visible by itself (no scrollbar, no mouse wheel),
-//  - confirms with Enter / gamepad South (clicking a row with the mouse also works).
+//  - confirms with E / Enter / gamepad South (clicking a row with the mouse also works).
 //
 // If the container has no ScrollRect, one is built around it at runtime
 // (ScrollView > Viewport > your container) so long lists can scroll.
@@ -314,7 +314,7 @@ public class ListSelectorNavigator : MonoBehaviour
         Keyboard kb = Keyboard.current;
         Gamepad pad = Gamepad.current;
 
-        return (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
+        return (kb != null && (kb.eKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
                (pad != null && pad.buttonSouth.wasPressedThisFrame);
     }
 

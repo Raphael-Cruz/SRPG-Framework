@@ -102,7 +102,7 @@ public class ActionMenuController : MonoBehaviour
     public void SelectMove()
     {
         if (currentUnit == null) return;
-        UnitActionController.Instance.StartMove();
+        UnitActionController.Instance.StartMoveFromMenu();
     }
 
     public void SelectAttack()

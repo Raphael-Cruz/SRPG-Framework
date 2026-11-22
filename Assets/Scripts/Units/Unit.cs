@@ -689,8 +689,48 @@ public class Unit : MonoBehaviour
 
         if(currentHP <= 0)
         {
+            // a unit that can't fall in this battle (BattleManager > Units That Can't Fall): it rallies instead
+            if (BattleManager.Instance != null && BattleManager.Instance.CantFall(this))
+            {
+                currentHP = 1;
+                if (!rallying) StartCoroutine(LastStandRoutine());
+                return;
+            }
             Die();
         }
+    }
+
+    // ---- last stand: shout, the healing effect, all HP back (the number and the HP bar show it)
+    private bool rallying;
+    public bool Rallying => rallying;
+
+    private IEnumerator LastStandRoutine()
+    {
+        rallying = true;
+        HoldTurn();                                     // the turn waits for it, like for a death
+        yield return new WaitForSeconds(0.6f);          // the blow's hit reaction first
+
+        Animator a = GetComponentInChildren<Animator>();
+        string state = BattleManager.Instance != null ? BattleManager.Instance.lastStandState : "";
+        float clip = 1.5f;
+        if (a != null && !string.IsNullOrEmpty(state) && a.HasState(0, Animator.StringToHash(state)))
+        {
+            a.CrossFadeInFixedTime(state, 0.15f, 0);
+            yield return null; yield return null;
+            clip = Mathf.Clamp(a.GetNextAnimatorStateInfo(0).length > 0f ? a.GetNextAnimatorStateInfo(0).length : a.GetCurrentAnimatorStateInfo(0).length, 0.8f, 4f);
+        }
+        yield return new WaitForSeconds(clip * 0.35f);  // the shout rises...
+
+        // ...the healing effect and all the HP back
+        var fx = Resources.Load<GameObject>("Effects/HealPotion/HealPotion_Red");
+        if (fx != null) Destroy(Instantiate(fx, transform.position + Vector3.up * 0.02f, Quaternion.identity), 3f);
+        MiniHPBarsUI.ShowFor(this);
+        Heal(data != null ? data.MaxHP : 0);
+        MiniHPBarsUI.HideSoon();
+
+        yield return new WaitForSeconds(clip * 0.65f);
+        ReleaseTurnHold();
+        rallying = false;
     }
 
     private void Die()

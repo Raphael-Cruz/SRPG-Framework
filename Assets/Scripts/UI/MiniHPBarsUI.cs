@@ -46,7 +46,7 @@ public class MiniHPBarsUI : MonoBehaviour
         public RectTransform root, track, fill, trail;
         public TMP_Text hpLabel, hpValue, nameText;
         public Unit unit;
-        public bool fillFromRight;
+        public bool fillFromRight, previewing;
         public float shown = 1f, trailShown = 1f, shownHp;
         public Coroutine anim;
     }
@@ -90,6 +90,76 @@ public class MiniHPBarsUI : MonoBehaviour
         ui._group.alpha = 1f;
         var preview = FindFirstObjectByType<UnitMiniPreviewUI>();
         if (preview != null) preview.Hide();
+    }
+
+    /// <summary>PREVIEW of an HP change on one unit (an item about to be used on it): the bar shows its HP now,
+    /// the part that will change blinks (green: what a heal adds; red: what damage takes away), the diamond reads
+    /// "now -> after" and the label "+N" / "-N". Nothing changes until the item is used (ShowFor then plays it).</summary>
+    public static void ShowPreview(Unit u, int hpAfter)
+    {
+        if (u == null || u.Data == null) return;
+        ShowFor(u);
+        var ui = _inst;
+        var bar = u.Team != UnitTeam.Enemy ? ui._player : ui._enemy;
+        float max = Mathf.Max(1, u.Data.MaxHP);
+        int now = u.CurrentHP;
+        hpAfter = Mathf.Clamp(hpAfter, 0, Mathf.RoundToInt(max));
+        int change = hpAfter - now;
+        bar.hpValue.text = now + "<size=70%>\u2192</size>" + hpAfter;
+        if (bar.hpLabel != null)
+        {
+            bar.hpLabel.text = change == 0 ? "HP" : (change > 0 ? "+" : "") + change;
+            bar.hpLabel.color = change > 0 ? HealColor : change < 0 ? FillColor : TextColor;
+        }
+        bar.previewing = true;
+        if (change >= 0)
+        {
+            // the fill stays on the HP now; behind it the "after" part, in green, blinking
+            SetFill(bar.fill, now / max, bar.fillFromRight);
+            SetFill(bar.trail, hpAfter / max, bar.fillFromRight);
+            bar.trail.GetComponent<Image>().color = HealColor;
+        }
+        else
+        {
+            // the fill drops to "after"; the part that goes, behind it, blinking red
+            SetFill(bar.fill, hpAfter / max, bar.fillFromRight);
+            SetFill(bar.trail, now / max, bar.fillFromRight);
+            bar.trail.GetComponent<Image>().color = TrailColor;
+        }
+        if (bar.anim != null) ui.StopCoroutine(bar.anim);
+        bar.anim = ui.StartCoroutine(ui.PreviewBlink(bar));
+    }
+
+    /// <summary>The preview is over (target changed or the choice was cancelled): back to the plain bar, or gone.</summary>
+    public static void EndPreview(bool hide)
+    {
+        if (_inst == null) return;
+        foreach (var bar in new[] { _inst._player, _inst._enemy })
+            if (bar != null && bar.previewing) _inst.ClearPreview(bar);
+        if (hide) HideNow();
+    }
+
+    static readonly Color HealColor = new Color(0.42f, 0.9f, 0.45f, 1f);
+
+    IEnumerator PreviewBlink(Bar bar)
+    {
+        var img = bar.trail.GetComponent<Image>();
+        Color c = img.color;
+        while (bar.previewing)
+        {
+            float k = 0.45f + 0.55f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f));
+            img.color = new Color(c.r, c.g, c.b, k);
+            yield return null;
+        }
+    }
+
+    void ClearPreview(Bar bar)
+    {
+        bar.previewing = false;
+        if (bar.anim != null) { StopCoroutine(bar.anim); bar.anim = null; }
+        bar.trail.GetComponent<Image>().color = TrailColor;
+        if (bar.hpLabel != null) { bar.hpLabel.text = "HP"; bar.hpLabel.color = TextColor; }
+        if (bar.unit != null) Bind(bar, bar.unit);
     }
 
     public static void HideSoon()
@@ -214,6 +284,12 @@ public class MiniHPBarsUI : MonoBehaviour
         bool same = bar.unit == u;
         bar.unit = u;
         if (bar.anim != null) { StopCoroutine(bar.anim); bar.anim = null; }
+        if (bar.previewing)
+        {
+            bar.previewing = false;
+            bar.trail.GetComponent<Image>().color = TrailColor;
+            if (bar.hpLabel != null) { bar.hpLabel.text = "HP"; bar.hpLabel.color = TextColor; }
+        }
         float max = Mathf.Max(1, u.Data.MaxHP);
         float v = Mathf.Clamp01(u.CurrentHP / max);
         bar.shown = bar.trailShown = v; bar.shownHp = u.CurrentHP;

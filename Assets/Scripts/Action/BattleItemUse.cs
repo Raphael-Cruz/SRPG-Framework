@@ -42,13 +42,36 @@ public class BattleItemUse : MonoBehaviour
             Use(user); return true;
         }
         Highlight(true);
+        ShowPreview();
         return true;
     }
 
     public void Cancel()
     {
         Highlight(false);
+        MiniHPBarsUI.EndPreview(true);
         End();
+    }
+
+    /// <summary>The HP the target would have after this item (null: the item does not change HP).</summary>
+    public static int? HpAfter(DbItem item, Unit target)
+    {
+        if (item == null || target == null || target.Data == null) return null;
+        switch ((item.useEffect ?? "").ToLowerInvariant())
+        {
+            case "heal": return Mathf.Min(target.Data.MaxHP, target.CurrentHP + Mathf.Max(0, item.useAmount));
+            case "damage": return Mathf.Max(0, target.CurrentHP - Mathf.Max(0, item.useAmount));
+            default: return null;
+        }
+    }
+
+    // the chosen target's HP before -> after, on its mini HP bar, while the player picks
+    void ShowPreview()
+    {
+        if (_index < 0 || _index >= _targets.Count) return;
+        int? after = HpAfter(_item, _targets[_index]);
+        if (after.HasValue) MiniHPBarsUI.ShowPreview(_targets[_index], after.Value);
+        else MiniHPBarsUI.EndPreview(true);
     }
 
     void End() { _user = null; _item = null; _onUsed = null; _targets.Clear(); }
@@ -103,6 +126,7 @@ public class BattleItemUse : MonoBehaviour
             Highlight(false);
             _index = (_index + step + _targets.Count) % _targets.Count;
             Highlight(true);
+            ShowPreview();
         }
         bool confirm = (kb != null && (kb.eKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                        || (pad != null && pad.buttonSouth.wasPressedThisFrame);

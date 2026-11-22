@@ -78,8 +78,11 @@ private AttackTargetSelector targetSelector;
         });
     }
 
+    private int beginFrame = -1;
+
     public void BeginAttack(Unit unit, AbilityData ability = null)
     {
+        beginFrame = Time.frameCount;
         attackingUnit = unit;
         currentAbility = ability;
 
@@ -346,6 +349,9 @@ public bool IsValidAttackTile(GridTile tile)
 public void ConfirmCurrentTarget()
 {
     if(State != AttackState.SelectingTarget)
+        return;
+    // the E / click that chose the skill or Attack is not also the one that picks the target
+    if (Time.frameCount <= beginFrame)
         return;
 
 

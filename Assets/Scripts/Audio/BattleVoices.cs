@@ -131,23 +131,6 @@ public static class BattleVoices
         if (set != null) Say(target, BattleVoiceSet.Pick(set.dodge), set.volume);
     }
 
-    /// <summary>BattleManager: battle won. One random line from one random living party member who has win lines.</summary>
-    public static void OnVictory()
-    {
-        var pool = new List<Unit>();
-        foreach (var u in Object.FindObjectsByType<Unit>())
-        {
-            if (u == null || !u.IsAlive || !IsParty(u)) continue;
-            var s = SetFor(u);
-            if (s != null && BattleVoiceSet.Has(s.win)) pool.Add(u);
-        }
-        if (pool.Count == 0) return;
-        var who = pool[Random.Range(0, pool.Count)];
-        var set = SetFor(who);
-        LastWinner = who;
-        Say(who, BattleVoiceSet.Pick(set.win), set.volume);
-    }
-
     /// <summary>The victory line of one unit (the battle's MVP, in the victory scene).</summary>
     public static void OnVictory(Unit who)
     {

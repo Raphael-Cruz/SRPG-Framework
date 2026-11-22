@@ -41,7 +41,20 @@ public class BattleManager : MonoBehaviour
     /// <summary>(old name) true when nobody dies in this battle.</summary>
     public bool playersOnlyWithdraw => playerDefeat == PlayerDefeatRule.AlwaysKnockOut;
 
+    [Header("Units that can't fall")]
+    [Tooltip("Units (by their UnitData) that never fall in this battle: when their HP drops below 1 they shout " +
+             "(Last Stand State) and get all their HP back - e.g. Mads in the intro battle.")]
+    public System.Collections.Generic.List<UnitData> unitsThatCantFall = new System.Collections.Generic.List<UnitData>();
+    [Tooltip("Animator state played by such a unit when it rallies.")]
+    public string lastStandState = "Standing Taunt Battlecry";
+
+    /// <summary>True when this unit may not fall in this battle (it rallies instead).</summary>
+    public bool CantFall(Unit u) => u != null && u.Data != null && unitsThatCantFall != null && unitsThatCantFall.Contains(u.Data);
+
     [Header("Rewards (victory screen)")]
+    [Tooltip("EXP every party member who did not fall gets for winning this battle (on top of what it earned fighting). " +
+             "100 EXP = one level.")]
+    public int victoryBonusExp = 0;
     [Tooltip("Gold the party gets for winning.")]
     public int rewardGold = 0;
     [Tooltip("Items the party gets for winning (names in the item database). Enemies' drops are added to these.")]

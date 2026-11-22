@@ -89,6 +89,7 @@ public void OpenActionSelection()
 
 
     movementController.CancelMove();
+    moveFromMenu = false;
 
 
     State = UnitActionState.SelectingAction;
@@ -102,8 +103,20 @@ public void OpenActionSelection()
     );
 }
 
+// the move was chosen in the side action menu (not by clicking the unit): its cancel returns to that menu
+private bool moveFromMenu;
+
+/// <summary>Move picked in the side action menu.</summary>
+public void StartMoveFromMenu()
+{
+    if (selectedUnit == null || !selectedUnit.CanMove) return;
+    StartMove();
+    moveFromMenu = State == UnitActionState.Moving;
+}
+
 public void StartMove()
 {
+    moveFromMenu = false;
     
     if(selectedUnit == null)
         return;
@@ -202,8 +215,19 @@ public void CancelAction()
 
         // Se o movimento foi cancelado em preview, o CancelMove já volta para SelectingDestination.
         // Se foi cancelado completamente, a unidade é desselecionada (volta ao estado livre, com o hover).
+        // (escolhido no menu lateral -> volta ao menu lateral, como cancelar uma skill)
         if (movementController.State == MovementState.None)
+        {
+            if (moveFromMenu && selectedUnit != null)
+            {
+                moveFromMenu = false;
+                State = UnitActionState.SelectingAction;
+                actionMenu?.Show(selectedUnit);
+                Debug.Log("Movement cancelled. Returning to action menu.");
+                return;
+            }
             DeselectUnit();
+        }
         Debug.Log("Movement cancelled.");
         return;
     }

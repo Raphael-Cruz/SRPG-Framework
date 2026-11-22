@@ -92,7 +92,7 @@ public class ScenarioEventDrawer : PropertyDrawer
             case ScenarioTriggerType.OnRoundStart:      return "Dispara no início do round indicado (Round).";
             case ScenarioTriggerType.OnPhaseChange:     return "Dispara quando o turno passa para outro lado (Player / Ally / Enemy). 'Any' = qualquer mudança.";
             case ScenarioTriggerType.OnUnitHealthBelow: return "Dispara quando a unidade (UnitData) fica com menos de X% de HP.";
-            case ScenarioTriggerType.OnUnitDeath:       return "Dispara quando a unidade (UnitData) é derrotada.";
+            case ScenarioTriggerType.OnUnitDeath:       return "Dispara quando a unidade (UnitData) é derrotada. Fall: Any = qualquer queda; Knocked Out = só nocaute (volta depois da batalha); Died = só morte de vez.";
             default:                                    return "Só dispara por código ou UnityEvent: director.TriggerEvent(\"nome\").";
         }
     }
@@ -107,7 +107,7 @@ public class ScenarioEventDrawer : PropertyDrawer
             case ScenarioTriggerType.OnRoundStart:      list.Add("round"); break;
             case ScenarioTriggerType.OnPhaseChange:     list.Add("phase"); break;
             case ScenarioTriggerType.OnUnitHealthBelow: list.Add("targetUnit"); list.Add("healthPercent"); break;
-            case ScenarioTriggerType.OnUnitDeath:       list.Add("targetUnit"); break;
+            case ScenarioTriggerType.OnUnitDeath:       list.Add("targetUnit"); list.Add("fall"); break;
         }
 
         list.Add("oneShot");

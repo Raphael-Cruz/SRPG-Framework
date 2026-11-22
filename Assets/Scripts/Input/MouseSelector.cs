@@ -316,7 +316,9 @@ public class MouseSelector : MonoBehaviour
     // (the movement controller confirms that one) and while a menu has the focus.
     private void HandleCursorConfirm()
     {
-        if (!cursorMode || MenusOwnInput() || wasPreviewingLastFrame) return;
+        if (MenusOwnInput() || wasPreviewingLastFrame) return;
+        // keyboard cursor: the tile it is on; mouse: the tile under the pointer (HandleClick skips it when the
+        // pointer is over a window) - E on a highlighted character always acts on it, like a click
         HandleClick();
     }
 
@@ -468,24 +470,95 @@ public class MouseSelector : MonoBehaviour
         if (mainCamera == null)
             return null;
 
-        Ray ray = mainCamera.ScreenPointToRay(
-            InputManager.Instance.MousePosition
-        );
+        Vector2 pointer = InputManager.Instance.MousePosition;
 
-        if (Physics.Raycast(ray, out RaycastHit hit))
+        // The pointer on a character's BODY means that character's tile (units have no colliders: without this the
+        // ray goes through the body to the tile behind it, and clicking a character only worked near its feet).
+        Unit under = UnitUnderPointer(pointer);
+        if (under != null && under.CurrentTile != null)
+            return under.CurrentTile;
+
+        Ray ray = mainCamera.ScreenPointToRay(pointer);
+        RaycastHit[] hits = Physics.RaycastAll(ray, 1000f, ~0, QueryTriggerInteraction.Ignore);
+        Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        foreach (RaycastHit hit in hits)
         {
-            // Se o raio bater diretamente em uma Unidade (o collider dela), 
-            // retornamos o tile onde a unidade está pisando!
-            // Isso previne que clicar na cabeça do personagem retorne o tile de trás.
+            // a unit's collider (if it has one): the tile it stands on
             Unit hitUnit = hit.collider.GetComponentInParent<Unit>();
             if (hitUnit != null && hitUnit.CurrentTile != null)
-            {
                 return hitUnit.CurrentTile;
-            }
 
-            return GridManager.Instance.GetTileFromWorldPosition(hit.point);
+            // a tile's own collider: that tile (its position can round to the neighbour at the tile's edge)
+            GridTile hitTile = hit.collider.GetComponentInParent<GridTile>();
+            if (hitTile != null)
+                return hitTile;
+
+            // the ground under the grid
+            GridTile byPosition = GridManager.Instance.GetTileFromWorldPosition(hit.point);
+            if (byPosition != null)
+                return byPosition;
+
+            // anything else (an invisible wall such as the BattlefieldBounds the camera stays inside) is looked
+            // through: it used to swallow the click when the camera was near the edge of the field
         }
 
         return null;
+    }
+
+    // ---- characters under the pointer, by the box they cover on screen
+    private Unit[] unitsCache = new Unit[0];
+    private float unitsCacheTime = -1f;
+
+    private Unit UnitUnderPointer(Vector2 pointer)
+    {
+        if (Time.unscaledTime - unitsCacheTime > 0.5f)
+        {
+            unitsCache = FindObjectsByType<Unit>(FindObjectsSortMode.None);
+            unitsCacheTime = Time.unscaledTime;
+        }
+
+        Unit best = null;
+        float bestDistance = float.MaxValue;
+        Vector3[] corners = new Vector3[8];
+        foreach (Unit u in unitsCache)
+        {
+            if (u == null || !u.IsAlive || u.CurrentTile == null) continue;
+            if (!ScreenBox(u, corners, out Rect box, out float distance)) continue;
+            if (box.Contains(pointer) && distance < bestDistance) { best = u; bestDistance = distance; }
+        }
+        return best;
+    }
+
+    // the character's body on screen: the box of its visible meshes, a little narrower than the mesh bounds
+    // (arms and weapons stick out), and how far it is from the camera (the nearest one wins)
+    private bool ScreenBox(Unit u, Vector3[] corners, out Rect box, out float distance)
+    {
+        box = default; distance = float.MaxValue;
+        bool any = false;
+        Bounds b = default;
+        foreach (Renderer r in u.GetComponentsInChildren<Renderer>())
+        {
+            if (!r.enabled || !(r is SkinnedMeshRenderer)) continue;
+            if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+        }
+        if (!any) return false;
+
+        Vector3 c = b.center, e = b.extents;
+        int k = 0;
+        for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    corners[k++] = mainCamera.WorldToScreenPoint(c + Vector3.Scale(e, new Vector3(x, y, z)));
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        foreach (Vector3 p in corners)
+        {
+            if (p.z <= 0f) return false;
+            minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
+            minY = Mathf.Min(minY, p.y); maxY = Mathf.Max(maxY, p.y);
+        }
+        float trim = (maxX - minX) * 0.15f;
+        box = Rect.MinMaxRect(minX + trim, minY, maxX - trim, maxY);
+        distance = Vector3.Distance(mainCamera.transform.position, c);
+        return true;
     }
 }

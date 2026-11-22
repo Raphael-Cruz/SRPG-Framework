@@ -26,6 +26,14 @@ public enum ScenarioActionType
     ShowTip             // full-screen tip / tutorial (TipsUI), waits until the player closes it
 }
 
+/// <summary>OnUnitDeath: which kind of fall fires the event.</summary>
+public enum ScenarioFallType
+{
+    Any,
+    KnockedOut,
+    Died
+}
+
 public enum ScenarioPhase
 {
     Any,
@@ -109,6 +117,12 @@ public class ScenarioEvent
     [Tooltip("Which unit (by its UnitData asset). Works for units spawned at runtime.")]
     public UnitData targetUnit;
     [Range(1f, 100f)] public float healthPercent = 50f;
+
+    // OnUnitDeath
+    [Tooltip("Which fall fires it. Any: every defeat. Knocked Out: a playable character who only withdraws " +
+             "(Rookie, or a battle where nobody dies) - comes back after the battle. Died: dead for good " +
+             "(Veteran, Always Die; enemies always die).")]
+    public ScenarioFallType fall = ScenarioFallType.Any;
 
     [Tooltip("Runs only once per battle.")]
     public bool oneShot = true;
