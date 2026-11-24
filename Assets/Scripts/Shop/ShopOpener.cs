@@ -24,7 +24,7 @@ public class ShopOpener : MonoBehaviour
     void OnTriggerEnter(Collider other)
     {
         if (!openOnTriggerEnter) return;
-        if (other.GetComponentInParent<BasicBehaviour>() == null) return;
+        if (other.GetComponentInParent<PlayerController>() == null) return;
         Open();
     }
 

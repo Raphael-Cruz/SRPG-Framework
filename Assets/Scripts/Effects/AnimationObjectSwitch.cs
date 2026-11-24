@@ -1,5 +1,7 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Turns objects on/off. Two ways to trigger it (use one or both):
 //
@@ -16,6 +18,10 @@ using UnityEngine;
 //    - Put all the houses under one parent and drag that parent into "Target" (more objects: "More Targets").
 //    - Turn on "Use Trigger", pick the "Trigger Mode", and untick "Start Hidden" if they should start visible.
 //    - Only the PLAYER activates it.
+//
+// OBJECTS IN ANOTHER SCENE (e.g. a door in Kirkestrand turning off houses in Kirkestrand_Industrial): Unity can't
+// drag an object of another scene into "Target". Put a CrossSceneId on that object, give it a name, and type the
+// same name in "Cross Scene Targets". It is found when that scene is loaded (even if the object is off).
 public class AnimationObjectSwitch : MonoBehaviour
 {
     public enum TriggerMode
@@ -33,6 +39,15 @@ public class AnimationObjectSwitch : MonoBehaviour
 
     [Tooltip("More objects that follow the same rule as Target.")]
     [SerializeField] private GameObject[] moreTargets;
+
+    [Tooltip("Objects in OTHER scenes: the Id of their CrossSceneId component (e.g. 'IndustrialHouses').")]
+    [SerializeField] private string[] crossSceneTargets;
+
+    // the cross-scene objects found so far; each gets "Start Hidden" once, when it is first found
+    private readonly List<GameObject> crossFound = new List<GameObject>();
+    private readonly HashSet<GameObject> crossStarted = new HashSet<GameObject>();
+    private bool crossActiveState;      // what the last Show/Hide/Toggle asked for (a late scene follows it)
+    private bool crossStateSet;
 
     [Header("Animation event")]
     [Tooltip("Pulse: how long the objects stay on before turning off by themselves.")]
@@ -52,6 +67,29 @@ public class AnimationObjectSwitch : MonoBehaviour
         if (startHidden) SetAll(false);
     }
 
+    private void OnEnable() { SceneManager.sceneLoaded += OnSceneLoaded; }
+
+    // a scene with cross-scene targets came in (e.g. the companion district, loaded after this one)
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode) { ResolveCross(); }
+
+    private void ResolveCross()
+    {
+        crossFound.RemoveAll(g => g == null);
+        if (crossSceneTargets == null) return;
+        foreach (string id in crossSceneTargets)
+            foreach (GameObject go in CrossSceneId.FindAll(id))
+            {
+                if (crossFound.Contains(go)) continue;
+                crossFound.Add(go);
+                if (crossStarted.Add(go))
+                {
+                    // a late arrival follows what the switch already did; otherwise the start rule
+                    if (crossStateSet) go.SetActive(crossActiveState);
+                    else if (startHidden) go.SetActive(false);
+                }
+            }
+    }
+
     private void Start()
     {
         if (useTrigger && GetComponent<Collider>() == null)
@@ -65,7 +103,7 @@ public class AnimationObjectSwitch : MonoBehaviour
 
     private static bool IsPlayer(Collider other)
     {
-        return other.GetComponentInParent<BasicBehaviour>() != null;
+        return other.GetComponentInParent<PlayerController>() != null;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -101,9 +139,13 @@ public class AnimationObjectSwitch : MonoBehaviour
     {
         if (target != null) target.SetActive(active);
 
-        if (moreTargets == null) return;
-        foreach (GameObject go in moreTargets)
-            if (go != null) go.SetActive(active);
+        if (moreTargets != null)
+            foreach (GameObject go in moreTargets)
+                if (go != null) go.SetActive(active);
+
+        ResolveCross();
+        foreach (GameObject go in crossFound) if (go != null) go.SetActive(active);
+        if (crossSceneTargets != null && crossSceneTargets.Length > 0) { crossActiveState = active; crossStateSet = true; }
     }
 
     private bool HasTargets()
@@ -114,7 +156,8 @@ public class AnimationObjectSwitch : MonoBehaviour
             foreach (GameObject go in moreTargets)
                 if (go != null) return true;
 
-        return false;
+        ResolveCross();
+        return crossFound.Count > 0;
     }
 
     // The first target decides what "toggle" means.
@@ -125,6 +168,9 @@ public class AnimationObjectSwitch : MonoBehaviour
         if (moreTargets != null)
             foreach (GameObject go in moreTargets)
                 if (go != null) return go.activeSelf;
+
+        ResolveCross();
+        foreach (GameObject go in crossFound) if (go != null) return go.activeSelf;
 
         return false;
     }
@@ -196,8 +242,10 @@ public class AnimationObjectSwitch : MonoBehaviour
     {
         RestartParticlesOf(target);
 
-        if (moreTargets == null) return;
-        foreach (GameObject go in moreTargets) RestartParticlesOf(go);
+        if (moreTargets != null)
+            foreach (GameObject go in moreTargets) RestartParticlesOf(go);
+
+        foreach (GameObject go in crossFound) RestartParticlesOf(go);
     }
 
     private static void RestartParticlesOf(GameObject go)
@@ -213,6 +261,7 @@ public class AnimationObjectSwitch : MonoBehaviour
 
     private void OnDisable()
     {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
         StopPulse();
     }
 }

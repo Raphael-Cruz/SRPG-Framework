@@ -22,6 +22,11 @@ public class AmbientConversationTrigger : MonoBehaviour
     private List<SpeechBubbleUI> activeBubbles = new List<SpeechBubbleUI>();
     private SpeechBubbleUI lastBubble = null;
 
+    private void Start()
+    {
+        if (WorldMemory.Has(WorldMemory.KeyOf(this, "played"))) firstTimeCompleted = true;
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         if (!other.CompareTag("Player")) return;
@@ -121,6 +126,7 @@ public class AmbientConversationTrigger : MonoBehaviour
         if (markAsFirstTimeCompleted)
         {
             firstTimeCompleted = true;
+            WorldMemory.Set(WorldMemory.KeyOf(this, "played"));
         }
 
         if (!isSingleLine)

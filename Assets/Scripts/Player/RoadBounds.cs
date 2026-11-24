@@ -12,16 +12,30 @@ using UnityEngine;
 // the box. Only the box's footprint on the ground matters (X and Z); its height is ignored. Rotation and scale
 // are respected, so a piece can run diagonally. Walking into an edge just stops the player there (sliding
 // along the edge still works).
+//
+// DIRECTION (for the camera): each piece can say which way its road runs straight (the yellow arrow in the
+// Scene view). Camera zones with "Align With Road" turn their camera square to it (side-on or along it,
+// whichever is closest to the zone's own yaw), so pressing a direction walks straight along the road.
+// The player's movement itself is never changed. Auto = the length of the box (only on pieces clearly longer
+// than wide); Custom = the Yaw typed here; None = no direction (squares, wide areas).
 [RequireComponent(typeof(BoxCollider))]
 public class RoadBounds : MonoBehaviour
 {
     [Tooltip("Margem (em unidades) para dentro da borda: o centro do personagem nao chega ate a borda.")]
     [SerializeField] private float edgePadding = 0.3f;
 
+    public enum DirectionMode { Auto, Custom, None }
+    [Header("Direcao do caminho (para a camera)")]
+    [Tooltip("Auto: o comprimento da caixa (so em pecas bem mais longas que largas). Custom: o Yaw abaixo. None: sem direcao (pracas, areas largas).")]
+    [SerializeField] private DirectionMode direction = DirectionMode.Auto;
+    [Tooltip("Custom: a direcao reta do caminho, em graus (seta amarela na Scene).")]
+    [SerializeField] private float yaw = 0f;
+
     private static readonly List<RoadBounds> Pieces = new List<RoadBounds>();
+    private static RoadBounds _directionPiece;
 
     private BoxCollider box;
-    private BasicBehaviour player;
+    private PlayerController player;
     private Rigidbody body;
 
     private void Reset()
@@ -52,7 +66,7 @@ public class RoadBounds : MonoBehaviour
 
         if (player == null)
         {
-            player = FindObjectOfType<BasicBehaviour>();
+            player = FindObjectOfType<PlayerController>();
             if (player == null) return;
             body = player.GetRigidBody;
         }
@@ -92,6 +106,66 @@ public class RoadBounds : MonoBehaviour
         }
     }
 
+    /// <summary>The direction (yaw, degrees) of the road piece the position is on; with overlapping pieces, the one
+    /// the position is deepest inside. False = no piece with a direction there.</summary>
+    public static bool DirectionAt(Vector3 position, out float roadYaw)
+    {
+        roadYaw = 0f;
+        // stay with the piece he is on until he leaves it (no back-and-forth where pieces overlap)
+        if (_directionPiece != null && _directionPiece.isActiveAndEnabled && _directionPiece.Depth(position) >= 0f && _directionPiece.TryDirection(out roadYaw)) return true;
+        _directionPiece = null;
+        float bestDepth = float.MinValue;
+        foreach (RoadBounds piece in Pieces)
+        {
+            if (piece == null || !piece.TryDirection(out float y)) continue;
+            float depth = piece.Depth(position);
+            if (depth < 0f || depth <= bestDepth) continue;
+            bestDepth = depth; roadYaw = y; _directionPiece = piece;
+        }
+        return bestDepth > float.MinValue;
+    }
+
+    /// <summary>This piece's road direction (yaw in degrees), if it has one.</summary>
+    public bool TryDirection(out float roadYaw)
+    {
+        roadYaw = 0f;
+        if (direction == DirectionMode.None) return false;
+        if (direction == DirectionMode.Custom) { roadYaw = yaw; return true; }
+        if (box == null) box = GetComponent<BoxCollider>();
+        if (box == null) return false;
+        Vector3 s = transform.lossyScale;
+        float lx = Mathf.Abs(box.size.x * s.x), lz = Mathf.Abs(box.size.z * s.z);
+        // Auto: only real stretches of road (clearly longer than wide, and long), not small connecting pieces
+        if (Mathf.Max(lx, lz) < 2.5f * Mathf.Min(lx, lz) || Mathf.Max(lx, lz) < 8f) return false;
+        Vector3 axis = lz >= lx ? transform.forward : transform.right;
+        axis.y = 0f;
+        if (axis.sqrMagnitude < 0.0001f) return false;
+        roadYaw = Mathf.Atan2(axis.x, axis.z) * Mathf.Rad2Deg;
+        return true;
+    }
+
+    // how far inside the piece (m to the nearest side); negative = outside
+    private float Depth(Vector3 world)
+    {
+        if (box == null) box = GetComponent<BoxCollider>();
+        if (box == null) return -1f;
+        Vector3 s = transform.lossyScale;
+        Vector3 local = transform.InverseTransformPoint(world) - box.center;
+        float dx = (box.size.x * 0.5f - Mathf.Abs(local.x)) * Mathf.Abs(s.x);
+        float dz = (box.size.z * 0.5f - Mathf.Abs(local.z)) * Mathf.Abs(s.z);
+        return Mathf.Min(dx, dz);
+    }
+
+    [ContextMenu("Direction: use the box's length")]
+    private void YawFromLength()
+    {
+        if (box == null) box = GetComponent<BoxCollider>();
+        Vector3 s = transform.lossyScale;
+        Vector3 axis = Mathf.Abs(box.size.z * s.z) >= Mathf.Abs(box.size.x * s.x) ? transform.forward : transform.right;
+        yaw = Mathf.Atan2(axis.x, axis.z) * Mathf.Rad2Deg;
+        direction = DirectionMode.Custom;
+    }
+
     // The point of this piece (padding applied) closest to `world`; the height is kept.
     private Vector3 NearestInside(Vector3 world)
     {
@@ -125,5 +199,18 @@ public class RoadBounds : MonoBehaviour
         Gizmos.matrix = transform.localToWorldMatrix;
         Gizmos.DrawWireCube(b.center, b.size);
         Gizmos.matrix = old;
+
+        // the road's direction: a yellow double arrow
+        if (TryDirection(out float y))
+        {
+            Vector3 c = transform.TransformPoint(b.center);
+            Vector3 d = Quaternion.Euler(0f, y, 0f) * Vector3.forward;
+            float len = Mathf.Min(Mathf.Max(Mathf.Abs(b.size.x * transform.lossyScale.x), Mathf.Abs(b.size.z * transform.lossyScale.z)) * 0.45f, 12f);
+            Vector3 side = Vector3.Cross(Vector3.up, d) * 0.6f;
+            Gizmos.color = new Color(1f, 0.85f, 0.2f, 0.95f);
+            Gizmos.DrawLine(c - d * len, c + d * len);
+            Gizmos.DrawLine(c + d * len, c + d * (len - 1f) + side); Gizmos.DrawLine(c + d * len, c + d * (len - 1f) - side);
+            Gizmos.DrawLine(c - d * len, c - d * (len - 1f) + side); Gizmos.DrawLine(c - d * len, c - d * (len - 1f) - side);
+        }
     }
 }

@@ -30,16 +30,15 @@ public static class UIFocus
         if (_owners.Count == 0) { LockPlayer(false); _releasedAt = Time.unscaledTime; }
     }
 
-    // the third-person controller (BasicBehaviour and its behaviours) stops while a window is open
+    // the third-person controller (PlayerController) stops while a window is open
     static void LockPlayer(bool on)
     {
         if (on)
         {
             _lockedPlayer.Clear();
-            var player = Object.FindObjectOfType<BasicBehaviour>();
+            var player = Object.FindObjectOfType<PlayerController>();
             if (player == null) return;
             if (player.enabled) _lockedPlayer.Add(player);
-            foreach (var gb in player.GetComponents<GenericBehaviour>()) if (gb.enabled) _lockedPlayer.Add(gb);
             foreach (var b in _lockedPlayer) b.enabled = false;
         }
         else

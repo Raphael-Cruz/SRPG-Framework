@@ -25,6 +25,8 @@ public class SceneDoor : MonoBehaviour
     [SerializeField] private KeyCode gamepadKey = KeyCode.JoystickButton0;
     [Tooltip("LIGADO: entra sozinho ao pisar na area, sem apertar nada.")]
     [SerializeField] private bool useOnEnter = false;
+    [Tooltip("Opcional: rotulo flutuante ('[E] SAIR') que acende quando o personagem pode usar a porta.")]
+    [SerializeField] private InteractPrompt prompt;
 
     [Header("Destino")]
     [Tooltip("Cena para carregar (precisa estar no Build Profile). Vazio = continua nesta cena.")]
@@ -76,8 +78,19 @@ public class SceneDoor : MonoBehaviour
         if (IsPlayer(other)) playerInside = false;
     }
 
+    private void OnDisable()
+    {
+        playerInside = false;
+    }
+
     private void Update()
     {
+        if (prompt != null)
+        {
+            bool hide = busy || UIFocus.AnyOpen || SceneFader.IsCovering || (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive);
+            prompt.SetHidden(hide);
+            prompt.SetActive(playerInside && !hide);
+        }
         if (!playerInside || useOnEnter || busy) return;
         if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return;
         if (!UIFocus.Blocked && (Input.GetKeyDown(actionKey) || GameInput.InteractDown)) Use();
@@ -85,7 +98,7 @@ public class SceneDoor : MonoBehaviour
 
     private static bool IsPlayer(Collider other)
     {
-        return other.GetComponentInParent<BasicBehaviour>() != null;
+        return other.GetComponentInParent<PlayerController>() != null;
     }
 
     // Can also be called from a UnityEvent / animation / another script.
@@ -111,6 +124,25 @@ public class SceneDoor : MonoBehaviour
         float hold = holdTime, inTime = fadeInTime;
 
         yield return SceneFader.Fade(1f, fadeOutTime, fadeColor);
+
+        // another district of the city, already loaded: switch to it (nothing is loaded or destroyed, so both keep
+        // their state) and put the player on ITS spawn point
+        ExplorationDistrict district = !string.IsNullOrEmpty(target) ? ExplorationDistrict.Of(target) : null;
+        if (district != null)
+        {
+            foreach (var go in off) if (go != null) go.SetActive(false);
+            foreach (var go in on) if (go != null) go.SetActive(true);
+            district.Enter();
+            Transform districtSpawn = district.FindInScene(spawnName);
+            if (districtSpawn == null && !string.IsNullOrEmpty(spawnName)) Debug.LogWarning("[SceneDoor] Spawn point '" + spawnName + "' not found in " + target + ".");
+            if (districtSpawn != null) MovePlayer(districtSpawn);
+            else if (localSpawn != null) MovePlayer(localSpawn);
+            yield return null;
+            yield return new WaitForSecondsRealtime(hold);
+            yield return SceneFader.Fade(0f, inTime, Color.clear);
+            busy = false;
+            yield break;
+        }
 
         LoadingScreen.ShowNow();                       // the door's fade is black already
         foreach (var go in off) if (go != null) go.SetActive(false);
@@ -152,7 +184,7 @@ public class SceneDoor : MonoBehaviour
 
     private static void MovePlayer(Transform spawn)
     {
-        BasicBehaviour player = FindObjectOfType<BasicBehaviour>();
+        PlayerController player = FindObjectOfType<PlayerController>();
         if (player == null) return;
         Rigidbody rb = player.GetComponent<Rigidbody>();
         if (rb != null)
@@ -211,6 +243,9 @@ public class SceneFader : MonoBehaviour
     }
 
     public static Coroutine Run(IEnumerator routine) { return Instance.StartCoroutine(routine); }
+
+    /// <summary>The fade is (partly) covering the screen right now.</summary>
+    public static bool IsCovering => instance != null && instance.image != null && instance.image.enabled && instance.image.color.a > 0.01f;
 
     // alpha 1 = tela coberta, 0 = livre. color so e usado quando cobre (clear = manter a cor atual).
     public static IEnumerator Fade(float targetAlpha, float duration, Color color)

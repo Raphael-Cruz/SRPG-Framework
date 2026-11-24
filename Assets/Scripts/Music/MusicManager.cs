@@ -60,6 +60,8 @@ public class MusicManager : MonoBehaviour
 
     public AudioClip CurrentClip => audioSource != null ? audioSource.clip : null;
     public float CurrentTime => audioSource != null && audioSource.clip != null ? audioSource.time : 0f;
+    /// <summary>The current track's own volume (what Play was given), to resume it at the same level.</summary>
+    public float CurrentLevel => level;
     public bool IsPlaying(AudioClip clip) => audioSource != null && clip != null && audioSource.clip == clip && audioSource.isPlaying;
 
     void Awake() { Setup(); }

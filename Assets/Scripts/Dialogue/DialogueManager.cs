@@ -75,6 +75,19 @@ public class DialogueManager : MonoBehaviour
 
     public bool IsDialogueActive => playerBox.IsActive || npcBox.IsActive;
 
+    /// <summary>After a battle loaded on top of the city is gone: the city's dialogue manager is the one again.</summary>
+    public static void Reclaim()
+    {
+        if (Instance != null && Instance.isActiveAndEnabled) return;
+        foreach (DialogueManager d in FindObjectsByType<DialogueManager>(FindObjectsSortMode.None))
+            if (d.isActiveAndEnabled) { Instance = d; return; }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) { Instance = null; Reclaim(); }
+    }
+
     private void Awake()
     {
         Instance = this;

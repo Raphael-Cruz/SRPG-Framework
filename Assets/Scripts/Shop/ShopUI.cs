@@ -57,7 +57,7 @@ public class ShopUI : MonoBehaviour
     [SerializeField] private TMP_Text cancelLabel;
 
     [Header("Options")]
-    [Tooltip("Turns the player's movement off while the shop is open (BasicBehaviour and its behaviours).")]
+    [Tooltip("Turns the player's movement off while the shop is open (PlayerController).")]
     [SerializeField] private bool lockPlayerWhileOpen = true;
     [Tooltip("Only for the window made by Tools > Shop > Create Shop UI: resizes it to the proportions of its Frame picture. Leave OFF for a window you laid out yourself.")]
     [SerializeField] private bool autoFitWindow = false;
@@ -199,10 +199,9 @@ public class ShopUI : MonoBehaviour
         if (on)
         {
             _locked.Clear();
-            var player = FindObjectOfType<BasicBehaviour>();
+            var player = FindObjectOfType<PlayerController>();
             if (player == null) return;
             _locked.Add(player);
-            foreach (var gb in player.GetComponents<GenericBehaviour>()) _locked.Add(gb);
             foreach (var b in _locked) b.enabled = false;
         }
         else

@@ -34,6 +34,8 @@ public class UiSounds : ScriptableObject
     public static void Cancel()  { var a = Asset; if (a != null) Play(a.cancel, a.cancelVolume); }
     public static void TurnPass() { var a = Asset; if (a != null) Play(a.wait, a.waitVolume); }
     public static void UpDown()  { var a = Asset; if (a != null) Play(a.upDown, a.upDownVolume); }
+    /// <summary>Any clip on the UI sound source (e.g. the quest toast's own sound).</summary>
+    public static void PlayClip(AudioClip clip, float volume = 1f) { Play(clip, volume); }
 
     static void Play(AudioClip clip, float volume)
     {

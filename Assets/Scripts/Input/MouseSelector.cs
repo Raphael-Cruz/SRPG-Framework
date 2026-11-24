@@ -16,6 +16,22 @@ public class MouseSelector : MonoBehaviour
 
     public event Action<GridTile> HoveredTileChanged;
 
+    // The tile the yellow marker (TacticalCursor) is showing: the last tile announced - the marker ignores
+    // "nothing" (it stays on the last unit when the mouse goes over empty ground) and, while aiming, tiles that
+    // are not a valid target. E / Enter act on THIS tile, so the key always does what the marker shows.
+    private GridTile markedTile;
+
+    private void Mark(GridTile tile)
+    {
+        if (tile != null)
+        {
+            bool aiming = UnitActionController.Instance != null &&
+                          UnitActionController.Instance.State == UnitActionState.SelectingAttackTarget;
+            if (!aiming || UnitActionController.Instance.CanAimAt(tile)) markedTile = tile;
+        }
+        HoveredTileChanged?.Invoke(tile);
+    }
+
     public GridTile CurrentTile => currentTile;
 
     public static MouseSelector Instance { get; private set; }
@@ -99,7 +115,7 @@ public class MouseSelector : MonoBehaviour
         // the player's unit: hovered like with the cursor (its move / attack range shows);
         // an enemy / ally: the cursor waits on it but its range stays off (it would cover the field while it acts)
         hoveredUnitTile = unit.IsPlayerControlled ? unit.CurrentTile : null;
-        HoveredTileChanged?.Invoke(hoveredUnitTile);
+        Mark(hoveredUnitTile);
         CameraController.Instance?.FocusOnTurnUnit(unit);
     }
 
@@ -295,7 +311,7 @@ public class MouseSelector : MonoBehaviour
         cursorTile = tile;
         currentTile = tile;
         hoveredUnitTile = tile;
-        HoveredTileChanged?.Invoke(currentTile);
+        Mark(currentTile);
 
         if (UnitActionController.Instance != null &&
             UnitActionController.Instance.State == UnitActionState.SelectingAttackTarget)
@@ -317,9 +333,12 @@ public class MouseSelector : MonoBehaviour
     private void HandleCursorConfirm()
     {
         if (MenusOwnInput() || wasPreviewingLastFrame) return;
-        // keyboard cursor: the tile it is on; mouse: the tile under the pointer (HandleClick skips it when the
-        // pointer is over a window) - E on a highlighted character always acts on it, like a click
-        HandleClick();
+        // the tile the marker shows: the keyboard cursor's, or with the mouse the last unit / tile it marked
+        // (NOT the empty ground the pointer may be resting on: E there opened the battle menu with the marker
+        // still on a character)
+        GridTile tile = cursorMode ? currentTile : markedTile;
+        if (tile == null) return;
+        HandleClick(tile, true);
     }
 
 
@@ -335,19 +354,25 @@ public class MouseSelector : MonoBehaviour
 
     private void HandleClick()
     {
+        HandleClick(currentTile, false);
+    }
+
+    // tile: what to act on; byKey: E / Enter (the mouse pointer's position over a window does not matter then)
+    private void HandleClick(GridTile tile, bool byKey)
+    {
         if (BattleMenuUI.IsOpen) return;
         if (NotPlayersTurn()) return;
         // an attack is playing: nothing can be selected, moved or confirmed until it ends
         if (UnitActionController.Instance != null && UnitActionController.Instance.State == UnitActionState.Acting) return;
 
         // Ignore gameplay clicks when interacting with UI
-        if (!cursorMode && EventSystem.current != null &&
+        if (!byKey && !cursorMode && EventSystem.current != null &&
             EventSystem.current.IsPointerOverGameObject())
         {
             return;
         }
 
-        if (currentTile == null)
+        if (tile == null)
             return;
 
         // While a movement destination is selected and waiting for confirmation,
@@ -360,7 +385,7 @@ public class MouseSelector : MonoBehaviour
             return;
         }
 
-        Unit unit = currentTile.Occupant;
+        Unit unit = tile.Occupant;
 
         // ==============================
         // Attack targeting has priority
@@ -400,7 +425,7 @@ public class MouseSelector : MonoBehaviour
             {
                 case UnitActionState.Moving:
 
-                    UnitActionController.Instance.TryMove(currentTile);
+                    UnitActionController.Instance.TryMove(tile);
                     return;
 
 
@@ -440,7 +465,7 @@ public class MouseSelector : MonoBehaviour
             if (tile != null && tile != hoveredUnitTile)
             {
                 hoveredUnitTile = tile;
-                HoveredTileChanged?.Invoke(tile);
+                Mark(tile);
                 UnitActionController.Instance.ChangeAttackTarget(tile);
             }
             return;
@@ -456,7 +481,7 @@ public class MouseSelector : MonoBehaviour
 
         // null clears the path preview when the mouse leaves the reachable tiles.
         if (hovered != null || choosingDestination)
-            HoveredTileChanged?.Invoke(hovered);
+            Mark(hovered);
 
         if (hovered != null && hovered.Occupant != null &&
             UnitActionController.Instance != null &&

@@ -1,0 +1,58 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Objects that exist only during part of a quest: e.g. Mads at his spot until the party has been told, then a
+/// second Mads at the crime scene from the next stage on. Put it on an object that stays on (e.g. "QuestWorld")
+/// and list the Targets: they are on while the condition is met, off otherwise.
+/// A change is not made in front of the player: an object that is on screen waits until it is not (or until the
+/// next black screen: a door, a battle, a loading).
+/// </summary>
+public class QuestPresence : MonoBehaviour
+{
+    public QuestCondition when = new QuestCondition();
+    public List<GameObject> targets = new List<GameObject>();
+    [Tooltip("Wait until the object is off screen before making it appear / disappear.")]
+    public bool notInFrontOfThePlayer = true;
+
+    bool _dirty = true;
+    bool _first = true;
+
+    void OnEnable() { QuestLog.Changed += OnQuestChanged; GameCalendar.DayChanged += OnDay; _dirty = true; }
+    void OnDisable() { QuestLog.Changed -= OnQuestChanged; GameCalendar.DayChanged -= OnDay; }
+    void OnDay(int day) { _dirty = true; }
+    void OnQuestChanged(QuestData q) { if (q == when.quest) _dirty = true; }
+
+    // LateUpdate: after everything that switches objects on this frame (a district coming back, a battle ending)
+    void LateUpdate()
+    {
+        if (!_dirty) return;
+        bool want = when.Met();
+        bool pending = false;
+        foreach (GameObject go in targets)
+        {
+            if (go == null || go.activeSelf == want) continue;
+            if (!_first && notInFrontOfThePlayer && OnScreen(go, want)) { pending = true; continue; }
+            go.SetActive(want);
+        }
+        _first = false;
+        _dirty = pending;      // try again next frame for the ones still on screen
+    }
+
+    // is the object (going away: its renderers; coming: its place) in front of the camera, close enough to notice?
+    static bool OnScreen(GameObject go, bool appearing)
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return false;
+        if (!appearing)
+        {
+            // the GAME camera only (Renderer.isVisible also counts the Editor's Scene view)
+            Plane[] planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
+                if (r.enabled && Vector3.Distance(cam.transform.position, r.bounds.center) < 60f && GeometryUtility.TestPlanesAABB(planes, r.bounds)) return true;
+            return false;
+        }
+        Vector3 v = cam.WorldToViewportPoint(go.transform.position + Vector3.up);
+        return v.z > 0f && v.z < 60f && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
+    }
+}

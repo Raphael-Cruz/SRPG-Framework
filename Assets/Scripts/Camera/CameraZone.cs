@@ -41,6 +41,15 @@ public class CameraZone : MonoBehaviour
         public float turnSpeed = 90f;
         [Tooltip("LIGADO: a camera continua assim mesmo depois que o personagem sai da zona, ate ele entrar em OUTRA zona de camera.")]
         public bool stayAfterExit = true;
+        [Tooltip("LIGADO: quando o personagem inverte a direcao (anda de volta, de frente para a camera), a camera gira e passa para as costas dele de novo. " +
+                 "Curvas pequenas nao mexem na camera. Assim a mesma zona serve para os dois sentidos, sem configurar saidas.")]
+        public bool turnAroundWithPlayer = true;
+        [Tooltip("Quanto (graus) a direcao em que ele anda precisa estar contra a camera para contar como 'inverteu'.")]
+        [Range(90f, 180f)] public float turnAroundAngle = 125f;
+        [Tooltip("Por quanto tempo (s) ele precisa andar no sentido contrario antes da camera girar (evita girar num passo para tras).")]
+        public float turnAroundDelay = 0.35f;
+        [Tooltip("Duracao (s) do giro da camera para as costas dele.")]
+        public float turnAroundTime = 0.6f;
     }
     // One complete camera configuration.
     [System.Serializable]
@@ -73,6 +82,13 @@ public class CameraZone : MonoBehaviour
     [SerializeField] private float lookAtHeight = 1.4f;
     [SerializeField] private float trackingSpeed = 6f;
     [SerializeField] private ThirdPersonOrbitCamBasic.SideViewPreset preset = new ThirdPersonOrbitCamBasic.SideViewPreset();
+
+    [Header("Alinhar com o caminho")]
+    [Tooltip("LIGADO (camera Follow Player): a camera fica 'no esquadro' com a direcao da RoadBounds onde o personagem esta " +
+             "(de lado ou ao longo dela, o que ficar mais perto do Yaw desta zona), para andar reto apertando uma direcao. " +
+             "Sem RoadBounds com direcao ali, usa o Yaw da zona.")]
+    [SerializeField] private bool alignWithRoad = true;
+    public bool AlignWithRoad => alignWithRoad;
 
     [Header("Lados de entrada (opcional)")]
     [Tooltip("LIGADO: aparecem dois pontos na Scene, um VERDE e um VERMELHO. Entrando mais perto do verde vale a " +
@@ -135,7 +151,7 @@ public class CameraZone : MonoBehaviour
 
     private static bool IsPlayer(Collider other)
     {
-        return other.GetComponentInParent<BasicBehaviour>() != null;
+        return other.GetComponentInParent<PlayerController>() != null;
     }
 
     private void OnTriggerEnter(Collider other)

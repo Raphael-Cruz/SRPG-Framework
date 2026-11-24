@@ -56,7 +56,7 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	// camera zone is entered.
 	private CameraZone stickyZone;
 
-	// Goes up every time the camera view changes (a zone entered or left). MoveBehaviour uses it to keep the walking
+	// Goes up every time the camera view changes (a zone entered or left). PlayerController uses it to keep the walking
 	// direction across a camera cut.
 	public int ViewChangeId { get; private set; }
 
@@ -124,6 +124,9 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	private CameraZone tpZone;
 	private float tpYaw;
 	private float tpEnterUntil;
+	private float tpTargetYaw;       // where the camera turns to (behind the player's back)
+	private float tpYawVelocity;
+	private float tpAgainstFor;      // how long the player has been walking towards the camera
 
 	// Third person: the camera sits close behind the player's back and follows him until the next camera change.
 	private void ThirdPersonUpdate(CameraZone zone)
@@ -142,12 +145,33 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 		if (tpZone != zone)
 		{
 			tpZone = zone;
-			tpYaw = player.eulerAngles.y;
+			tpYaw = tpTargetYaw = player.eulerAngles.y;
+			tpYawVelocity = 0f; tpAgainstFor = 0f;
 			tpEnterUntil = Time.time + t.blendTime;
 		}
 
 		if (tp.rotateWithPlayer)
-			tpYaw = Mathf.MoveTowardsAngle(tpYaw, player.eulerAngles.y, tp.turnSpeed * Time.deltaTime);
+			tpYaw = tpTargetYaw = Mathf.MoveTowardsAngle(tpYaw, player.eulerAngles.y, tp.turnSpeed * Time.deltaTime);
+		else if (tp.turnAroundWithPlayer)
+		{
+			// he turned back and keeps walking towards the camera: the camera swings round to his back again
+			Vector3 move = playerBody != null ? playerBody.linearVelocity : Vector3.zero;
+			move.y = 0f;
+			if (move.magnitude > 1f)
+			{
+				float moveYaw = Mathf.Atan2(move.x, move.z) * Mathf.Rad2Deg;
+				if (Mathf.Abs(Mathf.DeltaAngle(moveYaw, tpTargetYaw)) > tp.turnAroundAngle) tpAgainstFor += Time.deltaTime;
+				else tpAgainstFor = 0f;
+				if (tpAgainstFor >= tp.turnAroundDelay)
+				{
+					tpTargetYaw = moveYaw;
+					tpAgainstFor = 0f;
+					ViewChangeId++;      // the player keeps walking the same way while the key is held
+				}
+			}
+			else tpAgainstFor = 0f;
+			tpYaw = Mathf.SmoothDampAngle(tpYaw, tpTargetYaw, ref tpYawVelocity, Mathf.Max(0.05f, tp.turnAroundTime * 0.35f));
+		}
 
 		float k = 1f - Mathf.Exp(-4f / Mathf.Max(0.05f, t.blendTime) * Time.deltaTime);
 		bool entering = Time.time < tpEnterUntil;
@@ -166,6 +190,29 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 		cam.GetComponent<Camera>().fieldOfView = cFov;
 
 		wasFixed = true; // leaving this view glides back instead of snapping
+	}
+
+	private float lastAlignedYaw = float.NaN;
+
+	// The zone's yaw squared to the road the player is on (RoadBounds direction): the closest of along the road,
+	// side-on, or the other two, to the yaw the zone was designed with.
+	private float AlignedYaw(CameraZone zone, float zoneYaw)
+	{
+		float result = zoneYaw;
+		if (zone != null && zone.AlignWithRoad && RoadBounds.DirectionAt(player.position, out float roadYaw))
+		{
+			float best = float.MaxValue;
+			for (int i = 0; i < 4; i++)
+			{
+				float candidate = roadYaw + 90f * i;
+				float diff = Mathf.Abs(Mathf.DeltaAngle(candidate, zoneYaw));
+				if (diff < best) { best = diff; result = zoneYaw + Mathf.DeltaAngle(zoneYaw, candidate); }
+			}
+		}
+		// a clear turn of the view: the player keeps walking the same way while the key is held
+		if (!float.IsNaN(lastAlignedYaw) && Mathf.Abs(Mathf.DeltaAngle(lastAlignedYaw, result)) > 10f) ViewChangeId++;
+		lastAlignedYaw = result;
+		return result;
 	}
 
 	private void SideViewUpdate()
@@ -198,7 +245,7 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 
 		// Exponential approach: reaches the preset in about blendTime seconds.
 		float k = 1f - Mathf.Exp(-4f / Mathf.Max(0.05f, t.blendTime) * Time.deltaTime);
-		cYaw = Mathf.LerpAngle(cYaw, t.yaw, k);
+		cYaw = Mathf.LerpAngle(cYaw, AlignedYaw(activeZone, t.yaw), k);
 		cPitch = Mathf.Lerp(cPitch, t.pitch, k);
 		cDistance = Mathf.Lerp(cDistance, t.distance, k);
 		cHeight = Mathf.Lerp(cHeight, t.height, k);

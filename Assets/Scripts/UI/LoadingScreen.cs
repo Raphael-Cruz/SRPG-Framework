@@ -144,6 +144,7 @@ public class LoadingScreen : MonoBehaviour
         yield return ShowRoutine();
         var op = SceneManager.LoadSceneAsync(sceneName, mode);
         while (op != null && !op.isDone) yield return null;
+        yield return CompanionScenes.LoadCompanionsOfLoadedScenes();   // e.g. Kirkestrand_Industrial with Kirkestrand
         yield return WaitUntilReady();
         Hide();
     }

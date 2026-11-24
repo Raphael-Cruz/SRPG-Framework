@@ -131,7 +131,7 @@ public class BowWhenPassing : MonoBehaviour
         if (named == null) named = GameObject.Find("Priest");
         if (named != null) return named.transform;
 
-        BasicBehaviour player = FindAnyObjectByType<BasicBehaviour>();
+        PlayerController player = FindAnyObjectByType<PlayerController>();
         return player != null ? player.transform : null;
     }
 

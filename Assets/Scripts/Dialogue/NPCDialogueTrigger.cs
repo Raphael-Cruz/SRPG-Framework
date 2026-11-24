@@ -23,8 +23,16 @@ public class NPCDialogueTrigger : MonoBehaviour
     [SerializeField] private bool showIndicator = true;
     private InteractionIndicator indicator;
 
+    // quests: what this NPC says depending on them (QuestDialogue next to it), and the entry being played
+    private QuestDialogue questDialogue;
+    private QuestDialogue.Entry questEntry;
+
     private void Start()
     {
+        // already talked to in this game session (even if the scene was loaded again)
+        if (WorldMemory.Has(WorldMemory.KeyOf(this, "talked"))) hasTalkedOnce = true;
+        questDialogue = GetComponent<QuestDialogue>();
+        if (questDialogue == null) questDialogue = GetComponentInParent<QuestDialogue>();
         if (!showIndicator) return;
         indicator = GetComponent<InteractionIndicator>();
         if (indicator == null) indicator = gameObject.AddComponent<InteractionIndicator>();
@@ -34,7 +42,7 @@ public class NPCDialogueTrigger : MonoBehaviour
     {
         // the '!' shows while the player can talk to this NPC (in range, not talking, no window open)
         if (indicator != null)
-            indicator.SetVisible(isPlayerInRange && !isTalking && dialogueData != null && !UIFocus.AnyOpen &&
+            indicator.SetVisible(isPlayerInRange && !isTalking && (dialogueData != null || (questDialogue != null && questDialogue.HasSomething)) && !UIFocus.AnyOpen &&
                                  (DialogueManager.Instance == null || !DialogueManager.Instance.IsDialogueActive));
 
         if (cooldownTimer > 0f)
@@ -61,7 +69,7 @@ public class NPCDialogueTrigger : MonoBehaviour
             dirToPlayer.y = 0;
             if (dirToPlayer != Vector3.zero)
             {
-                BasicBehaviour npcBehaviour = GetComponent<BasicBehaviour>();
+                PlayerController npcBehaviour = GetComponent<PlayerController>();
                 if (npcBehaviour != null)
                 {
                     // Se o NPC usa o mesmo sistema de movimento do player
@@ -76,13 +84,32 @@ public class NPCDialogueTrigger : MonoBehaviour
         }
     }
 
+    /// <summary>Starts this NPC's talk now, wherever the player is (e.g. Mads calling the player when the scene starts).</summary>
+    public bool TalkNow()
+    {
+        if (isTalking || DialogueManager.Instance == null || DialogueManager.Instance.IsDialogueActive) return false;
+        if (playerTransform == null)
+        {
+            GameObject p = GameObject.FindWithTag("Player");
+            if (p != null) playerTransform = p.transform;
+        }
+        StartInteraction();
+        return isTalking;
+    }
+
     private void StartInteraction()
     {
-        if (dialogueData == null) return;
+        // a quest gives this NPC something else to say right now
+        questEntry = questDialogue != null ? questDialogue.Current() : null;
+        if (questEntry == null && dialogueData == null) return;
 
         List<DialogueLine> linesToPlay = new List<DialogueLine>();
 
-        if (!hasTalkedOnce && dialogueData.firstTimeLines != null && dialogueData.firstTimeLines.Count > 0)
+        if (questEntry != null)
+        {
+            linesToPlay = questDialogue.LinesOf(questEntry);
+        }
+        else if (!hasTalkedOnce && dialogueData.firstTimeLines != null && dialogueData.firstTimeLines.Count > 0)
         {
             linesToPlay = dialogueData.firstTimeLines;
         }
@@ -107,10 +134,10 @@ public class NPCDialogueTrigger : MonoBehaviour
             dirToNpc.y = 0;
             if (dirToNpc != Vector3.zero)
             {
-                BasicBehaviour basicBehaviour = playerTransform.GetComponent<BasicBehaviour>();
-                if (basicBehaviour != null)
+                PlayerController playerController = playerTransform.GetComponent<PlayerController>();
+                if (playerController != null)
                 {
-                    basicBehaviour.SetLastDirection(dirToNpc);
+                    playerController.SetLastDirection(dirToNpc);
                 }
                 else
                 {
@@ -130,9 +157,23 @@ public class NPCDialogueTrigger : MonoBehaviour
 
     private void OnDialogueEnded()
     {
+        if (questEntry != null)
+        {
+            // a quest talk: the NPC's own first-time talk is not used up by it
+            QuestDialogue.Entry done = questEntry;
+            questEntry = null;
+            questDialogue.Finished(done);
+            isTalking = false;
+            if (!isPlayerInRange) playerTransform = null;
+            cooldownTimer = 1.5f;
+            if (npcAnimator != null) npcAnimator.SetBool("TalkingWithThePlayer", false);
+            return;
+        }
         hasTalkedOnce = true;
+        WorldMemory.Set(WorldMemory.KeyOf(this, "talked"));
         isTalking = false;
         cooldownTimer = 1.5f; // Trava por 1.5 segundos
+        if (!isPlayerInRange) playerTransform = null;
 
         // Desliga a animação para voltar ao idle original
         if (npcAnimator != null)

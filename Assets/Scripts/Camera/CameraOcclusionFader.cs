@@ -122,7 +122,7 @@ public class CameraOcclusionFader : MonoBehaviour
         {
             Collider c = hit.collider;
             if (c == null || c is TerrainCollider) continue;
-            if (c.GetComponentInParent<BasicBehaviour>() != null) continue; // the player
+            if (c.GetComponentInParent<PlayerController>() != null) continue; // the player
 
             Collect(c);
         }

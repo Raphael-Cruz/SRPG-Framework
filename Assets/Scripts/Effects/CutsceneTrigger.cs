@@ -77,7 +77,7 @@ public class CutsceneTrigger : MonoBehaviour
     [Header("Events")]
     public UnityEvent onFinished;
 
-    BasicBehaviour _player;
+    PlayerController _player;
     Camera _cam;
     ThirdPersonOrbitCamBasic _camScript;
     bool _started;
@@ -97,7 +97,7 @@ public class CutsceneTrigger : MonoBehaviour
     void OnTriggerEnter(Collider other)
     {
         if (_started) return;
-        var b = other.GetComponentInParent<BasicBehaviour>();
+        var b = other.GetComponentInParent<PlayerController>();
         if (b == null) return;
         _started = true;
         _player = b;
@@ -306,7 +306,6 @@ public class CutsceneTrigger : MonoBehaviour
     {
         _locked.Clear();
         _locked.Add(_player);
-        foreach (var gb in _player.GetComponents<GenericBehaviour>()) _locked.Add(gb);
         if (_camScript != null) _locked.Add(_camScript);
         foreach (var b in _locked) b.enabled = false;
 

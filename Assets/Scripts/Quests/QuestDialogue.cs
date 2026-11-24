@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// What an NPC says depending on the quests (put it next to its NPCDialogueTrigger). The first entry whose
+/// condition is met replaces the NPC's normal dialogue; when that talk ends, the entry can START the quest or
+/// COMPLETE an objective of it. With no entry matching, the NPC says its normal dialogue.
+/// Each entry plays its First Time Lines the first time, then one of its Random Repeated Lines (if it has any).
+/// </summary>
+public class QuestDialogue : MonoBehaviour
+{
+    public enum Action { None, StartQuest, CompleteObjective }
+
+    [Serializable]
+    public class Entry
+    {
+        [Tooltip("When this entry is used: the quest and its stages (-1 = not started, 0 = first stage... 999 = completed).")]
+        public QuestCondition when = new QuestCondition();
+        public DialogueSequence dialogue;
+        [Tooltip("What finishing this talk does.")]
+        public Action action = Action.None;
+        [Tooltip("Complete Objective: the objective's id. The entry is skipped once that objective is done.")]
+        public string objectiveId;
+    }
+
+    public List<Entry> entries = new List<Entry>();
+
+    /// <summary>The entry to use now (null = the NPC's normal dialogue).</summary>
+    public Entry Current()
+    {
+        foreach (Entry e in entries)
+        {
+            if (e == null || e.dialogue == null || !e.when.Met()) continue;
+            if (e.action == Action.CompleteObjective && QuestLog.IsDone(e.when.quest, e.objectiveId)) continue;
+            return e;
+        }
+        return null;
+    }
+
+    /// <summary>The lines of an entry: its first-time lines the first time, then one random repeated line.</summary>
+    public List<DialogueLine> LinesOf(Entry e)
+    {
+        var lines = new List<DialogueLine>();
+        if (e == null || e.dialogue == null) return lines;
+        string key = WorldMemory.KeyOf(this, "quest:" + entries.IndexOf(e));
+        bool heard = WorldMemory.Has(key);
+        if (!heard && e.dialogue.firstTimeLines != null && e.dialogue.firstTimeLines.Count > 0) lines.AddRange(e.dialogue.firstTimeLines);
+        else if (e.dialogue.randomRepeatedLines != null && e.dialogue.randomRepeatedLines.Count > 0)
+            lines.Add(e.dialogue.randomRepeatedLines[UnityEngine.Random.Range(0, e.dialogue.randomRepeatedLines.Count)]);
+        else if (e.dialogue.firstTimeLines != null) lines.AddRange(e.dialogue.firstTimeLines);
+        return lines;
+    }
+
+    /// <summary>The talk of this entry ended: remember it and do its action.</summary>
+    public void Finished(Entry e)
+    {
+        if (e == null) return;
+        WorldMemory.Set(WorldMemory.KeyOf(this, "quest:" + entries.IndexOf(e)));
+        switch (e.action)
+        {
+            case Action.StartQuest: QuestLog.Start(e.when.quest); break;
+            case Action.CompleteObjective: QuestLog.Complete(e.when.quest, e.objectiveId); break;
+        }
+    }
+
+    /// <summary>The NPC has something to say for a quest right now (its "!" shows even without a normal dialogue).</summary>
+    public bool HasSomething => Current() != null;
+}

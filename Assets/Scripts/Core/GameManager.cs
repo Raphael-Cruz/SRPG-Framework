@@ -25,6 +25,9 @@ public class GameManager : MonoBehaviour
 
     public void GoToBattleScene(string battleSceneName)
     {
+        // from the city (Kirkestrand and its districts): the battle goes ON TOP, the city sleeps and comes back as it was
+        if (ExplorationDistrict.Any) { ExplorationDistrict.GoToBattle(battleSceneName); return; }
+
         // Salva a cena atual antes de mudar
         PreviousSceneName = SceneManager.GetActiveScene().name;
         

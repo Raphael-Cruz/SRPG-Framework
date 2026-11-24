@@ -21,7 +21,7 @@ public class SlideWall : MonoBehaviour
     [SerializeField] private float skin = 0.02f;
 
     private BoxCollider box;
-    private BasicBehaviour player;
+    private PlayerController player;
     private Rigidbody body;
     private float radius;
 
@@ -43,7 +43,7 @@ public class SlideWall : MonoBehaviour
     {
         if (player == null)
         {
-            player = FindObjectOfType<BasicBehaviour>();
+            player = FindObjectOfType<PlayerController>();
             if (player == null) return;
 
             body = player.GetRigidBody;

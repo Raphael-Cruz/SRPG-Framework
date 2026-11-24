@@ -15,6 +15,11 @@ public class BattleTrigger : MonoBehaviour
 
     private bool isPlayerInRange = false;
 
+    private void Start()
+    {
+        if (WorldMemory.Has(WorldMemory.KeyOf(this, "used"))) hasTriggered = true;
+    }
+
     private void Update()
     {
         // Verifica se o jogador está na área, se a batalha ainda não começou, e se ele apertou a tecla E
@@ -48,6 +53,7 @@ public class BattleTrigger : MonoBehaviour
     {
         if (hasTriggered) return;
         hasTriggered = true;
+        WorldMemory.Set(WorldMemory.KeyOf(this, "used"));
 
         Debug.Log("Iniciando Batalha!");
 
