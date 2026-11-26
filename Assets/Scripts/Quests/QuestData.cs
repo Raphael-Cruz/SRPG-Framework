@@ -55,6 +55,15 @@ public class QuestData : ScriptableObject
     /// <summary>The party can be deployed on it right now (active, at or past the deploy stage, with a battle map).</summary>
     public bool CanDeploy => deployable && BattleSceneExists && QuestLog.IsActive(this) && QuestLog.StageOf(this) >= deployFromStage;
 
+    [Header("Interlude (MAIN quests): the main line between this quest and the next one")]
+    [Tooltip("Shown as the main quest in progress (codex, War Room HUD, save slots) once this quest is completed, " +
+             "until the next main quest starts. E.g. 'Two Days Off'. Empty = a general 'prepare for the next mission'.")]
+    public LocalizedText interludeTitle;
+    [Tooltip("E.g. 'Mads gave the party two days of rest. Explore the city and prepare for the next mission.'")]
+    public LocalizedText interludeDescription;
+    [Tooltip("What the player reads as the objectives meanwhile.")]
+    public List<LocalizedText> interludeObjectives = new List<LocalizedText>();
+
     [Header("Rewards (when the last stage is done)")]
     public int rewardGold;
     [ItemSearch] public List<string> rewardItems = new List<string>();

@@ -14,14 +14,22 @@ using UnityEngine.UI;
 ///
 /// The look is the prefab Resources/UI/Codex/SaveDiary (made by Tools > SRPG > UI > Build Save Diary; edit it freely
 /// - parts are found by name: Panel/Header, Panel/Tabs/Save|Load (+Label), Panel/DayBadge/Day, Panel/Slots/Slot01..12
-/// (each: Number, Title, Info, Date, Empty), Panel/Hint, Panel/Close/Label).
+/// (each: Number, Picture/Art, Title, Info, Date, Empty), Panel/Hint, Panel/Close/Label). The slots sit on the open
+/// book (Panel/Book): a filled slot is ink on the page, an empty one a dark plate, the chosen one the lit plate.
 /// </summary>
 public class SaveDiaryUI : MonoBehaviour
 {
     public Sprite slotActive, slotIdle;
+    [Tooltip("The picture in a filled slot (until each save has its own).")]
+    public Sprite slotPicture;
     public Color textFocused = new Color(1f, 0.92f, 0.70f, 1f);
     public Color textIdle = new Color(0.86f, 0.80f, 0.68f, 1f);
     public Color textEmpty = new Color(0.55f, 0.53f, 0.48f, 1f);
+    [Tooltip("A filled slot not chosen: ink on the book's page.")]
+    public Color ink = new Color(0.22f, 0.13f, 0.06f, 1f);
+    public Color inkFaint = new Color(0.36f, 0.25f, 0.14f, 1f);
+    [Tooltip("A filled slot while chosen: the ink wash on the page behind it.")]
+    public Color pageFocus = new Color(0.36f, 0.20f, 0.05f, 0.30f);
     public float fadeSeconds = 0.15f;
 
     static readonly LocalizedText THeader = new LocalizedText("DIARY", "DIÁRIO");
@@ -238,6 +246,8 @@ public class SaveDiaryUI : MonoBehaviour
                 Set(s, "Title", string.IsNullOrEmpty(chapter) ? TNoChapter.Current : chapter);
                 Set(s, "Info", string.Format(TInfo.Current, GameCalendar.Label(d.day), d.leaderName, d.leaderLevel, PlayTime.Format(d.playSeconds)));
                 Set(s, "Date", d.savedAt);
+                var art = s.Find("Picture/Art")?.GetComponent<Image>();
+                if (art != null) { art.sprite = slotPicture; art.enabled = slotPicture != null; }
             }
             else Set(s, "Empty", TEmpty.Current);
         }
@@ -251,16 +261,25 @@ public class SaveDiaryUI : MonoBehaviour
             Transform s = _slots[i];
             if (s == null) continue;
             bool focus = !_onClose && i == _sel;
-            var img = s.GetComponent<Image>(); if (img != null) img.sprite = focus ? slotActive : slotIdle;
             bool has = SaveSystem.Exists(i);
-            // loading an empty slot is not possible: it stays dim in LOAD
-            float alpha = !_saveMode && !has ? 0.5f : 1f;
-            if (img != null) img.color = new Color(1f, 1f, 1f, alpha);
-            foreach (string part in new[] { "Number", "Title" })
+            // chosen: the lit plate; a filled slot: ink on the page; an empty one: a dark plate
+            // (loading an empty slot is not possible: it stays dim in LOAD)
+            // a filled slot stays ink on the page (chosen: a darker wash behind it); an empty one is a plate
+            bool onPage = has;
+            var img = s.GetComponent<Image>();
+            if (img != null)
             {
-                var t = s.Find(part)?.GetComponent<TMP_Text>();
-                if (t != null) t.color = has ? (focus ? textFocused : textIdle) : textEmpty;
+                img.sprite = onPage ? null : (focus ? slotActive : slotIdle);
+                img.color = onPage ? (focus ? pageFocus : Color.clear) : new Color(1f, 1f, 1f, !_saveMode && !has ? 0.5f : 1f);
             }
+            var num = s.Find("Number")?.GetComponent<TMP_Text>();
+            Color main = onPage ? ink : textEmpty;
+            Color soft = onPage ? inkFaint : textEmpty;
+            foreach (string part in new[] { "Number", "Title" }) { var t = s.Find(part)?.GetComponent<TMP_Text>(); if (t != null) t.color = main; }
+            foreach (string part in new[] { "Info", "Date" }) { var t = s.Find(part)?.GetComponent<TMP_Text>(); if (t != null) t.color = soft; }
+            if (num != null) num.color = focus ? ink : inkFaint;   // the number is written on the page, left of the slot
+            var empty = s.Find("Empty")?.GetComponent<TMP_Text>(); if (empty != null) empty.color = focus ? textFocused : textEmpty;
+            var pic = s.Find("Picture"); if (pic != null) pic.gameObject.SetActive(has);
         }
         if (_closeImage != null) _closeImage.sprite = _onClose ? slotActive : slotIdle;
         if (_closeLabel != null) _closeLabel.color = _onClose ? textFocused : textIdle;

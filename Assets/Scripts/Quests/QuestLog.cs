@@ -224,6 +224,38 @@ public static class QuestLog
         Changed?.Invoke(q);
     }
 
+    // ------------------------------------------------------------------ the main line between two main quests
+
+    static readonly LocalizedText TInterlude = new LocalizedText("Preparations", "Preparativos");
+    static readonly LocalizedText TInterludeText = new LocalizedText("Explore the city and prepare the party for the next mission.", "Explore a cidade e prepare o grupo para a próxima missão.");
+    static readonly LocalizedText TInterludeObjective = new LocalizedText("Prepare for the next mission.", "Prepare-se para a próxima missão.");
+
+    /// <summary>The main line never stops: while NO main quest is in progress, the main quest completed last shows
+    /// its interlude ("Two Days Off"...) as the main quest in progress. Null = a main quest is active (or none done yet).</summary>
+    public static QuestData InterludeOf()
+    {
+        QuestData last = null; int lastDay = int.MinValue;
+        foreach (var kv in _known)
+        {
+            QuestData q = kv.Value;
+            if (q.kind != QuestKind.Main) continue;
+            if (IsActive(q)) return null;
+            Progress p = _quests[kv.Key];
+            if (p.stage == QuestCondition.Completed && p.stageDay >= lastDay) { last = q; lastDay = p.stageDay; }
+        }
+        return last;
+    }
+
+    public static string InterludeTitle(QuestData q) => !string.IsNullOrEmpty(q.interludeTitle.Current) ? q.interludeTitle.Current : TInterlude.Current;
+    public static string InterludeDescription(QuestData q) => !string.IsNullOrEmpty(q.interludeDescription.Current) ? q.interludeDescription.Current : TInterludeText.Current;
+    public static List<string> InterludeObjectives(QuestData q)
+    {
+        var list = new List<string>();
+        if (q.interludeObjectives != null) foreach (var o in q.interludeObjectives) if (!string.IsNullOrEmpty(o.Current)) list.Add(o.Current);
+        if (list.Count == 0) list.Add(TInterludeObjective.Current);
+        return list;
+    }
+
     /// <summary>A message for the player that is not about one quest (e.g. "you were away for 2 days").</summary>
     public static void Notify(string header, string text) => Message?.Invoke(header, text);
 

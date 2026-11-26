@@ -40,6 +40,7 @@ public static class SaveSystem
         public List<string> memory = new List<string>();
         public int gold; public bool goldSet;
         public List<PartyInventory.Entry> inventory = new List<PartyInventory.Entry>();
+        public List<PartyInventory.Entry> chest = new List<PartyInventory.Entry>();
         public List<PartyEquipment.SavedSlot> equipment = new List<PartyEquipment.SavedSlot>();
         public List<UnitSave> units = new List<UnitSave>();
     }
@@ -90,12 +91,22 @@ public static class SaveSystem
             equipment = PartyEquipment.Export(),
         };
         foreach (var e in PartyInventory.Items) d.inventory.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
+        foreach (var e in PartyStorage.Items) d.chest.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
         foreach (UnitData u in GameDatabase.Party) if (u != null) d.units.Add(new UnitSave { unit = u.name, level = u.Level, exp = u.Exp });
 
         QuestData chapter = null;
         foreach (QuestData q in GameDatabase.Quests) if (q != null && q.kind == QuestKind.Main && QuestLog.IsActive(q)) { chapter = q; break; }
         if (chapter == null) foreach (QuestData q in GameDatabase.Quests) if (q != null && q.kind == QuestKind.Main && QuestLog.IsAvailable(q)) { chapter = q; break; }
         if (chapter != null) { d.chapterEn = chapter.title.en; d.chapterPt = chapter.title.pt; }
+        else
+        {
+            QuestData interlude = QuestLog.InterludeOf();   // between two main quests
+            if (interlude != null)
+            {
+                d.chapterEn = !string.IsNullOrEmpty(interlude.interludeTitle.en) ? interlude.interludeTitle.en : "Preparations";
+                d.chapterPt = !string.IsNullOrEmpty(interlude.interludeTitle.pt) ? interlude.interludeTitle.pt : "Preparativos";
+            }
+        }
         foreach (UnitData u in GameDatabase.Party) if (u != null && (u.IsLeader || u.IsMainCharacter)) { d.leaderName = u.UnitName; d.leaderLevel = u.Level; break; }
 
         try
@@ -165,6 +176,7 @@ public static class SaveSystem
         QuestLog.Import(d.quests);
         if (d.goldSet) PlayerWallet.Set(d.gold);
         PartyInventory.ReplaceAll(d.inventory);
+        PartyStorage.ReplaceAll(d.chest);
         foreach (UnitSave u in d.units) { UnitData data = GameDatabase.Unit(u.unit); if (data != null) UnitProgress.Set(data, u.level, u.exp); }
         PartyEquipment.Import(d.equipment, GameDatabase.Unit);
         PlayTime.Seconds = d.playSeconds;

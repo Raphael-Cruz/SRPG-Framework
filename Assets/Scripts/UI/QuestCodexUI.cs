@@ -77,6 +77,8 @@ public class QuestCodexUI : MonoBehaviour
     static readonly LocalizedText TDays = new LocalizedText("{0} days", "{0} dias");
     static readonly LocalizedText TDeployYes = new LocalizedText("Deploy", "Partir");
     static readonly LocalizedText TDeployNo = new LocalizedText("Not now", "Agora não");
+    static readonly LocalizedText THintMenuKeys = new LocalizedText("[W/S] Choose   [1-4] Tabs   [Z/C] Menu   [Q] Back", "[W/S] Escolher   [1-4] Abas   [Z/C] Menu   [Q] Voltar");
+    static readonly LocalizedText THintMenuPad = new LocalizedText("[D-Pad] Choose   [LT/RT] Tabs   [LB/RB] Menu   [B] Back", "[D-Pad] Escolher   [LT/RT] Abas   [LB/RB] Menu   [B] Voltar");
 
     static QuestCodexUI _inst;
     static int _closedFrame = -10;
@@ -95,7 +97,9 @@ public class QuestCodexUI : MonoBehaviour
     readonly (string name, LocalizedText text)[] _tabs = { ("All", TAll), ("Main", TMainTab), ("Side", TSideTab), ("Done", TDoneTab) };
     List<QuestData> _quests = new List<QuestData>();
     int _tab, _selected, _openFrame;
-    bool _open, _padHint, _allowDeploy;
+    bool _open, _padHint, _allowDeploy, _menuMode;
+    System.Action<int> _onMenuTab;
+    System.Action _onBack;
     Focus _focus = Focus.List;
 
     public static bool IsOpen => _inst != null && _inst._open;
@@ -117,7 +121,19 @@ public class QuestCodexUI : MonoBehaviour
             _inst.Bind();
         }
         _inst._allowDeploy = allowDeploy;
+        _inst._menuMode = false; _inst._onMenuTab = null; _inst._onBack = null;
         _inst.Show(string.IsNullOrEmpty(title) ? TPlanning.Current : title);
+    }
+
+    /// <summary>The in-game menu's CODEX page (read only). LB/RB (keys Z/C) belong to the MENU there: they call
+    /// onMenuTab(-1 / +1) after the codex closes; its own tabs move to LT/RT (keys 1-4). Back / CLOSE close the codex
+    /// and call onBack (the menu closes too).</summary>
+    public static void OpenFromMenu(string title, System.Action<int> onMenuTab, System.Action onBack)
+    {
+        Open(title, false);
+        if (_inst == null) return;
+        _inst._menuMode = true; _inst._onMenuTab = onMenuTab; _inst._onBack = onBack;
+        if (_inst._hint != null) _inst._hint.text = _inst._padHint ? THintMenuPad.Current : THintMenuKeys.Current;
     }
 
     public static void Close() { if (_inst != null) _inst.Hide(); }
@@ -159,7 +175,7 @@ public class QuestCodexUI : MonoBehaviour
         _closeButton = Part<Button>("Panel/Close");
         if (_closeButton != null)
         {
-            _closeButton.onClick.AddListener(Hide);
+            _closeButton.onClick.AddListener(CloseClicked);
             _closeLabel = _closeButton.GetComponentInChildren<TMP_Text>();
             _closeImage = _closeButton.GetComponent<Image>();
             OnHover(_closeButton, Focus.Close);
@@ -202,12 +218,21 @@ public class QuestCodexUI : MonoBehaviour
         StopAllCoroutines(); StartCoroutine(Fade(1f));
     }
 
-    void Hide()
+    void CloseClicked()
+    {
+        var back = _menuMode ? _onBack : null;
+        Hide();
+        back?.Invoke();
+    }
+
+    void Hide() => Hide(false);
+
+    void Hide(bool quiet)
     {
         if (!_open) return;
         _open = false; _closedFrame = Time.frameCount;
         UIFocus.Pop(this);
-        UiSounds.Cancel();
+        if (!quiet) UiSounds.Cancel();
         if (_group != null) { _group.blocksRaycasts = false; _group.interactable = false; }
         StopAllCoroutines(); StartCoroutine(Fade(0f));
     }
@@ -216,12 +241,41 @@ public class QuestCodexUI : MonoBehaviour
     {
         if (!_open || Time.frameCount == _openFrame) return;
         if (ConfirmPopupUI.IsOpen) return;                    // "Deploy?" is being asked: it has the keys
-        if (GameInput.TakeBack()) { Hide(); return; }
+        if (GameInput.TakeBack()) { CloseClicked(); return; }
 
         Keyboard kb = Keyboard.current; Gamepad pad = Gamepad.current;
+        if (_menuMode)
+        {
+            // LB / RB (Z / C): the menu's tabs
+            bool menuPrev = (kb != null && kb.zKey.wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
+            bool menuNext = (kb != null && kb.cKey.wasPressedThisFrame) || (pad != null && pad.rightShoulder.wasPressedThisFrame);
+            if (menuPrev || menuNext)
+            {
+                var cb = _onMenuTab;
+                Hide(true);
+                UiSounds.UpDown();
+                cb?.Invoke(menuNext ? 1 : -1);
+                return;
+            }
+            // LT / RT (1-4): the codex's own tabs
+            int to = -1;
+            if (pad != null && pad.leftTrigger.wasPressedThisFrame) to = (_tab - 1 + _tabs.Length) % _tabs.Length;
+            if (pad != null && pad.rightTrigger.wasPressedThisFrame) to = (_tab + 1) % _tabs.Length;
+            if (kb != null)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) to = 0;
+                if (kb.digit2Key.wasPressedThisFrame) to = 1;
+                if (kb.digit3Key.wasPressedThisFrame) to = 2;
+                if (kb.digit4Key.wasPressedThisFrame) to = 3;
+            }
+            if (to >= 0 && to < _tabs.Length && to != _tab) { SetTab(to); UiSounds.UpDown(); return; }
+        }
+        else
+        {
         bool prevTab = (kb != null && previousTabKey != Key.None && kb[previousTabKey].wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
         bool nextTab = (kb != null && nextTabKey != Key.None && kb[nextTabKey].wasPressedThisFrame) || (pad != null && pad.rightShoulder.wasPressedThisFrame);
         if (prevTab || nextTab) { SetTab((_tab + (nextTab ? 1 : -1) + _tabs.Length) % _tabs.Length); UiSounds.UpDown(); return; }
+        }
 
         int h = GameInput.MenuHorizontal;
         if (h != 0)
@@ -237,7 +291,7 @@ public class QuestCodexUI : MonoBehaviour
         if (v != 0 && _focus == Focus.List && _quests.Count > 0) { Select(Mathf.Clamp(_selected + v, 0, _quests.Count - 1)); UiSounds.UpDown(); }
         if (_focus != Focus.List && GameInput.TakeConfirm())
         {
-            if (_focus == Focus.Close) Hide(); else AskDeploy();
+            if (_focus == Focus.Close) CloseClicked(); else AskDeploy();
         }
     }
 
@@ -275,7 +329,7 @@ public class QuestCodexUI : MonoBehaviour
     }
 
     QuestData SelectedQuest => _selected >= 0 && _selected < _quests.Count ? _quests[_selected] : null;
-    bool CanDeploySelected => _allowDeploy && SelectedQuest != null && SelectedQuest.CanDeploy;
+    bool CanDeploySelected => _allowDeploy && SelectedQuest != null && !IsInterlude(_selected) && SelectedQuest.CanDeploy;
 
     void PaintButtons()
     {
@@ -339,6 +393,10 @@ public class QuestCodexUI : MonoBehaviour
         foreach (var r in _rows) if (r != null) { r.SetActive(false); Destroy(r); }
         _rows.Clear();
         _quests = QuestLog.All().FindAll(InTab);
+        // between two main quests the main line goes on: its interlude ("prepare for the next mission") on top
+        _interludeIndex = -1;
+        QuestData interlude = _tab <= 1 ? QuestLog.InterludeOf() : null;
+        if (interlude != null) { _quests.Insert(0, interlude); _interludeIndex = 0; }
         if (_empty != null) { _empty.gameObject.SetActive(_quests.Count == 0); _empty.text = TEmpty.Current; }
         if (_detail != null) _detail.SetActive(_quests.Count > 0);
         if (_rowTemplate == null) return;
@@ -357,7 +415,10 @@ public class QuestCodexUI : MonoBehaviour
     string StateText(QuestData q) => QuestLog.IsCompleted(q) ? TDone.Current : QuestLog.IsFailed(q) ? TFailed.Current
         : QuestLog.IsExpired(q) ? TExpired.Current : QuestLog.IsAvailable(q) ? TAvailable.Current : TActive.Current;
 
-    void PaintRow(GameObject row, QuestData q, bool selected, bool dim = false)
+    int _interludeIndex = -1;
+    bool IsInterlude(int i) => i >= 0 && i == _interludeIndex;
+
+    void PaintRow(GameObject row, QuestData q, bool selected, bool dim = false, bool interlude = false)
     {
         var img = row.GetComponent<Image>(); if (img != null) { img.sprite = selected ? rowActive : rowIdle; img.color = selected && dim ? new Color(1f, 1f, 1f, 0.6f) : Color.white; }
         var diamond = row.transform.Find("Diamond"); if (diamond != null) diamond.gameObject.SetActive(selected);
@@ -365,20 +426,20 @@ public class QuestCodexUI : MonoBehaviour
         var state = row.transform.Find("State")?.GetComponent<TMP_Text>();
         if (title != null)
         {
-            title.text = q.title.Current;
+            title.text = interlude ? QuestLog.InterludeTitle(q) : q.title.Current;
             title.color = selected ? titleActive : titleIdle;
             title.alignment = selected ? TextAlignmentOptions.BottomLeft : TextAlignmentOptions.Center;
             var rt = title.rectTransform;
             rt.anchorMin = new Vector2(0f, selected ? 0.5f : 0f); rt.anchorMax = new Vector2(1f, 1f);
             rt.offsetMin = new Vector2(selected ? 96f : 64f, 0f); rt.offsetMax = new Vector2(-64f, selected ? -14f : 0f);
         }
-        if (state != null) { state.gameObject.SetActive(selected); state.text = StateText(q); state.color = stateColor; }
+        if (state != null) { state.gameObject.SetActive(selected); state.text = interlude ? TActive.Current : StateText(q); state.color = stateColor; }
     }
 
     void Select(int index)
     {
         _selected = index;
-        for (int i = 0; i < _rows.Count; i++) PaintRow(_rows[i], _quests[i], i == index, _focus != Focus.List);
+        for (int i = 0; i < _rows.Count; i++) PaintRow(_rows[i], _quests[i], i == index, _focus != Focus.List, IsInterlude(i));
         if (_focus == Focus.Deploy && !CanDeploySelected) _focus = Focus.List;
         PaintButtons();
         foreach (var g in _spawned) if (g != null) { g.SetActive(false); Destroy(g); }
@@ -386,6 +447,7 @@ public class QuestCodexUI : MonoBehaviour
         if (index < 0 || index >= _quests.Count) return;
         QuestData q = _quests[index];
         KeepVisible(index);
+        if (IsInterlude(index)) { ShowInterlude(q); return; }
 
         if (_title != null) _title.text = q.title.Current;
         if (_status != null)
@@ -422,6 +484,26 @@ public class QuestCodexUI : MonoBehaviour
         }
         if (_rewardsHeader != null) _rewardsHeader.gameObject.SetActive(count > 0);
         Transform line2 = Find("Panel/Detail/RewardsLine"); if (line2 != null) line2.gameObject.SetActive(count > 0);
+    }
+
+    // the main line between two missions: the interlude of the main quest completed last
+    void ShowInterlude(QuestData q)
+    {
+        if (_title != null) _title.text = QuestLog.InterludeTitle(q);
+        if (_status != null) _status.text = TMain.Current + " · " + TActive.Current;
+        if (_description != null) _description.text = QuestLog.InterludeDescription(q);
+        var objectives = QuestLog.InterludeObjectives(q);
+        if (_objHeader != null) _objHeader.gameObject.SetActive(objectives.Count > 0);
+        if (_objTemplate != null)
+            foreach (string o in objectives)
+            {
+                GameObject line = Instantiate(_objTemplate, _objectives);
+                line.SetActive(true); _spawned.Add(line);
+                var pin = line.transform.Find("Pin")?.GetComponent<Image>(); if (pin != null) pin.sprite = pinOpen;
+                var t = line.transform.Find("Text")?.GetComponent<TMP_Text>(); if (t != null) t.text = o;
+            }
+        if (_rewardsHeader != null) _rewardsHeader.gameObject.SetActive(false);
+        Transform rl = Find("Panel/Detail/RewardsLine"); if (rl != null) rl.gameObject.SetActive(false);
     }
 
     // ------------------------------------------------------------------ scrolling

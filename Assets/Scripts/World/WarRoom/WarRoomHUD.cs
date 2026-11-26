@@ -128,7 +128,15 @@ public class WarRoomHUD : MonoBehaviour
             if (!QuestLog.IsActive(q)) continue;
             if (pick == null || (q.kind == QuestKind.Main && pick.kind != QuestKind.Main)) pick = q;
         }
-        if (pick == null) return TNoObjective.Current;
+        if (pick == null)
+        {
+            // between two main quests: the main line's interlude
+            QuestData interlude = QuestLog.InterludeOf();
+            if (interlude == null) return TNoObjective.Current;
+            var ib = new StringBuilder();
+            foreach (string o in QuestLog.InterludeObjectives(interlude)) ib.AppendLine("•  " + o);
+            return ib.ToString().TrimEnd();
+        }
         var sb = new StringBuilder();
         foreach (var (o, done) in QuestLog.CurrentObjectives(pick))
             sb.AppendLine(done ? "<color=#8FA07A><s>" + o.text.Current + "</s></color>" : "•  " + o.text.Current);

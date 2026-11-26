@@ -65,7 +65,14 @@ namespace InGameMenu.UI
         {
             if (QuestCodexUI.IsOpen || QuestCodexUI.JustClosed) return;      // the codex is on top: it has the keys
             Keyboard kb = Keyboard.current; Gamepad pad = Gamepad.current;
-            if (_open && codexKey != Key.None && kb != null && kb[codexKey].wasPressedThisFrame) { OpenCodex(); return; }
+            if (_open && manager != null) ApplyUsableTabs();                // (the menu manager's own Start switches every tab on)
+            if (_open && Time.frameCount != _openFrame && (_popup == null || !_popup.IsOpen))
+            {
+                // LB / RB (keys Z / C): the menu's tabs
+                bool prev = (kb != null && kb.zKey.wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
+                bool next = (kb != null && kb.cKey.wasPressedThisFrame) || (pad != null && pad.rightShoulder.wasPressedThisFrame);
+                if (prev || next) { SwitchTab(next ? 1 : -1); return; }
+            }
             bool toggle = (kb != null && ((openKey != Key.None && kb[openKey].wasPressedThisFrame) ||
                                           (altOpenKey != Key.None && kb[altOpenKey].wasPressedThisFrame)))
                           || (pad != null && pad.startButton.wasPressedThisFrame);
@@ -265,9 +272,10 @@ namespace InGameMenu.UI
 
             if (manager != null)
             {
+                manager.lockedTabIndex = -1;
+                ApplyUsableTabs();
                 int tab = manager.FindTab(onlyTab);
-                if (tab >= 0) { manager.lockedTabIndex = tab; manager.ApplyTabLock(); }
-                HookCodexTab();
+                if (tab >= 0) manager.SelectTab(tab);
             }
             _openFrame = Time.frameCount;
             RefreshSquad();
@@ -439,35 +447,65 @@ namespace InGameMenu.UI
             return _popup;
         }
 
-        // ------------------------------------------------------------------ codex
-        // The CODEX tab opens the quest codex (the same window as the War Room's planning table) over the menu;
-        // closing it comes back to the menu. Key: C while the menu is open.
+        // ------------------------------------------------------------------ tabs and the codex
+        // The menu's tabs: the ones in Usable Tabs can be chosen (click, or LB / RB = keys Z / C); the others stay
+        // off until they exist. The CODEX tab shows the quest codex (the same window as the War Room's planning table,
+        // read only); from there LB / RB go on to the next tab, Back closes the menu.
 
-        [Header("Codex")]
-        [Tooltip("Name of the tab that opens the quest codex.")]
+        [Header("Tabs")]
+        [Tooltip("The tabs that can be used (by name, as in the menu manager). The others are switched off.")]
+        public List<string> usableTabs = new List<string> { "INVENTORY", "CODEX" };
+        [Tooltip("Name of the tab that shows the quest codex.")]
         public string codexTab = "CODEX";
-        public Key codexKey = Key.C;
         static readonly LocalizedText CodexTitle = new LocalizedText("QUESTS", "MISSÕES");
         Button _codexButton;
 
-        void HookCodexTab()
+        bool Usable(int i) => manager != null && i >= 0 && i < manager.tabs.Count && usableTabs.Exists(n => string.Equals(n, manager.tabs[i].tabName, System.StringComparison.OrdinalIgnoreCase));
+
+        void ApplyUsableTabs()
         {
-            int i = manager != null ? manager.FindTab(codexTab) : -1;
-            if (i < 0 || manager.tabs[i].tabButton == null) return;
-            if (_codexButton != manager.tabs[i].tabButton)
+            for (int i = 0; i < manager.tabs.Count; i++)
+                if (manager.tabs[i].tabButton != null) manager.tabs[i].tabButton.interactable = Usable(i);
+            int c = manager.FindTab(codexTab);
+            if (c >= 0 && manager.tabs[c].tabButton != null && _codexButton != manager.tabs[c].tabButton)
             {
-                _codexButton = manager.tabs[i].tabButton;
+                _codexButton = manager.tabs[c].tabButton;
                 _codexButton.onClick.AddListener(OpenCodex);
             }
-            _codexButton.interactable = true;   // the tab lock keeps the other tabs off, not this one
+        }
+
+        // the next usable tab to the left (-1) or right (+1) of tab "from", round the bar
+        int NextTab(int from, int dir)
+        {
+            int n = manager.tabs.Count;
+            for (int k = 1; k <= n; k++) { int i = ((from + dir * k) % n + n) % n; if (Usable(i)) return i; }
+            return from;
+        }
+
+        void SwitchTab(int dir)
+        {
+            if (manager == null) return;
+            int now = manager.FindTab(onlyTab);
+            for (int i = 0; i < manager.tabs.Count; i++) if (manager.tabs[i].panelRoot != null && manager.tabs[i].panelRoot.activeSelf) now = i;
+            GoToTab(NextTab(now, dir));
+        }
+
+        void GoToTab(int i)
+        {
+            if (manager == null || i < 0) return;
+            UiSounds.UpDown();
+            if (i == manager.FindTab(codexTab)) { OpenCodex(); return; }
+            manager.SelectTab(i);
+            UpdateFocusVisual();
         }
 
         public void OpenCodex()
         {
             if (!_open || QuestCodexUI.IsOpen) return;
             if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
-            UiSounds.Confirm();
-            QuestCodexUI.Open(CodexTitle.Current);
+            int c = manager != null ? manager.FindTab(codexTab) : -1;
+            if (c >= 0) manager.SelectTab(c);
+            QuestCodexUI.OpenFromMenu(CodexTitle.Current, dir => GoToTab(NextTab(c, dir)), Close);
         }
 
         void OnCancel()

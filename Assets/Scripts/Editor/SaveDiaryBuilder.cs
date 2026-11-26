@@ -84,6 +84,88 @@ public static class SaveDiaryBuilder
         Debug.Log("[SaveDiaryBuilder] " + PrefabPath + " built.");
     }
 
+    // ------------------------------------------------------------------ the open book
+
+    const string BookPath = "Assets/Resources/UI/Codex/book.png";
+
+    /// <summary>
+    /// Puts the 12 slots on the open book (book.png) inside the existing diary prefab: the book in the frame, six slots
+    /// on each page, each slot with its number, a picture (SaveDiaryUI.slotPicture), the title, the date and the info line.
+    /// Everything else in the prefab (frame, header, tabs, day medal, hint, CLOSE) is left as it is.
+    /// </summary>
+    [MenuItem("Tools/SRPG/UI/Save Diary - Book Layout")]
+    public static void BookLayout()
+    {
+        var imp = (TextureImporter)AssetImporter.GetAtPath(BookPath);
+        if (imp == null) { Debug.LogError("[SaveDiaryBuilder] " + BookPath + " is missing."); return; }
+        if (imp.textureType != TextureImporterType.Sprite)
+        {
+            imp.textureType = TextureImporterType.Sprite; imp.spriteImportMode = SpriteImportMode.Single;
+            imp.alphaIsTransparency = true; imp.mipmapEnabled = false; imp.maxTextureSize = 2048;
+            imp.SaveAndReimport();
+        }
+        Sprite book = AssetDatabase.LoadAssetAtPath<Sprite>(BookPath);
+
+        GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        try
+        {
+            Transform panel = root.transform.Find("Panel");
+
+            // the book, behind the slots
+            Transform bt = panel.Find("Book");
+            var bookRect = bt != null ? (RectTransform)bt : new GameObject("Book", typeof(RectTransform)).GetComponent<RectTransform>();
+            bookRect.SetParent(panel, false);
+            Box(bookRect, 264, 168, 847, 484);
+            var bookImg = bookRect.GetComponent<Image>();
+            if (bookImg == null) bookImg = bookRect.gameObject.AddComponent<Image>();
+            bookImg.sprite = book; bookImg.raycastTarget = false; bookImg.color = Color.white;
+            Transform slotsT = panel.Find("Slots");
+            if (bookRect.GetSiblingIndex() > slotsT.GetSiblingIndex()) bookRect.SetSiblingIndex(slotsT.GetSiblingIndex());   // behind the slots
+
+            // six slots on each page
+            var slots = (RectTransform)slotsT;
+            Box(slots, 358, 216, 662, 376);
+            for (int i = 0; i < SaveSystem.SlotCount; i++)
+            {
+                var s = (RectTransform)slots.Find("Slot" + (i + 1).ToString("00"));
+                if (s == null) continue;
+                Box(s, (i % 2) * 358 + 30, (i / 2) * 63, 274, 58);
+                var img = s.GetComponent<Image>(); if (img != null) img.pixelsPerUnitMultiplier = 3.4f;
+
+                Place(s, "Number", -32, 0, 30, 58, 18f, FontStyles.Bold, TextAlignmentOptions.Center);
+                // the picture: a dark frame, the art inside
+                var pic = (RectTransform)s.Find("Picture");
+                if (pic == null)
+                {
+                    pic = new GameObject("Picture", typeof(RectTransform)).GetComponent<RectTransform>(); pic.SetParent(s, false);
+                    var frame = pic.gameObject.AddComponent<Image>(); frame.color = new Color(0.17f, 0.11f, 0.06f, 1f); frame.raycastTarget = false;
+                    var art = new GameObject("Art", typeof(RectTransform)).GetComponent<RectTransform>(); art.SetParent(pic, false);
+                    art.anchorMin = Vector2.zero; art.anchorMax = Vector2.one; art.offsetMin = new Vector2(2, 2); art.offsetMax = new Vector2(-2, -2);
+                    var ai = art.gameObject.AddComponent<Image>(); ai.preserveAspect = true; ai.raycastTarget = false; ai.enabled = false;
+                }
+                Box(pic, 6, 6, 62, 46);
+                pic.SetSiblingIndex(s.Find("Number").GetSiblingIndex() + 1);
+                Place(s, "Title", 76, 3, 118, 29, 21f, FontStyles.Italic | FontStyles.Bold, TextAlignmentOptions.BottomLeft);
+                Place(s, "Date", 194, 6, 74, 20, 12f, FontStyles.Normal, TextAlignmentOptions.TopRight);
+                Place(s, "Info", 76, 33, 192, 21, 13f, FontStyles.Normal, TextAlignmentOptions.TopLeft);
+                Place(s, "Empty", 20, 6, 234, 46, 17f, FontStyles.Italic, TextAlignmentOptions.Center);
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+        Debug.Log("[SaveDiaryBuilder] The diary's slots are on the open book.");
+    }
+
+    static void Place(RectTransform slot, string part, float x, float y, float w, float h, float size, FontStyles style, TextAlignmentOptions align)
+    {
+        var t = slot.Find(part)?.GetComponent<TMP_Text>();
+        if (t == null) return;
+        Box(t.rectTransform, x, y, w, h);
+        t.fontStyle = style; t.alignment = align;
+        t.enableAutoSizing = true; t.fontSizeMax = size; t.fontSizeMin = Mathf.Min(8f, size); t.fontSize = size;
+        t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Ellipsis;
+    }
+
     static void Box(RectTransform r, float x, float y, float w, float h)
     {
         r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 1f);

@@ -22,9 +22,12 @@ public class InteractPrompt : MonoBehaviour
     [Tooltip("How much it bobs up and down (m) while lit.")]
     public float bobHeight = 0.04f;
     public float bobSpeed = 2.4f;
+    [Tooltip("The plate's art while usable / while not (codex button_active / button_desactived). Empty = leave the plate as it is.")]
+    public Sprite plateActive, plateIdle;
 
     CanvasGroup _group;
     TMP_Text _label, _key;
+    UnityEngine.UI.Image _plate;
     GameObject _keyBox;
     bool _active, _hidden;
     float _alpha = -1f, _baseY;
@@ -36,6 +39,7 @@ public class InteractPrompt : MonoBehaviour
         _keyBox = k != null ? k.gameObject : null;
         _key = Find("Key/Letter")?.GetComponent<TMP_Text>();
         _label = Find("Label")?.GetComponent<TMP_Text>();
+        _plate = Find("Plate")?.GetComponent<UnityEngine.UI.Image>();
         _baseY = transform.localPosition.y;
         Refresh();
     }
@@ -71,6 +75,8 @@ public class InteractPrompt : MonoBehaviour
         _alpha = Mathf.MoveTowards(_alpha, target, fadeTime > 0f ? Time.unscaledDeltaTime / fadeTime : 1f);
         if (_group != null) _group.alpha = _alpha;
         if (_keyBox != null && _keyBox.activeSelf != _active) _keyBox.SetActive(_active);   // the key only when usable
+        Sprite plate = _active ? plateActive : plateIdle;
+        if (_plate != null && plate != null && _plate.sprite != plate) _plate.sprite = plate;
 
         Vector3 p = transform.localPosition;
         p.y = _baseY + (_active ? Mathf.Sin(Time.time * bobSpeed) * bobHeight : 0f);

@@ -15,6 +15,10 @@ public class ConfirmPopupUI : MonoBehaviour
     public float fadeSeconds = 0.15f;
     public Color selectedColor = new Color(0.86f, 0.70f, 0.38f, 0.35f);
     public Color idleColor = new Color(1f, 1f, 1f, 0.06f);
+    [Tooltip("The buttons' art (codex button_active / button_desactived). Empty = the plain tinted boxes above.")]
+    public Sprite selectedSprite, idleSprite;
+    public Color labelSelected = new Color(1f, 0.92f, 0.70f, 1f);
+    public Color labelIdle = new Color(0.70f, 0.64f, 0.54f, 1f);
 
     static ConfirmPopupUI _inst;
     static readonly LocalizedText DefYes = new LocalizedText("Yes", "Sim");
@@ -81,8 +85,19 @@ public class ConfirmPopupUI : MonoBehaviour
 
     void Paint()
     {
-        if (_yesBg != null) _yesBg.color = _selected == 0 ? selectedColor : idleColor;
-        if (_noBg != null) _noBg.color = _selected == 1 ? selectedColor : idleColor;
+        PaintButton(_yesBg, _yesLabel, _selected == 0);
+        PaintButton(_noBg, _noLabel, _selected == 1);
+    }
+
+    void PaintButton(Image bg, TMP_Text label, bool on)
+    {
+        bool art = selectedSprite != null && idleSprite != null;
+        if (bg != null)
+        {
+            if (art) { bg.sprite = on ? selectedSprite : idleSprite; bg.color = Color.white; }
+            else bg.color = on ? selectedColor : idleColor;
+        }
+        if (label != null && art) label.color = on ? labelSelected : labelIdle;
     }
 
     void Choose(bool yes)

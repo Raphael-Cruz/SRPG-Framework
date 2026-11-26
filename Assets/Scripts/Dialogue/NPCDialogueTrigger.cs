@@ -42,7 +42,7 @@ public class NPCDialogueTrigger : MonoBehaviour
     {
         // the '!' shows while the player can talk to this NPC (in range, not talking, no window open)
         if (indicator != null)
-            indicator.SetVisible(isPlayerInRange && !isTalking && (dialogueData != null || (questDialogue != null && questDialogue.HasSomething)) && !UIFocus.AnyOpen &&
+            indicator.SetVisible(isPlayerInRange && !isTalking && IsClosestInRange() && (dialogueData != null || (questDialogue != null && questDialogue.HasSomething)) && !UIFocus.AnyOpen &&
                                  (DialogueManager.Instance == null || !DialogueManager.Instance.IsDialogueActive));
 
         if (cooldownTimer > 0f)
@@ -50,7 +50,9 @@ public class NPCDialogueTrigger : MonoBehaviour
             cooldownTimer -= Time.deltaTime;
         }
 
-        if (isPlayerInRange && !UIFocus.Blocked && GameInput.InteractDown && cooldownTimer <= 0f)
+        // only the closest NPC in range answers, and never on the press that just closed another talk
+        if (isPlayerInRange && !UIFocus.Blocked && GameInput.InteractDown && cooldownTimer <= 0f
+            && !DialogueManager.JustEnded && IsClosestInRange())
         {
             if (DialogueManager.Instance != null && !DialogueManager.Instance.IsDialogueActive)
             {
@@ -59,30 +61,7 @@ public class NPCDialogueTrigger : MonoBehaviour
         }
     }
 
-    private void LateUpdate()
-    {
-        // LateUpdate acontece DEPOIS que o Animator calcula a pose. 
-        // Isso quebra a trava do "Bake Into Pose" e nos dá a palavra final na rotação.
-        if (isTalking && playerTransform != null)
-        {
-            Vector3 dirToPlayer = (playerTransform.position - transform.position).normalized;
-            dirToPlayer.y = 0;
-            if (dirToPlayer != Vector3.zero)
-            {
-                PlayerController npcBehaviour = GetComponent<PlayerController>();
-                if (npcBehaviour != null)
-                {
-                    // Se o NPC usa o mesmo sistema de movimento do player
-                    npcBehaviour.SetLastDirection(dirToPlayer);
-                }
-                else
-                {
-                    // Sobrescreve a rotação da animação
-                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dirToPlayer), Time.deltaTime * 5f);
-                }
-            }
-        }
-    }
+    // (who looks at whom during the talk is DialogueFacing's job: everyone turns to the one speaking)
 
     /// <summary>Starts this NPC's talk now, wherever the player is (e.g. Mads calling the player when the scene starts).</summary>
     public bool TalkNow()
@@ -152,6 +131,11 @@ public class NPCDialogueTrigger : MonoBehaviour
             npcAnimator.SetBool("TalkingWithThePlayer", true);
         }
 
+        // this NPC is in the talk (it turns to the player while they speak): its body = the nearest object up the
+        // hierarchy that holds the animated model
+        Transform body = transform;
+        while (body.parent != null && body.GetComponentInChildren<Animator>() == null) body = body.parent;
+        DialogueFacing.Initiator = body;
         DialogueManager.Instance.StartInteractiveDialogue(linesToPlay, OnDialogueEnded);
     }
 
@@ -182,12 +166,30 @@ public class NPCDialogueTrigger : MonoBehaviour
         }
     }
 
+    // ---- several NPCs close together (a group): only the closest one can be talked to
+    static readonly List<NPCDialogueTrigger> _inRange = new List<NPCDialogueTrigger>();
+
+    bool IsClosestInRange()
+    {
+        if (_inRange.Count <= 1 || playerTransform == null) return true;
+        float mine = (transform.position - playerTransform.position).sqrMagnitude;
+        foreach (var other in _inRange)
+            if (other != null && other != this && other.isActiveAndEnabled && (other.transform.position - playerTransform.position).sqrMagnitude < mine) return false;
+        return true;
+    }
+
+    private void OnDisable() { _inRange.Remove(this); isPlayerInRange = false; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { _inRange.Clear(); }
+
     private void OnTriggerEnter(Collider other)
     {
         if (other.CompareTag("Player"))
         {
             isPlayerInRange = true;
             playerTransform = other.transform;
+            if (!_inRange.Contains(this)) _inRange.Add(this);
         }
     }
 
@@ -196,6 +198,7 @@ public class NPCDialogueTrigger : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             isPlayerInRange = false;
+            _inRange.Remove(this);
             if (playerTransform == other.transform)
             {
                 playerTransform = null;

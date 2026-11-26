@@ -48,8 +48,8 @@ public static class MountainRaidersSetup
         Vector3 fwd = spot.forward; fwd.y = 0f; fwd.Normalize();
 
         GameObject madsCopy = Copy(mads, group.transform, "Mads (Meeting)", spot.position, spot.rotation);
-        GameObject ingridCopy = Copy(ingrid, group.transform, "Ingrid (Meeting)", Ground(spot.position + right * 1.4f - fwd * 0.35f), spot.rotation * Quaternion.Euler(0f, -20f, 0f));
-        GameObject gunnarCopy = Copy(gunnar, group.transform, "Gunnar (Meeting)", Ground(spot.position - right * 1.5f - fwd * 0.35f), spot.rotation * Quaternion.Euler(0f, 20f, 0f));
+        GameObject ingridCopy = Copy(ingrid, group.transform, "Ingrid (Meeting)", Ground(spot.position + right * 2.3f - fwd * 0.6f), spot.rotation * Quaternion.Euler(0f, -20f, 0f));
+        GameObject gunnarCopy = Copy(gunnar, group.transform, "Gunnar (Meeting)", Ground(spot.position - right * 2.4f - fwd * 0.6f), spot.rotation * Quaternion.Euler(0f, 20f, 0f));
 
         Talk(madsCopy, new[]
         {

@@ -107,6 +107,7 @@ public class DialogueManager : MonoBehaviour
     {
         currentLines = linesToPlay;
         currentLineIndex = 0;
+        DialogueFacing.Begin(currentLines);   // the people in the talk turn to each other
         onDialogueEnded = onEnd; // Guarda o callback
         ShowLine(currentLines[currentLineIndex]);
     }
@@ -167,6 +168,7 @@ public class DialogueManager : MonoBehaviour
     private void ShowLine(DialogueLine line)
     {
         DialogueAnimator.LineStarted(line.animations, line.speakerID);
+        DialogueFacing.Line(line);
         DialogueVoice.Play(line);   // the line's voice clip (if any); cuts the previous one
         playerBox.Hide();
         npcBox.Hide();
@@ -217,9 +219,15 @@ public class DialogueManager : MonoBehaviour
         if (box.nextIcon != null) box.nextIcon.SetActive(true); // Mostra o triângulo indicativo
     }
 
+    static float _endedAt = -10f;
+    /// <summary>A talk ended a moment ago: the press that closed it must not open another one.</summary>
+    public static bool JustEnded => Time.unscaledTime - _endedAt < 0.35f;
+
     private void EndDialogue()
     {
+        _endedAt = Time.unscaledTime;
         DialogueVoice.Stop();
+        DialogueFacing.End();
         playerBox.Hide();
         npcBox.Hide();
         currentLines = null;

@@ -410,19 +410,28 @@ public class CutsceneTrigger : MonoBehaviour
         return false;
     }
 
+    // the idle to go back to: the one named in Idle State, else "Idle", else "Breathing Idle"
+    string IdleName(Animator anim)
+    {
+        foreach (string n in new[] { idleState, "Idle", "Breathing Idle" })
+            if (!string.IsNullOrEmpty(n) && HasStateNamed(anim, n)) return n;
+        return null;
+    }
+
     // The slow walk of the cutscene: the Bool parameter if the Animator has it, otherwise a crossfade by state name.
     void SetSlowWalk(bool on)
     {
         var anim = _player.GetAnim;
         if (anim == null) return;
+        string idle = IdleName(anim);
         if (HasParam(anim, slowWalkParameter, AnimatorControllerParameterType.Bool))
         {
             anim.SetBool(slowWalkParameter, on);
             // Stopping: go straight to the idle by name too, so nothing else (running...) can take over.
-            if (!on && HasStateNamed(anim, idleState)) anim.CrossFadeInFixedTime(idleState, 0.25f);
+            if (!on && idle != null) anim.CrossFadeInFixedTime(idle, 0.25f);
             return;
         }
-        if (!on) { if (HasStateNamed(anim, idleState)) anim.CrossFadeInFixedTime(idleState, 0.25f); return; }
+        if (!on) { if (idle != null) anim.CrossFadeInFixedTime(idle, 0.25f); return; }
         if (on)
         {
             Debug.LogWarning("[Cutscene] The Animator has no Bool parameter '" + slowWalkParameter + "': playing the state '" + slowWalkState + "' by name. "
