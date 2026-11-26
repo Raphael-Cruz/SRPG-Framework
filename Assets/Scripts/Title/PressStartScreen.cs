@@ -157,6 +157,7 @@ namespace Title
             if (_leaving || _t < inputLockSeconds) return;           // every input is blocked for the first seconds
             if (!_menuOpen) { if (_pressGroup.gameObject.activeSelf && Confirm()) StartCoroutine(OpenMenu()); return; }
             if (settings != null && settings.IsOpen) { _menuReadyAt = Time.unscaledTime + 0.6f; return; }
+            if (SaveDiaryUI.IsOpen || SaveSystem.Loading) { _menuReadyAt = Time.unscaledTime + 0.3f; return; }   // CONTINUE's diary has the keys
             // Back on the menu itself (not the one that just closed the Settings) -> PRESS START
             if (Time.unscaledTime < _menuReadyAt || _menuGroup.alpha < 0.99f) return;    // the menu takes input only when fully back
             if (GameInput.TakeBack()) { StartCoroutine(BackToPressStart()); return; }
@@ -168,7 +169,7 @@ namespace Title
         static bool Confirm() => GameInput.TakeConfirm() || GameInput.MenuDown;
 
         // order on screen: (3 QUICK-RESUME,) 0 CONTINUE, 1 NEW GAME, 2 SETTINGS
-        bool Enabled(int i) => i == 1 || (i == 0 && continueEnabled) || (i == 2 && (settingsEnabled || settings != null)) || (i == 3 && QuickSave.Exists);
+        bool Enabled(int i) => i == 1 || (i == 0 && (continueEnabled || SaveSystem.AnyExists)) || (i == 2 && (settingsEnabled || settings != null)) || (i == 3 && QuickSave.Exists);
 
         /// <summary>Back (Q / Esc / B) on the menu: the options fade out and PRESS START comes back.</summary>
         IEnumerator BackToPressStart()
@@ -215,6 +216,7 @@ namespace Title
             if (Confirm() && Enabled(_sel))
             {
                 if (_sel == 1) StartCoroutine(Leave());
+                else if (_sel == 0) { PlayUi(confirmSound); SaveDiaryUI.Open(false); }   // CONTINUE: the diary, load only
                 else if (_sel == 3) StartCoroutine(Leave(QuickSave.Resume));
                 else if (_sel == 2 && settings != null) { PlayUi(confirmSound); StartCoroutine(OpenSettings()); }
             }

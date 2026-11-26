@@ -63,7 +63,9 @@ namespace InGameMenu.UI
 
         void Update()
         {
+            if (QuestCodexUI.IsOpen || QuestCodexUI.JustClosed) return;      // the codex is on top: it has the keys
             Keyboard kb = Keyboard.current; Gamepad pad = Gamepad.current;
+            if (_open && codexKey != Key.None && kb != null && kb[codexKey].wasPressedThisFrame) { OpenCodex(); return; }
             bool toggle = (kb != null && ((openKey != Key.None && kb[openKey].wasPressedThisFrame) ||
                                           (altOpenKey != Key.None && kb[altOpenKey].wasPressedThisFrame)))
                           || (pad != null && pad.startButton.wasPressedThisFrame);
@@ -265,6 +267,7 @@ namespace InGameMenu.UI
             {
                 int tab = manager.FindTab(onlyTab);
                 if (tab >= 0) { manager.lockedTabIndex = tab; manager.ApplyTabLock(); }
+                HookCodexTab();
             }
             _openFrame = Time.frameCount;
             RefreshSquad();
@@ -436,8 +439,40 @@ namespace InGameMenu.UI
             return _popup;
         }
 
+        // ------------------------------------------------------------------ codex
+        // The CODEX tab opens the quest codex (the same window as the War Room's planning table) over the menu;
+        // closing it comes back to the menu. Key: C while the menu is open.
+
+        [Header("Codex")]
+        [Tooltip("Name of the tab that opens the quest codex.")]
+        public string codexTab = "CODEX";
+        public Key codexKey = Key.C;
+        static readonly LocalizedText CodexTitle = new LocalizedText("QUESTS", "MISSÕES");
+        Button _codexButton;
+
+        void HookCodexTab()
+        {
+            int i = manager != null ? manager.FindTab(codexTab) : -1;
+            if (i < 0 || manager.tabs[i].tabButton == null) return;
+            if (_codexButton != manager.tabs[i].tabButton)
+            {
+                _codexButton = manager.tabs[i].tabButton;
+                _codexButton.onClick.AddListener(OpenCodex);
+            }
+            _codexButton.interactable = true;   // the tab lock keeps the other tabs off, not this one
+        }
+
+        public void OpenCodex()
+        {
+            if (!_open || QuestCodexUI.IsOpen) return;
+            if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
+            UiSounds.Confirm();
+            QuestCodexUI.Open(CodexTitle.Current);
+        }
+
         void OnCancel()
         {
+            if (QuestCodexUI.IsOpen || QuestCodexUI.JustClosed) return;       // Back belongs to the codex
             if (_popup != null && _popup.IsOpen) { ClosePopup(); return; }   // Cancel closes the popup first
             Close();
         }

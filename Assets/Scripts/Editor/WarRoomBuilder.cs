@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Builds the War Room (the party's headquarters in the Workers District): Tools > SRPG > War Room.
-///  1. Build UI Prefabs   - Resources/UI/WarRoom: InteractPrompt, WarRoomHUD, WarRoomBoard (+ icons). Existing
+///  1. Build UI Prefabs   - Resources/UI/WarRoom: InteractPrompt, WarRoomHUD (+ icons); the planning board is the Quest Codex. Existing
 ///                          prefabs are kept (delete one to get it rebuilt).
 ///  2. Build Scene        - Assets/Scenes/WarRoom.unity: the room, its lights, the bed, the planning table, the door
 ///                          out, the camera, the HUD. If the scene exists, only its "Room (generated)" object is made
@@ -47,7 +47,6 @@ public static class WarRoomBuilder
 
         SavePrefab(UIDir + "/InteractPrompt.prefab", () => BuildPrompt(sans));
         SavePrefab(UIDir + "/WarRoomHUD.prefab", () => BuildHUD(sans, serif));
-        SavePrefab(UIDir + "/WarRoomBoard.prefab", () => BuildBoard(sans, serif));
         AssetDatabase.SaveAssets();
         Debug.Log("[WarRoomBuilder] UI prefabs ready in " + UIDir);
     }
@@ -176,64 +175,6 @@ public static class WarRoomBuilder
         var kImg = k.gameObject.AddComponent<Image>(); kImg.color = new Color(0.10f, 0.09f, 0.07f, 0.95f); kImg.raycastTarget = false;
         Outline(k.gameObject, Gold, 2f);
         var letter = Text("Letter", k, font, 16f, Gold, FontStyles.Bold, TextAlignmentOptions.Center); Stretch(letter.rectTransform); letter.text = key;
-    }
-
-    static GameObject BuildBoard(TMP_FontAsset sans, TMP_FontAsset serif)
-    {
-        var root = new GameObject("WarRoomBoard", typeof(RectTransform));
-        var canvas = root.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 30500;
-        var scaler = root.AddComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = 0.5f;
-        root.AddComponent<GraphicRaycaster>();
-        var group = root.AddComponent<CanvasGroup>(); group.alpha = 0f;
-        root.AddComponent<WarRoomBoardUI>();
-        var rt = (RectTransform)root.transform;
-
-        var dim = Rect("Dim", rt); Stretch(dim); var dimImg = dim.gameObject.AddComponent<Image>(); dimImg.color = new Color(0f, 0f, 0f, 0.55f);
-        var panel = Rect("Panel", rt); panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f); panel.sizeDelta = new Vector2(1440f, 820f);
-        var pImg = panel.gameObject.AddComponent<Image>(); pImg.color = new Color(0.06f, 0.05f, 0.045f, 0.95f);
-        Outline(panel.gameObject, new Color(Gold.r, Gold.g, Gold.b, 0.6f), 2f);
-
-        var header = Text("Header", panel, serif, 54f, Gold, FontStyles.Bold, TextAlignmentOptions.TopLeft);
-        Box(header.rectTransform, 48f, -30f, 900f, 70f); header.characterSpacing = 8f; header.text = "PLANEJAMENTO";
-        var day = Text("Day", panel, sans, 26f, Cream, FontStyles.Bold, TextAlignmentOptions.TopRight);
-        Box(day.rectTransform, -48f, -44f, 300f, 40f, true); day.characterSpacing = 6f; day.text = "DIA 1";
-        var line = Rect("HeaderLine", panel); line.anchorMin = new Vector2(0f, 1f); line.anchorMax = new Vector2(1f, 1f); line.pivot = new Vector2(0.5f, 1f);
-        line.sizeDelta = new Vector2(-96f, 2f); line.anchoredPosition = new Vector2(0f, -112f);
-        var lImg = line.gameObject.AddComponent<Image>(); lImg.color = new Color(Gold.r, Gold.g, Gold.b, 0.6f); lImg.raycastTarget = false;
-
-        // list of quests (left)
-        var list = Rect("List", panel); list.anchorMin = list.anchorMax = list.pivot = new Vector2(0f, 1f); list.sizeDelta = new Vector2(480f, 600f); list.anchoredPosition = new Vector2(48f, -140f);
-        var vl = list.gameObject.AddComponent<VerticalLayoutGroup>(); vl.spacing = 8f; vl.childControlWidth = true; vl.childControlHeight = false; vl.childForceExpandWidth = true; vl.childForceExpandHeight = false;
-        var row = Rect("RowTemplate", list); row.sizeDelta = new Vector2(480f, 76f);
-        var rowImg = row.gameObject.AddComponent<Image>(); rowImg.color = new Color(1f, 1f, 1f, 0.04f);
-        var rowBtn = row.gameObject.AddComponent<Button>(); rowBtn.targetGraphic = rowImg; rowBtn.transition = Selectable.Transition.None;
-        var rnav = rowBtn.navigation; rnav.mode = Navigation.Mode.None; rowBtn.navigation = rnav;
-        var rt1 = Text("Title", row, sans, 26f, Cream, FontStyles.Bold, TextAlignmentOptions.TopLeft); Box(rt1.rectTransform, 18f, -8f, 440f, 34f); rt1.textWrappingMode = TextWrappingModes.NoWrap;
-        var rt2 = Text("State", row, sans, 19f, Gold, FontStyles.Normal, TextAlignmentOptions.TopLeft); Box(rt2.rectTransform, 18f, -44f, 440f, 26f);
-        var empty = Text("Empty", panel, sans, 26f, new Color(0.75f, 0.72f, 0.65f), FontStyles.Italic, TextAlignmentOptions.Center);
-        empty.rectTransform.anchorMin = empty.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); empty.rectTransform.sizeDelta = new Vector2(900f, 140f); empty.text = "Nenhuma missão ainda.";
-
-        // the chosen quest (right)
-        var detail = Rect("Detail", panel); detail.anchorMin = detail.anchorMax = detail.pivot = new Vector2(0f, 1f); detail.sizeDelta = new Vector2(820f, 600f); detail.anchoredPosition = new Vector2(572f, -140f);
-        var dImg = detail.gameObject.AddComponent<Image>(); dImg.color = new Color(1f, 1f, 1f, 0.03f); dImg.raycastTarget = false;
-        var dt = Text("Title", detail, serif, 40f, Cream, FontStyles.Bold, TextAlignmentOptions.TopLeft); Box(dt.rectTransform, 30f, -24f, 760f, 54f);
-        var ds = Text("Status", detail, sans, 21f, Gold, FontStyles.Bold, TextAlignmentOptions.TopLeft); Box(ds.rectTransform, 30f, -84f, 760f, 30f);
-        var dd = Text("Description", detail, sans, 23f, new Color(0.85f, 0.82f, 0.75f), FontStyles.Normal, TextAlignmentOptions.TopLeft); Box(dd.rectTransform, 30f, -130f, 760f, 150f); dd.fontSizeMin = 15f;
-        var doh = Text("ObjectivesHeader", detail, sans, 21f, Gold, FontStyles.Bold, TextAlignmentOptions.TopLeft); Box(doh.rectTransform, 30f, -300f, 760f, 30f); doh.characterSpacing = 4f; doh.text = "OBJETIVOS";
-        var dob = Text("Objectives", detail, sans, 23f, Cream, FontStyles.Normal, TextAlignmentOptions.TopLeft); Box(dob.rectTransform, 30f, -338f, 760f, 180f); dob.fontSizeMin = 15f; dob.lineSpacing = 10f;
-        var dr = Text("Rewards", detail, sans, 21f, new Color(0.75f, 0.72f, 0.65f), FontStyles.Italic, TextAlignmentOptions.BottomLeft); Box(dr.rectTransform, 30f, -540f, 760f, 40f);
-
-        var hint = Text("Hint", panel, sans, 20f, new Color(0.7f, 0.67f, 0.6f), FontStyles.Normal, TextAlignmentOptions.BottomLeft);
-        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = hint.rectTransform.pivot = new Vector2(0f, 0f); hint.rectTransform.sizeDelta = new Vector2(800f, 30f); hint.rectTransform.anchoredPosition = new Vector2(48f, 26f);
-        hint.characterSpacing = 2f; hint.text = "[W/S] Escolher     [Q] Voltar";
-
-        var close = Rect("Close", panel); close.anchorMin = close.anchorMax = close.pivot = new Vector2(1f, 0f); close.sizeDelta = new Vector2(200f, 56f); close.anchoredPosition = new Vector2(-48f, 20f);
-        var cImg = close.gameObject.AddComponent<Image>(); cImg.color = new Color(1f, 1f, 1f, 0.06f);
-        Outline(close.gameObject, new Color(Gold.r, Gold.g, Gold.b, 0.6f), 2f);
-        var cBtn = close.gameObject.AddComponent<Button>(); cBtn.targetGraphic = cImg;
-        var cnav = cBtn.navigation; cnav.mode = Navigation.Mode.None; cBtn.navigation = cnav;
-        var cl = Text("Label", close, sans, 24f, Gold, FontStyles.Bold, TextAlignmentOptions.Center); Stretch(cl.rectTransform); cl.characterSpacing = 4f; cl.text = "Fechar";
-        return root;
     }
 
     static List<UnitData> PartyInOrder()
@@ -904,7 +845,13 @@ public static class WarRoomBuilder
         var lightGo = new GameObject("Light"); lightGo.transform.SetParent(lamp, false); lightGo.transform.localPosition = new Vector3(0f, -0.08f, 0f);
         var l = lightGo.AddComponent<Light>(); l.type = LightType.Point; l.color = new Color(1f, 0.70f, 0.42f);
         l.intensity = intensity; l.range = 8.5f; l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
-        if (shadows) l.shadowNearPlane = 0.25f;
+        if (shadows)
+        {
+            l.shadowNearPlane = 0.25f;
+            // a point light uses 6 shadow maps: medium size, so they fit the shadow atlas with the window's
+            var ad = lightGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
+            var so = new SerializedObject(ad); so.FindProperty("m_AdditionalLightsShadowResolutionTier").intValue = 1; so.ApplyModifiedPropertiesWithoutUndo();
+        }
         var ff = lightGo.AddComponent<Title.FireFlicker>(); ff.baseIntensity = intensity; ff.amount = 0.08f; ff.speed = 3f;   // an oil flame, barely moving
     }
 
@@ -980,6 +927,19 @@ public static class WarRoomBuilder
             var box = spot.gameObject.AddComponent<BoxCollider>(); box.isTrigger = true; box.size = new Vector3(4.2f, 2f, 3.0f);
             var s = spot.gameObject.AddComponent<WarRoomSpot>();
             s.prompt = Prompt(spot, "Prompt", new Vector3(0.2f, 0.85f, 0f), new LocalizedText("PLAN", "PLANEJAR"));
+        }
+
+        // the desk with the wall map: the diary (save / load), and where a loaded game starts
+        if (logic.Find("Diary Spot") == null)
+        {
+            var spot = new GameObject("Diary Spot").transform; spot.SetParent(logic, false);
+            spot.localPosition = new Vector3(-HX + 0.55f, 1f, 2.3f);
+            var box = spot.gameObject.AddComponent<BoxCollider>(); box.isTrigger = true; box.size = new Vector3(2.2f, 2f, 3.0f);
+            var s = spot.gameObject.AddComponent<WarRoomSpot>();
+            s.action = WarRoomSpot.SpotAction.OpenDiary;
+            s.prompt = Prompt(spot, "Prompt", new Vector3(0.4f, 1.1f, 0f), new LocalizedText("DIARY", "DIÁRIO"));
+            var arrive = new GameObject("DiarySpawn").transform; arrive.SetParent(logic, false);
+            arrive.localPosition = new Vector3(-HX + 1.7f, 0.05f, 2.3f); arrive.localEulerAngles = new Vector3(0f, -90f, 0f);
         }
 
         // the bunks: rest until tomorrow

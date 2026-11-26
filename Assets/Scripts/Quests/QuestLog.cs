@@ -3,8 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The player's quests for the game session (a save system will store Export() / Import()).
-/// StageOf(quest): -1 = not started, 0.. = the stage in progress, QuestCondition.Completed = done.
+/// The player's quests. States: LOCKED (nothing yet) -> AVAILABLE (exists in the world, its deadline runs; still
+/// stage -1) -> ACTIVE (stage 0, 1, 2...) -> COMPLETED (999) / FAILED (-2) / EXPIRED (-3, its days ran out).
+/// StageOf(quest) gives the stage number QuestConditions use.
+///
+/// Deadlines (QuestData.timeLimitDays) count from the day the quest became available (or started, if it never was
+/// "available" first) and include the last day. MAIN quests never expire. A quest the party is deployed on does not
+/// expire while they are away.
+/// Saved by SaveSystem (Export / Import).
 /// </summary>
 public static class QuestLog
 {
@@ -12,23 +18,36 @@ public static class QuestLog
     {
         public int stage = -1;
         public readonly HashSet<string> done = new HashSet<string>();   // objectives done in the current stage
-        public int startDay = 1;    // in-game day the quest started (time limits)
-        public int stageDay = 1;    // in-game day the current stage began (QuestCondition.afterDays)
+        public int startDay = 1;      // in-game day the quest started
+        public int stageDay = 1;      // in-game day the current stage began (QuestCondition.afterDays)
+        public int availableDay = 0;  // in-game day it became available (0 = never "available" before starting)
+    }
+
+    [Serializable]
+    public class SavedQuest
+    {
+        public string id;
+        public int stage, startDay, stageDay, availableDay;
+        public List<string> done = new List<string>();
     }
 
     static readonly Dictionary<string, Progress> _quests = new Dictionary<string, Progress>();
     static readonly Dictionary<string, QuestData> _known = new Dictionary<string, QuestData>();
 
-    /// <summary>Something changed in this quest (started, an objective, a new stage, completed).</summary>
+    /// <summary>Something changed in this quest (available, started, an objective, a new stage, completed, expired).</summary>
     public static event Action<QuestData> Changed;
     /// <summary>A message for the player (QuestToastUI shows it): header, text.</summary>
     public static event Action<string, string> Message;
+
+    /// <summary>The quest the party is deployed on right now (it does not expire while they are away).</summary>
+    public static QuestData Deployed { get; set; }
 
     static readonly LocalizedText HNewQuest = new LocalizedText("NEW QUEST", "NOVA MISSÃO");
     static readonly LocalizedText HObjectiveDone = new LocalizedText("OBJECTIVE COMPLETE", "OBJETIVO CONCLUÍDO");
     static readonly LocalizedText HNewObjective = new LocalizedText("NEW OBJECTIVE", "NOVO OBJETIVO");
     static readonly LocalizedText HQuestDone = new LocalizedText("QUEST COMPLETE", "MISSÃO CONCLUÍDA");
     static readonly LocalizedText HQuestFailed = new LocalizedText("QUEST FAILED", "MISSÃO FALHOU");
+    static readonly LocalizedText HQuestExpired = new LocalizedText("QUEST EXPIRED", "MISSÃO EXPIRADA");
 
     static string Key(QuestData q) => q == null ? "" : (string.IsNullOrEmpty(q.id) ? q.name : q.id);
 
@@ -51,6 +70,11 @@ public static class QuestLog
     public static bool IsActive(QuestData q) { int s = StageOf(q); return s >= 0 && s != QuestCondition.Completed; }
     public static bool IsCompleted(QuestData q) => StageOf(q) == QuestCondition.Completed;
     public static bool IsFailed(QuestData q) => StageOf(q) == QuestCondition.Failed;
+    public static bool IsExpired(QuestData q) => StageOf(q) == QuestCondition.Expired;
+    /// <summary>Over: completed, failed or expired.</summary>
+    public static bool IsFinished(QuestData q) { int s = StageOf(q); return s == QuestCondition.Completed || s == QuestCondition.Failed || s == QuestCondition.Expired; }
+    /// <summary>Exists in the world but not taken yet.</summary>
+    public static bool IsAvailable(QuestData q) { Progress p = Of(q, false); return p != null && p.stage == -1 && p.availableDay > 0; }
 
     /// <summary>In-game days since the quest's current stage began (completed / failed count too; 0 if not started).</summary>
     public static int DaysInStage(QuestData q)
@@ -59,11 +83,21 @@ public static class QuestLog
         return p == null || p.stage == -1 ? 0 : GameCalendar.Day - p.stageDay;
     }
 
-    /// <summary>Days left to finish an active quest with a time limit (-1 = no limit / not active). 1 = the last day.</summary>
+    /// <summary>The last day the quest can still be done (-1 = no deadline: no limit, a main quest, or not running).</summary>
+    public static int DeadlineDay(QuestData q)
+    {
+        if (q == null || q.timeLimitDays <= 0 || q.kind == QuestKind.Main) return -1;
+        Progress p = Of(q, false);
+        if (p == null || (p.stage < 0 && p.availableDay <= 0) || IsFinished(q)) return -1;
+        int from = p.availableDay > 0 ? p.availableDay : p.startDay;
+        return from + q.timeLimitDays;
+    }
+
+    /// <summary>Days left INCLUDING today (1 = today is the last day; -1 = no deadline).</summary>
     public static int DaysLeft(QuestData q)
     {
-        if (q == null || q.timeLimitDays <= 0 || !IsActive(q)) return -1;
-        return Mathf.Max(0, q.timeLimitDays - (GameCalendar.Day - Of(q, false).startDay));
+        int d = DeadlineDay(q);
+        return d < 0 ? -1 : Mathf.Max(0, d - GameCalendar.Day + 1);
     }
 
     public static bool IsDone(QuestData q, string objectiveId)
@@ -72,18 +106,32 @@ public static class QuestLog
         return p != null && (p.stage == QuestCondition.Completed || p.done.Contains(objectiveId));
     }
 
-    /// <summary>The quests started (active first), for the quest menu.</summary>
+    /// <summary>The quests the codex shows: started ones, and available ones that ask to be listed (active first).</summary>
     public static List<QuestData> All()
     {
         var list = new List<QuestData>();
-        foreach (var kv in _known) if (_quests[kv.Key].stage != -1) list.Add(kv.Value);
-        list.Sort((a, b) => IsActive(b).CompareTo(IsActive(a)));
+        foreach (var kv in _known)
+        {
+            Progress p = _quests[kv.Key];
+            if (p.stage != -1 || (p.availableDay > 0 && kv.Value.listedWhenAvailable)) list.Add(kv.Value);
+        }
+        list.Sort((a, b) => (IsActive(b) || IsAvailable(b)).CompareTo(IsActive(a) || IsAvailable(a)));
         return list;
+    }
+
+    /// <summary>The quest exists in the world now (its deadline starts). Done by itself for quests with Auto Available.</summary>
+    public static void MakeAvailable(QuestData q)
+    {
+        if (q == null) return;
+        Progress p = Of(q, true);
+        if (p.stage != -1 || p.availableDay > 0) return;
+        p.availableDay = GameCalendar.Day;
+        Changed?.Invoke(q);
     }
 
     public static void Start(QuestData q)
     {
-        if (q == null || StageOf(q) >= 0) return;
+        if (q == null || StageOf(q) >= 0 || IsFinished(q)) return;
         Progress p = Of(q, true);
         p.stage = 0; p.done.Clear();
         p.startDay = p.stageDay = GameCalendar.Day;
@@ -122,22 +170,38 @@ public static class QuestLog
             GiveRewards(q);
             Message?.Invoke(HQuestDone.Current, q.title.Current);
             Changed?.Invoke(q);
+            RefreshAvailability();
             return;
         }
         Changed?.Invoke(q);
         AnnounceStage(q, p.stage, true);
     }
 
-    /// <summary>A night passed (GameCalendar.EndDay): quests whose time ran out fail.</summary>
+    /// <summary>A new day (GameCalendar): quests past their last day expire, then quests may become available.</summary>
     public static void OnNewDay()
     {
         var expired = new List<QuestData>();
         foreach (var kv in _known)
-            if (IsActive(kv.Value) && kv.Value.timeLimitDays > 0 && GameCalendar.Day - _quests[kv.Key].startDay >= kv.Value.timeLimitDays)
-                expired.Add(kv.Value);
-        foreach (QuestData q in expired) Fail(q);
+        {
+            QuestData q = kv.Value;
+            if (q == Deployed) continue;
+            int last = DeadlineDay(q);
+            if (last > 0 && GameCalendar.Day > last && (IsActive(q) || IsAvailable(q))) expired.Add(q);
+        }
+        foreach (QuestData q in expired) Expire(q);
+        RefreshAvailability();
         // conditions with "after days" may have changed
-        foreach (var kv in _known) if (!expired.Contains(kv.Value)) Changed?.Invoke(kv.Value);
+        foreach (var kv in new List<QuestData>(_known.Values)) if (!expired.Contains(kv)) Changed?.Invoke(kv);
+    }
+
+    /// <summary>Quests with Auto Available whose conditions are met now become available.</summary>
+    public static void RefreshAvailability()
+    {
+        foreach (QuestData q in GameDatabase.Quests)
+        {
+            if (q == null || !q.autoAvailable || StageOf(q) != -1 || IsAvailable(q)) continue;
+            if (q.availableWhen != null && q.availableWhen.Met() && (q.availableAlsoWhen == null || q.availableAlsoWhen.Met())) MakeAvailable(q);
+        }
     }
 
     public static void Fail(QuestData q)
@@ -149,12 +213,26 @@ public static class QuestLog
         Changed?.Invoke(q);
     }
 
+    /// <summary>Its days ran out (available or active): the narrative can react to stage -3 (QuestCondition.Expired).</summary>
+    public static void Expire(QuestData q)
+    {
+        if (q == null || !(IsActive(q) || IsAvailable(q))) return;
+        Progress p = Of(q, false);
+        bool wasTaken = p.stage >= 0;
+        p.stage = QuestCondition.Expired; p.done.Clear(); p.stageDay = GameCalendar.Day;
+        if (wasTaken || q.listedWhenAvailable) Message?.Invoke(HQuestExpired.Current, q.title.Current);
+        Changed?.Invoke(q);
+    }
+
+    /// <summary>A message for the player that is not about one quest (e.g. "you were away for 2 days").</summary>
+    public static void Notify(string header, string text) => Message?.Invoke(header, text);
+
     static void AnnounceStage(QuestData q, int stageIndex, bool isNew)
     {
         QuestStage s = q.StageAt(stageIndex);
         if (s == null) return;
         foreach (QuestObjective o in s.objectives)
-            Message?.Invoke(isNew ? HNewObjective.Current : HNewObjective.Current, o.text.Current);
+            Message?.Invoke(HNewObjective.Current, o.text.Current);
     }
 
     static void GiveRewards(QuestData q)
@@ -174,14 +252,31 @@ public static class QuestLog
         return list;
     }
 
-    // ---- save system hooks
-    public static Dictionary<string, (int stage, List<string> done, int startDay, int stageDay)> Export()
+    // ------------------------------------------------------------------ save
+
+    public static List<SavedQuest> Export()
     {
-        var d = new Dictionary<string, (int, List<string>, int, int)>();
-        foreach (var kv in _quests) d[kv.Key] = (kv.Value.stage, new List<string>(kv.Value.done), kv.Value.startDay, kv.Value.stageDay);
-        return d;
+        var list = new List<SavedQuest>();
+        foreach (var kv in _quests)
+            list.Add(new SavedQuest { id = kv.Key, stage = kv.Value.stage, startDay = kv.Value.startDay, stageDay = kv.Value.stageDay, availableDay = kv.Value.availableDay, done = new List<string>(kv.Value.done) });
+        return list;
+    }
+
+    /// <summary>Puts a saved game's quests back (nothing is announced or given again).</summary>
+    public static void Import(List<SavedQuest> saved)
+    {
+        _quests.Clear(); _known.Clear(); Deployed = null;
+        if (saved == null) return;
+        foreach (SavedQuest s in saved)
+        {
+            QuestData q = GameDatabase.Quest(s.id);
+            if (q == null) { Debug.LogWarning("[QuestLog] Saved quest '" + s.id + "' is not in the GameDatabase."); continue; }
+            Progress p = Of(q, true);
+            p.stage = s.stage; p.startDay = s.startDay; p.stageDay = s.stageDay; p.availableDay = s.availableDay;
+            if (s.done != null) foreach (string d in s.done) p.done.Add(d);
+        }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { _quests.Clear(); _known.Clear(); Changed = null; Message = null; }
+    static void ResetStatics() { _quests.Clear(); _known.Clear(); Changed = null; Message = null; Deployed = null; }
 }

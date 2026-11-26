@@ -4,12 +4,12 @@ using UnityEngine.Events;
 /// <summary>
 /// A place in the War Room the player walks up to and uses with the action button (the planning table...).
 /// Setup: a trigger collider sized to where the player can use it, an InteractPrompt (the "[E] PLAN" label) and
-/// what it does: Open Planning Board, or Custom (the On Use event).
+/// what it does: Open Planning Board (the quest codex with DEPLOY), Open Diary (save / load), or Custom (the On Use event).
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class WarRoomSpot : MonoBehaviour
 {
-    public enum SpotAction { OpenPlanningBoard, Custom }
+    public enum SpotAction { OpenPlanningBoard, OpenDiary, Custom }
 
     public SpotAction action = SpotAction.OpenPlanningBoard;
     [Tooltip("The floating label of this spot.")]
@@ -41,7 +41,8 @@ public class WarRoomSpot : MonoBehaviour
     public void Use()
     {
         UiSounds.Confirm();
-        if (action == SpotAction.OpenPlanningBoard) WarRoomBoardUI.Open();
+        if (action == SpotAction.OpenPlanningBoard) QuestCodexUI.Open(null, true);   // "PLANNING", with DEPLOY
+        else if (action == SpotAction.OpenDiary) SaveDiaryUI.Open(true);              // save and load
         else onUse.Invoke();
     }
 }

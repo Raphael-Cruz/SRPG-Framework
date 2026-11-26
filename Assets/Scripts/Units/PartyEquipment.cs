@@ -59,6 +59,38 @@ public static class PartyEquipment
 
     public static void EndPreview() { _previewUnit = null; _previewWorn = null; }
 
+    // ---- save
+
+    [Serializable] public class SavedSlot { public string unit; public string slot; public string item; }
+
+    /// <summary>Everything worn, for a saved game (characters never touched keep their starting equipment).</summary>
+    public static List<SavedSlot> Export()
+    {
+        var list = new List<SavedSlot>();
+        foreach (var kv in _worn)
+        {
+            if (kv.Key == null) continue;
+            list.Add(new SavedSlot { unit = kv.Key.name, slot = "", item = "" });   // marks "this character was set up"
+            foreach (var s in kv.Value) list.Add(new SavedSlot { unit = kv.Key.name, slot = s.Key.ToString(), item = s.Value });
+        }
+        return list;
+    }
+
+    /// <summary>A saved game's equipment (find = the character by asset name).</summary>
+    public static void Import(List<SavedSlot> saved, Func<string, UnitData> find)
+    {
+        _worn.Clear(); EndPreview();
+        if (saved == null) return;
+        foreach (var s in saved)
+        {
+            UnitData u = find(s.unit);
+            if (u == null) continue;
+            if (!_worn.TryGetValue(u, out var worn)) _worn[u] = worn = new Dictionary<EquipSlot, string>();
+            if (!string.IsNullOrEmpty(s.slot) && Enum.TryParse(s.slot, out EquipSlot slot)) worn[slot] = s.item;
+        }
+        foreach (var u in _worn.Keys) Changed?.Invoke(u);
+    }
+
     /// <summary>What the item would take off if equipped now (the item already in its slot, or the shield / two-handed weapon).</summary>
     public static List<DbItem> WouldRemove(UnitData unit, string itemName)
     {

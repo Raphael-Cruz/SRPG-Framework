@@ -108,13 +108,13 @@ public class ExplorationDistrict : MonoBehaviour
 
     /// <summary>A battle starts while the player is in the city: it is loaded ON TOP, the city sleeps meanwhile
     /// (switched off, not destroyed) and wakes up exactly as it was when the battle is over.</summary>
-    public static void GoToBattle(string battleScene)
+    public static void GoToBattle(string battleScene, System.Action<bool> onDone = null)
     {
         GameManager gm = GameManager.Ensure();
-        gm.StartCoroutine(BattleTrip(gm, battleScene));
+        gm.StartCoroutine(BattleTrip(gm, battleScene, onDone));
     }
 
-    static IEnumerator BattleTrip(GameManager gm, string battleScene)
+    static IEnumerator BattleTrip(GameManager gm, string battleScene, System.Action<bool> onDone)
     {
         yield return LoadingScreen.ShowRoutine();
 
@@ -141,8 +141,8 @@ public class ExplorationDistrict : MonoBehaviour
             go.SetActive(false); asleep.Add(go);
         }
 
-        bool done = false;
-        gm.StartBattleAdditive(battleScene, won => done = true);
+        bool done = false, victory = false;
+        gm.StartBattleAdditive(battleScene, won => { done = true; victory = won; });
         while (!done) yield return null;
 
         // the city wakes up as it was
@@ -150,6 +150,7 @@ public class ExplorationDistrict : MonoBehaviour
         if (Current != null && Current.gameObject.scene.isLoaded) SceneManager.SetActiveScene(Current.gameObject.scene);
         DialogueManager.Reclaim();
         if (music != null && cityClip != null) music.Play(cityClip, cityLevel, 1.2f, cityTime, true);
+        onDone?.Invoke(victory);   // e.g. a quest deployed from the War Room learns how its battle went
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

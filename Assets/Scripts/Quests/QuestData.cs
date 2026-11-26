@@ -21,8 +21,39 @@ public class QuestData : ScriptableObject
 
     public List<QuestStage> stages = new List<QuestStage>();
 
-    [Tooltip("In-game days to finish it once started (0 = no limit). Each night (a bed) is one day; when the days run out the quest FAILS.")]
+    [Header("Availability and deadline")]
+    [Tooltip("ON: the quest becomes AVAILABLE in the world by itself when the conditions below are met (its deadline " +
+             "starts counting then, even if nobody has offered it to the player yet). OFF: it only exists once started.")]
+    public bool autoAvailable = false;
+    [Tooltip("When it becomes available (e.g. two days after another quest is completed).")]
+    public QuestCondition availableWhen = new QuestCondition();
+    [Tooltip("Optional second condition that must ALSO be met. Empty quest = ignored.")]
+    public QuestCondition availableAlsoWhen = new QuestCondition();
+    [Tooltip("ON: the codex lists it while it is only available (not taken yet), so the player sees the deadline coming.")]
+    public bool listedWhenAvailable = false;
+    [Tooltip("Days it can still be done, counted from the day it became available (or was started): available on day 10 " +
+             "with 5 days = it can still be done on day 15, it EXPIRES on day 16. 0 = no limit. MAIN quests never expire.")]
     [Min(0)] public int timeLimitDays = 0;
+
+    [Header("Deployment (from the War Room's codex)")]
+    [Tooltip("ON: the party goes on this quest from the War Room (DEPLOY button in the codex) to a battle map.")]
+    public bool deployable = false;
+    [Tooltip("The battle map scene the party is deployed to (must be in the Build Profile).")]
+    public string battleScene = "";
+    [Tooltip("Objectives completed when the party DEPARTS (e.g. 'Travel to the mountain pass').")]
+    public List<string> deployObjectives = new List<string>();
+    [Tooltip("Objectives completed when the battle is WON (e.g. 'Eliminate the raiders').")]
+    public List<string> battleObjectives = new List<string>();
+    [Tooltip("Deploying is possible only from this stage on (0 = the first stage).")]
+    [Min(0)] public int deployFromStage = 0;
+    [Tooltip("Days the party is AWAY from the city on this operation (they pass when it ends, won or lost).")]
+    [Min(0)] public int daysAway = 1;
+
+    /// <summary>The battle map exists in the Build Profile.</summary>
+    public bool BattleSceneExists => !string.IsNullOrEmpty(battleScene) && Application.CanStreamedLevelBeLoaded(battleScene);
+
+    /// <summary>The party can be deployed on it right now (active, at or past the deploy stage, with a battle map).</summary>
+    public bool CanDeploy => deployable && BattleSceneExists && QuestLog.IsActive(this) && QuestLog.StageOf(this) >= deployFromStage;
 
     [Header("Rewards (when the last stage is done)")]
     public int rewardGold;
@@ -50,8 +81,9 @@ public class QuestObjective
     public LocalizedText text;
 }
 
-/// <summary>"While quest Q is between stage From and To": stage -1 = not started yet, stages 0, 1, 2..., and
-/// QuestCondition.Completed (999) = the quest is over, QuestCondition.Failed (-2) = it ran out of time.
+/// <summary>"While quest Q is between stage From and To": stage -1 = not started yet (also while only available),
+/// stages 0, 1, 2..., QuestCondition.Completed (999) = the quest is over, QuestCondition.Failed (-2) = it failed,
+/// QuestCondition.Expired (-3) = its days ran out (e.g. a follow-up quest: "-3..-3" = after it expired).
 /// After Days: only once that many in-game days have passed in the quest's current stage (e.g. stage 999 + After
 /// Days 2 = "two days after the quest was completed").</summary>
 [Serializable]
@@ -65,7 +97,7 @@ public class QuestCondition
     [Tooltip("Only after this many in-game days in the quest's current stage (0 = right away). E.g. stage 999 + 2 = two days after it was completed.")]
     [Min(0)] public int afterDays = 0;
 
-    public const int NotStarted = -1, Completed = 999, Failed = -2;
+    public const int NotStarted = -1, Completed = 999, Failed = -2, Expired = -3;
 
     public bool Met()
     {

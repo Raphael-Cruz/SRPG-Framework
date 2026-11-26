@@ -1,0 +1,234 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// Saved games: 12 slots, written from the War Room's diary (the desk with the wall map) and read from the diary
+/// or the title screen (CONTINUE). Files: Application.persistentDataPath/Saves/slot_01.json ... slot_12.json.
+///
+/// A save holds the whole state of the game: the day, every quest (state, objectives, days), what the world
+/// remembers (talks heard, events played - so nothing happens twice after loading), money, inventory, equipment,
+/// the party's levels and EXP, and the play time. Loading puts that state back FIRST and then loads the city, so
+/// every NPC / object comes up already as the save says; the player appears at the diary, in the War Room.
+/// Nothing is processed again when loading (no quest is announced, no day passes).
+/// </summary>
+public static class SaveSystem
+{
+    public const int SlotCount = 12;
+    public const int Version = 1;
+    const string CityScene = "Kirkestrand";
+    const string RoomScene = "WarRoom";
+    const string ArrivalPoint = "DiarySpawn";
+
+    [Serializable]
+    public class UnitSave { public string unit; public int level, exp; }
+
+    [Serializable]
+    public class Data
+    {
+        public int version = Version;
+        public string savedAt;            // local date and time, for the slot list
+        public long savedTicks;           // for "most recent"
+        public float playSeconds;
+        public int day;
+        public string chapterEn, chapterPt;  // the main quest in progress (slot list)
+        public string leaderName; public int leaderLevel;
+        public List<QuestLog.SavedQuest> quests = new List<QuestLog.SavedQuest>();
+        public List<string> memory = new List<string>();
+        public int gold; public bool goldSet;
+        public List<PartyInventory.Entry> inventory = new List<PartyInventory.Entry>();
+        public List<PartyEquipment.SavedSlot> equipment = new List<PartyEquipment.SavedSlot>();
+        public List<UnitSave> units = new List<UnitSave>();
+    }
+
+    /// <summary>A save was written or deleted (slot index).</summary>
+    public static event Action<int> SlotChanged;
+
+    static string Dir => Path.Combine(Application.persistentDataPath, "Saves");
+    static string FileOf(int slot) => Path.Combine(Dir, "slot_" + (slot + 1).ToString("00") + ".json");
+
+    public static bool Exists(int slot) => slot >= 0 && slot < SlotCount && File.Exists(FileOf(slot));
+
+    public static bool AnyExists { get { for (int i = 0; i < SlotCount; i++) if (Exists(i)) return true; return false; } }
+
+    /// <summary>The slot saved last (-1 = none).</summary>
+    public static int MostRecent
+    {
+        get
+        {
+            int best = -1; long t = long.MinValue;
+            for (int i = 0; i < SlotCount; i++) { Data d = Peek(i); if (d != null && d.savedTicks > t) { t = d.savedTicks; best = i; } }
+            return best;
+        }
+    }
+
+    /// <summary>The save in a slot (null = empty or unreadable).</summary>
+    public static Data Peek(int slot)
+    {
+        if (!Exists(slot)) return null;
+        try { return JsonUtility.FromJson<Data>(File.ReadAllText(FileOf(slot))); }
+        catch (Exception ex) { Debug.LogWarning("[SaveSystem] Slot " + (slot + 1) + " could not be read: " + ex.Message); return null; }
+    }
+
+    // ------------------------------------------------------------------ save
+
+    public static bool Save(int slot)
+    {
+        if (slot < 0 || slot >= SlotCount) return false;
+        var d = new Data
+        {
+            savedAt = DateTime.Now.ToString("dd/MM/yyyy  HH:mm"),
+            savedTicks = DateTime.Now.Ticks,
+            playSeconds = PlayTime.Seconds,
+            day = GameCalendar.Day,
+            quests = QuestLog.Export(),
+            memory = new List<string>(WorldMemory.All),
+            gold = PlayerWallet.Money, goldSet = PlayerWallet.Initialized,
+            equipment = PartyEquipment.Export(),
+        };
+        foreach (var e in PartyInventory.Items) d.inventory.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
+        foreach (UnitData u in GameDatabase.Party) if (u != null) d.units.Add(new UnitSave { unit = u.name, level = u.Level, exp = u.Exp });
+
+        QuestData chapter = null;
+        foreach (QuestData q in GameDatabase.Quests) if (q != null && q.kind == QuestKind.Main && QuestLog.IsActive(q)) { chapter = q; break; }
+        if (chapter == null) foreach (QuestData q in GameDatabase.Quests) if (q != null && q.kind == QuestKind.Main && QuestLog.IsAvailable(q)) { chapter = q; break; }
+        if (chapter != null) { d.chapterEn = chapter.title.en; d.chapterPt = chapter.title.pt; }
+        foreach (UnitData u in GameDatabase.Party) if (u != null && (u.IsLeader || u.IsMainCharacter)) { d.leaderName = u.UnitName; d.leaderLevel = u.Level; break; }
+
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            string tmp = FileOf(slot) + ".tmp";               // write aside first: a crash never leaves a broken save
+            File.WriteAllText(tmp, JsonUtility.ToJson(d, true));
+            if (File.Exists(FileOf(slot))) File.Delete(FileOf(slot));
+            File.Move(tmp, FileOf(slot));
+        }
+        catch (Exception ex) { Debug.LogError("[SaveSystem] Could not write slot " + (slot + 1) + ": " + ex.Message); return false; }
+        Debug.Log("[SaveSystem] Saved slot " + (slot + 1) + " (" + FileOf(slot) + ")");
+        SlotChanged?.Invoke(slot);
+        return true;
+    }
+
+    public static bool Delete(int slot)
+    {
+        if (!Exists(slot)) return false;
+        try { File.Delete(FileOf(slot)); }
+        catch (Exception ex) { Debug.LogWarning("[SaveSystem] " + ex.Message); return false; }
+        SlotChanged?.Invoke(slot);
+        return true;
+    }
+
+    // ------------------------------------------------------------------ load
+
+    /// <summary>True from the moment a load starts until the player stands in the War Room.</summary>
+    public static bool Loading { get; private set; }
+
+    public static bool Load(int slot)
+    {
+        Data d = Peek(slot);
+        if (d == null || Loading) return false;
+        Loading = true;
+        GameManager.Ensure().StartCoroutine(LoadRoutine(d));
+        return true;
+    }
+
+    static IEnumerator LoadRoutine(Data d)
+    {
+        yield return LoadingScreen.ShowRoutine();
+        MusicManager music = MusicManager.Get();
+        if (music != null) music.StopNow();
+
+        // what lives across scenes and belongs to the game being left (the player, the camera, the terrain...) goes;
+        // the managers stay
+        foreach (PersistentObject p in UnityEngine.Object.FindObjectsByType<PersistentObject>(FindObjectsInactive.Include))
+            if (p != null && p.GetComponentInChildren<GameManager>(true) == null) UnityEngine.Object.Destroy(p.gameObject);
+        // the city brings its own dialogue box again (it sits next to the GameManager, which stays)
+        foreach (DialogueManager dm in UnityEngine.Object.FindObjectsByType<DialogueManager>(FindObjectsInactive.Include))
+            if (dm != null && dm.GetComponent<GameManager>() == null) UnityEngine.Object.Destroy(dm.gameObject);
+        yield return null;
+
+        Apply(d);
+        LoadingScreen.BeforeReveal = Arrive;
+        LoadingScreen.Load(CityScene);
+        while (Loading) yield return null;
+    }
+
+    /// <summary>The saved state, put back before the city loads.</summary>
+    static void Apply(Data d)
+    {
+        GameCalendar.ResetDay();
+        GameCalendar.Load(d.day);
+        WorldMemory.Load(d.memory);
+        QuestLog.Import(d.quests);
+        if (d.goldSet) PlayerWallet.Set(d.gold);
+        PartyInventory.ReplaceAll(d.inventory);
+        foreach (UnitSave u in d.units) { UnitData data = GameDatabase.Unit(u.unit); if (data != null) UnitProgress.Set(data, u.level, u.exp); }
+        PartyEquipment.Import(d.equipment, GameDatabase.Unit);
+        PlayTime.Seconds = d.playSeconds;
+    }
+
+    // behind the loading screen: the player goes to the War Room, at the diary
+    static IEnumerator Arrive()
+    {
+        float waited = 0f;
+        ExplorationDistrict room = null;
+        while (waited < 10f)
+        {
+            room = ExplorationDistrict.Of(RoomScene);
+            if (room != null && ExplorationDistrict.Current != null && GameObject.FindWithTag("Player") != null) break;
+            waited += Time.unscaledDeltaTime;
+            yield return null;
+        }
+        yield return null; yield return null;   // every district has run its Start (the room has switched itself off)
+        if (room != null)
+        {
+            room.Enter();
+            Transform spot = room.FindInScene(ArrivalPoint);
+            if (spot == null) spot = room.FindInScene("SpawnPoint");
+            PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+            if (player != null && spot != null)
+            {
+                Rigidbody rb = player.GetComponent<Rigidbody>();
+                if (rb != null) { rb.linearVelocity = Vector3.zero; rb.position = spot.position; rb.rotation = spot.rotation; }
+                player.transform.SetPositionAndRotation(spot.position, spot.rotation);
+                player.SetLastDirection(spot.forward);
+            }
+        }
+        else Debug.LogWarning("[SaveSystem] The War Room was not found after loading: the player stays at the city's start.");
+        yield return null;
+        Loading = false;
+    }
+}
+
+/// <summary>Time played (shown in the save slots). Counts while a game is running, not on the title screens.</summary>
+public class PlayTime : MonoBehaviour
+{
+    public static float Seconds;
+    static readonly HashSet<string> NotPlaying = new HashSet<string> { "PressStartScene", "LogoIntro" };
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Create()
+    {
+        Seconds = 0f;
+        var go = new GameObject("PlayTime");
+        go.hideFlags = HideFlags.HideInHierarchy;
+        DontDestroyOnLoad(go);
+        go.AddComponent<PlayTime>();
+    }
+
+    void Update()
+    {
+        if (!NotPlaying.Contains(SceneManager.GetActiveScene().name)) Seconds += Time.unscaledDeltaTime;
+    }
+
+    /// <summary>"12:05" (hours:minutes).</summary>
+    public static string Format(float seconds)
+    {
+        int m = Mathf.FloorToInt(seconds / 60f);
+        return (m / 60).ToString("00") + ":" + (m % 60).ToString("00");
+    }
+}
+

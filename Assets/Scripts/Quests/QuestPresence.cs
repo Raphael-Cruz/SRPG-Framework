@@ -11,6 +11,10 @@ using UnityEngine;
 public class QuestPresence : MonoBehaviour
 {
     public QuestCondition when = new QuestCondition();
+    [Tooltip("Optional second condition that must ALSO be met. Empty quest = ignored.")]
+    public QuestCondition alsoWhen = new QuestCondition();
+    [Tooltip("ON: the targets are HIDDEN while the conditions are met (e.g. Ingrid's usual self while she is at the meeting).")]
+    public bool hideWhileMet = false;
     public List<GameObject> targets = new List<GameObject>();
     [Tooltip("Wait until the object is off screen before making it appear / disappear.")]
     public bool notInFrontOfThePlayer = true;
@@ -21,13 +25,14 @@ public class QuestPresence : MonoBehaviour
     void OnEnable() { QuestLog.Changed += OnQuestChanged; GameCalendar.DayChanged += OnDay; _dirty = true; }
     void OnDisable() { QuestLog.Changed -= OnQuestChanged; GameCalendar.DayChanged -= OnDay; }
     void OnDay(int day) { _dirty = true; }
-    void OnQuestChanged(QuestData q) { if (q == when.quest) _dirty = true; }
+    void OnQuestChanged(QuestData q) { if (q == when.quest || (alsoWhen != null && q == alsoWhen.quest)) _dirty = true; }
 
     // LateUpdate: after everything that switches objects on this frame (a district coming back, a battle ending)
     void LateUpdate()
     {
         if (!_dirty) return;
-        bool want = when.Met();
+        bool met = when.Met() && (alsoWhen == null || alsoWhen.Met());
+        bool want = hideWhileMet ? !met : met;
         bool pending = false;
         foreach (GameObject go in targets)
         {

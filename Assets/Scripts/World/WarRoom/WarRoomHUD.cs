@@ -46,7 +46,7 @@ public class WarRoomHUD : MonoBehaviour
         _objectives = Part<TMP_Text>("TopLeft/Objectives");
         _gold = Part<TMP_Text>("TopRight/Gold");
         _goldLabel = Part<TMP_Text>("TopRight/GoldLabel");
-        Hook("Actions/Plan", () => WarRoomBoardUI.Open());
+        Hook("Actions/Plan", () => QuestCodexUI.Open(null, true));
         Hook("Actions/Rest", () => { RestBed b = Bed(); if (b != null) b.AskToSleep(); });
         Hook("Actions/Inventory", OpenInventory);
         if (_group != null) _group.alpha = 0f;

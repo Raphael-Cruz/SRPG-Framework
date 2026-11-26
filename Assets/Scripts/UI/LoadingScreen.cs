@@ -31,7 +31,10 @@ public class LoadingScreen : MonoBehaviour
     public static bool IsShowing => _instance != null && _instance._group != null && _instance._group.alpha > 0.01f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { _instance = null; }
+    static void ResetStatics() { _instance = null; BeforeReveal = null; }
+
+    /// <summary>Runs once, behind the black screen, after the next Load's scenes are in and before it fades out.</summary>
+    public static System.Func<IEnumerator> BeforeReveal;
 
     public static LoadingScreen Ensure()
     {
@@ -145,6 +148,7 @@ public class LoadingScreen : MonoBehaviour
         var op = SceneManager.LoadSceneAsync(sceneName, mode);
         while (op != null && !op.isDone) yield return null;
         yield return CompanionScenes.LoadCompanionsOfLoadedScenes();   // e.g. Kirkestrand_Industrial with Kirkestrand
+        if (BeforeReveal != null) { var b = BeforeReveal; BeforeReveal = null; yield return b(); }   // e.g. a loaded game puts the player in place
         yield return WaitUntilReady();
         Hide();
     }

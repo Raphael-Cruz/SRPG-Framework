@@ -17,6 +17,8 @@ public class QuestDialogue : MonoBehaviour
     {
         [Tooltip("When this entry is used: the quest and its stages (-1 = not started, 0 = first stage... 999 = completed).")]
         public QuestCondition when = new QuestCondition();
+        [Tooltip("Optional second condition that must ALSO be met (e.g. 'two days after the previous quest'). Empty quest = ignored.")]
+        public QuestCondition alsoWhen = new QuestCondition();
         public DialogueSequence dialogue;
         [Tooltip("What finishing this talk does.")]
         public Action action = Action.None;
@@ -31,7 +33,7 @@ public class QuestDialogue : MonoBehaviour
     {
         foreach (Entry e in entries)
         {
-            if (e == null || e.dialogue == null || !e.when.Met()) continue;
+            if (e == null || e.dialogue == null || !e.when.Met() || (e.alsoWhen != null && !e.alsoWhen.Met())) continue;
             if (e.action == Action.CompleteObjective && QuestLog.IsDone(e.when.quest, e.objectiveId)) continue;
             return e;
         }
