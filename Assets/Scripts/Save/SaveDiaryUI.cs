@@ -28,8 +28,18 @@ public class SaveDiaryUI : MonoBehaviour
     [Tooltip("A filled slot not chosen: ink on the book's page.")]
     public Color ink = new Color(0.22f, 0.13f, 0.06f, 1f);
     public Color inkFaint = new Color(0.36f, 0.25f, 0.14f, 1f);
-    [Tooltip("A filled slot while chosen: the ink wash on the page behind it.")]
+    [Tooltip("A filled slot while chosen: the ink wash on the page behind it (only when there is no Slot Filled art).")]
     public Color pageFocus = new Color(0.36f, 0.20f, 0.05f, 0.30f);
+    [Header("Slots on the book")]
+    [Tooltip("A filled slot's frame (slot_save). Its picture and sketch keep their shape; the paper between stretches.")]
+    public Sprite slotFilled;
+    [Tooltip("A filled slot not chosen: its frame is tinted with this (a little dim).")]
+    public Color filledIdleTint = new Color(0.86f, 0.84f, 0.80f, 1f);
+    public Color badgeText = new Color(0.94f, 0.80f, 0.50f, 1f);
+    [Tooltip("Height of a filled slot / an empty slot / the gap between slots (a page with many filled slots shrinks them to fit).")]
+    public float filledHeight = 118f, emptyHeight = 46f, rowGap = 6f;
+    [Tooltip("The empty plate's slicing (bigger = thinner rim and a fuller plate).")]
+    public float plateMultiplier = 5f;
     public float fadeSeconds = 0.15f;
 
     static readonly LocalizedText THeader = new LocalizedText("DIARY", "DIÁRIO");
@@ -251,7 +261,39 @@ public class SaveDiaryUI : MonoBehaviour
             }
             else Set(s, "Empty", TEmpty.Current);
         }
+        Layout();
         Paint();
+    }
+
+    /// <summary>
+    /// Stacks each page's six slots from the top: a filled slot is filledHeight tall, an empty one emptyHeight. If a
+    /// page has too many filled slots to fit, its filled slots shrink (never below emptyHeight). The slots' x and width
+    /// are the prefab's.
+    /// </summary>
+    void Layout()
+    {
+        var area = transform.Find("Panel/Slots") as RectTransform;
+        if (area == null || slotFilled == null) return;
+        float room = area.rect.height;
+        for (int col = 0; col < 2; col++)
+        {
+            int filled = 0, count = 0;
+            for (int i = col; i < _slots.Count; i += 2) { if (_slots[i] == null) continue; count++; if (SaveSystem.Exists(i)) filled++; }
+            if (count == 0) continue;
+            float tall = filledHeight;
+            float need = filled * filledHeight + (count - filled) * emptyHeight + (count - 1) * rowGap;
+            if (need > room && filled > 0) tall = Mathf.Max(emptyHeight, (room - (count - filled) * emptyHeight - (count - 1) * rowGap) / filled);
+            float y = 0f;
+            for (int i = col; i < _slots.Count; i += 2)
+            {
+                var r = _slots[i] as RectTransform;
+                if (r == null) continue;
+                float h = SaveSystem.Exists(i) ? tall : emptyHeight;
+                r.anchoredPosition = new Vector2(r.anchoredPosition.x, -y);
+                r.sizeDelta = new Vector2(r.sizeDelta.x, h);
+                y += h + rowGap;
+            }
+        }
     }
 
     void Paint()
@@ -262,23 +304,41 @@ public class SaveDiaryUI : MonoBehaviour
             if (s == null) continue;
             bool focus = !_onClose && i == _sel;
             bool has = SaveSystem.Exists(i);
-            // chosen: the lit plate; a filled slot: ink on the page; an empty one: a dark plate
-            // (loading an empty slot is not possible: it stays dim in LOAD)
-            // a filled slot stays ink on the page (chosen: a darker wash behind it); an empty one is a plate
-            bool onPage = has;
+            // a filled slot: the slot_save frame (lit when chosen, a little dim when not); an empty one: the dark
+            // plate (lit when chosen; in LOAD it stays dim, an empty slot cannot be loaded)
+            bool framed = has && slotFilled != null;
             var img = s.GetComponent<Image>();
             if (img != null)
             {
-                img.sprite = onPage ? null : (focus ? slotActive : slotIdle);
-                img.color = onPage ? (focus ? pageFocus : Color.clear) : new Color(1f, 1f, 1f, !_saveMode && !has ? 0.5f : 1f);
+                if (framed)
+                {
+                    img.sprite = slotFilled; img.type = Image.Type.Sliced;
+                    float h = ((RectTransform)s).rect.height;
+                    img.pixelsPerUnitMultiplier = h > 1f ? slotFilled.rect.height / h : 1f;   // the picture keeps its shape
+                    img.color = focus ? Color.white : filledIdleTint;
+                }
+                else
+                {
+                    img.sprite = has ? null : (focus ? slotActive : slotIdle); img.type = Image.Type.Sliced;
+                    img.pixelsPerUnitMultiplier = plateMultiplier;
+                    img.color = has ? (focus ? pageFocus : Color.clear) : new Color(1f, 1f, 1f, !_saveMode ? 0.5f : 1f);
+                }
             }
-            var num = s.Find("Number")?.GetComponent<TMP_Text>();
-            Color main = onPage ? ink : textEmpty;
-            Color soft = onPage ? inkFaint : textEmpty;
-            foreach (string part in new[] { "Number", "Title" }) { var t = s.Find(part)?.GetComponent<TMP_Text>(); if (t != null) t.color = main; }
-            foreach (string part in new[] { "Info", "Date" }) { var t = s.Find(part)?.GetComponent<TMP_Text>(); if (t != null) t.color = soft; }
-            if (num != null) num.color = focus ? ink : inkFaint;   // the number is written on the page, left of the slot
+            foreach (string part in new[] { "Title" }) { var t = s.Find(part)?.GetComponent<TMP_Text>(); if (t != null) t.color = ink; }
+            foreach (string part in new[] { "Info", "Date" }) { var t = s.Find(part)?.GetComponent<TMP_Text>(); if (t != null) t.color = inkFaint; }
             var empty = s.Find("Empty")?.GetComponent<TMP_Text>(); if (empty != null) empty.color = focus ? textFocused : textEmpty;
+            // the number: on its badge (filled) or inside the plate's left end (empty)
+            var num = s.Find("Number")?.GetComponent<TMP_Text>();
+            var badge = s.Find("Badge") as RectTransform;
+            if (badge != null) badge.gameObject.SetActive(framed);
+            if (num != null)
+            {
+                var nr = num.rectTransform;
+                if (framed && badge != null) { nr.anchorMin = badge.anchorMin; nr.anchorMax = badge.anchorMax; }
+                else { nr.anchorMin = new Vector2(0.07f, 0f); nr.anchorMax = new Vector2(0.17f, 1f); }   // clear of the plate's end ornament
+                nr.offsetMin = nr.offsetMax = Vector2.zero;
+                num.color = framed ? badgeText : (has ? ink : (focus ? textFocused : textEmpty));
+            }
             var pic = s.Find("Picture"); if (pic != null) pic.gameObject.SetActive(has);
         }
         if (_closeImage != null) _closeImage.sprite = _onClose ? slotActive : slotIdle;

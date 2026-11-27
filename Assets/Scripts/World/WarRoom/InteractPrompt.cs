@@ -22,12 +22,14 @@ public class InteractPrompt : MonoBehaviour
     [Tooltip("How much it bobs up and down (m) while lit.")]
     public float bobHeight = 0.04f;
     public float bobSpeed = 2.4f;
-    [Tooltip("The plate's art while usable / while not (codex button_active / button_desactived). Empty = leave the plate as it is.")]
+    [Tooltip("The plate's art while usable / while not (codex button_active / button_desactived). Empty = leave the plate as it is. " +
+             "If the Plate's own Image shows any other picture, that picture is kept and these are not used.")]
     public Sprite plateActive, plateIdle;
 
     CanvasGroup _group;
     TMP_Text _label, _key;
     UnityEngine.UI.Image _plate;
+    bool _ownArt;
     GameObject _keyBox;
     bool _active, _hidden;
     float _alpha = -1f, _baseY;
@@ -40,6 +42,8 @@ public class InteractPrompt : MonoBehaviour
         _key = Find("Key/Letter")?.GetComponent<TMP_Text>();
         _label = Find("Label")?.GetComponent<TMP_Text>();
         _plate = Find("Plate")?.GetComponent<UnityEngine.UI.Image>();
+        // a plate whose picture was changed by hand (in the prefab or the scene) keeps it: only the default art lights up
+        _ownArt = _plate != null && _plate.sprite != null && _plate.sprite != plateIdle && _plate.sprite != plateActive;
         _baseY = transform.localPosition.y;
         Refresh();
     }
@@ -76,7 +80,7 @@ public class InteractPrompt : MonoBehaviour
         if (_group != null) _group.alpha = _alpha;
         if (_keyBox != null && _keyBox.activeSelf != _active) _keyBox.SetActive(_active);   // the key only when usable
         Sprite plate = _active ? plateActive : plateIdle;
-        if (_plate != null && plate != null && _plate.sprite != plate) _plate.sprite = plate;
+        if (!_ownArt && _plate != null && plate != null && _plate.sprite != plate) _plate.sprite = plate;
 
         Vector3 p = transform.localPosition;
         p.y = _baseY + (_active ? Mathf.Sin(Time.time * bobSpeed) * bobHeight : 0f);

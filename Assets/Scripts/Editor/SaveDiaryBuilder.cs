@@ -111,44 +111,70 @@ public static class SaveDiaryBuilder
         {
             Transform panel = root.transform.Find("Panel");
 
-            // the book, behind the slots
+            // the book, behind the slots: it fills the frame (the hint and CLOSE sit on its bottom edge)
             Transform bt = panel.Find("Book");
             var bookRect = bt != null ? (RectTransform)bt : new GameObject("Book", typeof(RectTransform)).GetComponent<RectTransform>();
             bookRect.SetParent(panel, false);
-            Box(bookRect, 264, 168, 847, 484);
+            Box(bookRect, 158, 160, 1060, 500);
+            foreach (string front in new[] { "Hint", "Close" }) { var f = panel.Find(front); if (f != null) f.SetAsLastSibling(); }   // drawn over the book's edge
             var bookImg = bookRect.GetComponent<Image>();
             if (bookImg == null) bookImg = bookRect.gameObject.AddComponent<Image>();
             bookImg.sprite = book; bookImg.raycastTarget = false; bookImg.color = Color.white;
             Transform slotsT = panel.Find("Slots");
             if (bookRect.GetSiblingIndex() > slotsT.GetSiblingIndex()) bookRect.SetSiblingIndex(slotsT.GetSiblingIndex());   // behind the slots
 
-            // six slots on each page
+            // the filled slot's frame (slot_save with the black outside made clear): 9-sliced so the picture on the
+            // left and the sketch on the right keep their shape and only the paper in the middle stretches
+            var ui = root.GetComponent<SaveDiaryUI>();
+            ui.filledHeight = 118f; ui.emptyHeight = 46f; ui.rowGap = 6f; ui.plateMultiplier = 5f;
+            var filledImp = (TextureImporter)AssetImporter.GetAtPath(FilledPath);
+            if (filledImp != null)
+            {
+                filledImp.textureType = TextureImporterType.Sprite; filledImp.spriteImportMode = SpriteImportMode.Single;
+                filledImp.alphaIsTransparency = true; filledImp.mipmapEnabled = false; filledImp.maxTextureSize = 2048;
+                filledImp.spriteBorder = new Vector4(490, 40, 622, 40);   // left, bottom, right, top
+                filledImp.SaveAndReimport();
+                ui.slotFilled = AssetDatabase.LoadAssetAtPath<Sprite>(FilledPath);
+            }
+
+            // six slots on each page; their heights are set while the diary is open (a filled slot is taller)
             var slots = (RectTransform)slotsT;
-            Box(slots, 358, 216, 662, 376);
+            Box(slots, 273, 214, 843, 380);
             for (int i = 0; i < SaveSystem.SlotCount; i++)
             {
                 var s = (RectTransform)slots.Find("Slot" + (i + 1).ToString("00"));
                 if (s == null) continue;
-                Box(s, (i % 2) * 358 + 30, (i / 2) * 63, 274, 58);
+                Box(s, (i % 2) * 448, (i / 2) * 70, 395, 60);
                 var img = s.GetComponent<Image>(); if (img != null) img.pixelsPerUnitMultiplier = 3.4f;
 
-                Place(s, "Number", -32, 0, 30, 58, 18f, FontStyles.Bold, TextAlignmentOptions.Center);
-                // the picture: a dark frame, the art inside
+                // the number's badge (a filled slot): a dark square on the frame's corner
+                var badge = (RectTransform)s.Find("Badge");
+                if (badge == null)
+                {
+                    badge = new GameObject("Badge", typeof(RectTransform)).GetComponent<RectTransform>(); badge.SetParent(s, false);
+                    var bi = badge.gameObject.AddComponent<Image>(); bi.color = new Color(0.10f, 0.08f, 0.06f, 0.95f); bi.raycastTarget = false;
+                    var ol = badge.gameObject.AddComponent<Outline>(); ol.effectColor = new Color(0.86f, 0.70f, 0.38f, 0.9f); ol.effectDistance = new Vector2(1.5f, -1.5f);
+                }
+                Stretch(badge, 0.012f, 0.70f, 0.10f, 0.97f);
+                // the save's own picture, over the frame's picture window (empty until SaveDiaryUI.slotPicture is set)
                 var pic = (RectTransform)s.Find("Picture");
                 if (pic == null)
                 {
                     pic = new GameObject("Picture", typeof(RectTransform)).GetComponent<RectTransform>(); pic.SetParent(s, false);
-                    var frame = pic.gameObject.AddComponent<Image>(); frame.color = new Color(0.17f, 0.11f, 0.06f, 1f); frame.raycastTarget = false;
+                    pic.gameObject.AddComponent<Image>();
                     var art = new GameObject("Art", typeof(RectTransform)).GetComponent<RectTransform>(); art.SetParent(pic, false);
-                    art.anchorMin = Vector2.zero; art.anchorMax = Vector2.one; art.offsetMin = new Vector2(2, 2); art.offsetMax = new Vector2(-2, -2);
                     var ai = art.gameObject.AddComponent<Image>(); ai.preserveAspect = true; ai.raycastTarget = false; ai.enabled = false;
                 }
-                Box(pic, 6, 6, 62, 46);
-                pic.SetSiblingIndex(s.Find("Number").GetSiblingIndex() + 1);
-                Place(s, "Title", 76, 3, 118, 29, 21f, FontStyles.Italic | FontStyles.Bold, TextAlignmentOptions.BottomLeft);
-                Place(s, "Date", 194, 6, 74, 20, 12f, FontStyles.Normal, TextAlignmentOptions.TopRight);
-                Place(s, "Info", 76, 33, 192, 21, 13f, FontStyles.Normal, TextAlignmentOptions.TopLeft);
-                Place(s, "Empty", 20, 6, 234, 46, 17f, FontStyles.Italic, TextAlignmentOptions.Center);
+                var pi = pic.GetComponent<Image>(); pi.color = Color.clear; pi.raycastTarget = false;
+                Stretch(pic, 0.047f, 0.113f, 0.262f, 0.851f);
+                var artR = (RectTransform)pic.Find("Art"); artR.anchorMin = Vector2.zero; artR.anchorMax = Vector2.one; artR.offsetMin = artR.offsetMax = Vector2.zero;
+                pic.SetSiblingIndex(0); badge.SetSiblingIndex(1);
+
+                Place(s, "Number", 0.03f, 0f, 0.14f, 1f, 22f, FontStyles.Bold, TextAlignmentOptions.Center);   // (a filled slot: on the badge)
+                Place(s, "Title", 0.29f, 0.50f, 0.66f, 0.90f, 30f, FontStyles.Italic | FontStyles.Bold, TextAlignmentOptions.BottomLeft);
+                Place(s, "Date", 0.62f, 0.70f, 0.965f, 0.90f, 14f, FontStyles.Normal, TextAlignmentOptions.TopRight);
+                Place(s, "Info", 0.29f, 0.20f, 0.80f, 0.48f, 16f, FontStyles.Normal, TextAlignmentOptions.TopLeft);
+                Place(s, "Empty", 0.15f, 0f, 0.85f, 1f, 18f, FontStyles.Italic, TextAlignmentOptions.Center);
             }
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }
@@ -156,11 +182,20 @@ public static class SaveDiaryBuilder
         Debug.Log("[SaveDiaryBuilder] The diary's slots are on the open book.");
     }
 
-    static void Place(RectTransform slot, string part, float x, float y, float w, float h, float size, FontStyles style, TextAlignmentOptions align)
+    const string FilledPath = "Assets/Resources/UI/WarRoom/slot_save_clear.png";
+
+    static void Stretch(RectTransform r, float x0, float y0, float x1, float y1)
+    {
+        r.anchorMin = new Vector2(x0, y0); r.anchorMax = new Vector2(x1, y1); r.pivot = new Vector2(0.5f, 0.5f);
+        r.offsetMin = r.offsetMax = Vector2.zero;
+    }
+
+    /// <summary>A slot's text, placed by fractions of the slot (x0, y0 = bottom-left; x1, y1 = top-right), so it follows the slot's height.</summary>
+    static void Place(RectTransform slot, string part, float x0, float y0, float x1, float y1, float size, FontStyles style, TextAlignmentOptions align)
     {
         var t = slot.Find(part)?.GetComponent<TMP_Text>();
         if (t == null) return;
-        Box(t.rectTransform, x, y, w, h);
+        Stretch(t.rectTransform, x0, y0, x1, y1);
         t.fontStyle = style; t.alignment = align;
         t.enableAutoSizing = true; t.fontSizeMax = size; t.fontSizeMin = Mathf.Min(8f, size); t.fontSize = size;
         t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Ellipsis;

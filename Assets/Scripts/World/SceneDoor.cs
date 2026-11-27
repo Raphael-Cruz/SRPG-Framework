@@ -137,8 +137,7 @@ public class SceneDoor : MonoBehaviour
             if (districtSpawn == null && !string.IsNullOrEmpty(spawnName)) Debug.LogWarning("[SceneDoor] Spawn point '" + spawnName + "' not found in " + target + ".");
             if (districtSpawn != null) MovePlayer(districtSpawn);
             else if (localSpawn != null) MovePlayer(localSpawn);
-            yield return null;
-            yield return new WaitForSecondsRealtime(hold);
+            yield return SettleCamera(hold);
             yield return SceneFader.Fade(0f, inTime, Color.clear);
             busy = false;
             yield break;
@@ -177,10 +176,27 @@ public class SceneDoor : MonoBehaviour
         yield return LoadingScreen.WaitUntilReady();
         LoadingScreen.HideNow();                       // the door fades the picture back in itself
 
-        yield return new WaitForSecondsRealtime(hold);
+        yield return SettleCamera(hold);
         yield return SceneFader.Fade(0f, inTime, Color.clear);
         busy = false;
     }
+
+    // The screen stays black until the camera is in its place by the player: the camera zones of the new place have
+    // had physics steps to notice the player, and the camera jumps (no glide across the map) the whole time.
+    private static IEnumerator SettleCamera(float hold)
+    {
+        float wait = Mathf.Max(hold, MinBlack);
+        var orbit = FindObjectOfType<ThirdPersonOrbitCamBasic>();
+        if (orbit != null) orbit.SnapFor(wait + 0.1f);
+        Physics.SyncTransforms();
+        yield return new WaitForFixedUpdate();
+        yield return new WaitForFixedUpdate();
+        if (orbit != null) orbit.SnapFor(wait);
+        yield return new WaitForSecondsRealtime(wait);
+    }
+
+    /// <summary>The shortest time the screen stays black after the player was moved.</summary>
+    private const float MinBlack = 0.5f;
 
     private static void MovePlayer(Transform spawn)
     {

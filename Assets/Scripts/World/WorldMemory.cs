@@ -14,7 +14,10 @@ public static class WorldMemory
 
     public static bool Has(string key) => !string.IsNullOrEmpty(key) && _flags.Contains(key);
 
-    public static void Set(string key) { if (!string.IsNullOrEmpty(key)) _flags.Add(key); }
+    public static void Set(string key) { if (!string.IsNullOrEmpty(key) && _flags.Add(key)) Changed?.Invoke(); }
+
+    /// <summary>Something new was remembered (or a save was loaded): e.g. QuestPresence checks its flag again.</summary>
+    public static event System.Action Changed;
 
     /// <summary>"Scene/Path/To/Object:what" - stable while the object keeps its name and place.</summary>
     public static string KeyOf(Component c, string what)
@@ -28,8 +31,8 @@ public static class WorldMemory
     /// <summary>Everything remembered (for a future save file).</summary>
     public static IEnumerable<string> All => _flags;
 
-    public static void Load(IEnumerable<string> keys) { _flags.Clear(); if (keys != null) foreach (string k in keys) _flags.Add(k); }
+    public static void Load(IEnumerable<string> keys) { _flags.Clear(); if (keys != null) foreach (string k in keys) _flags.Add(k); Changed?.Invoke(); }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { _flags.Clear(); }
+    static void ResetStatics() { _flags.Clear(); Changed = null; }
 }

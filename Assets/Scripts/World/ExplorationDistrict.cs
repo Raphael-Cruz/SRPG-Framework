@@ -59,9 +59,13 @@ public class ExplorationDistrict : MonoBehaviour
     }
 
     /// <summary>The player moves from the current district to this one (behind a black screen).</summary>
+    /// <summary>The player goes from one district (first) to another (second) - raised before the first one is switched off.</summary>
+    public static event System.Action<ExplorationDistrict, ExplorationDistrict> Switching;
+
     public void Enter()
     {
         if (Current == this) return;
+        Switching?.Invoke(Current, this);
         if (Current != null) Current.GoAway();
         Current = this;
         Arrive();
@@ -154,5 +158,5 @@ public class ExplorationDistrict : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { _all.Clear(); Current = null; }
+    static void ResetStatics() { _all.Clear(); Current = null; Switching = null; }
 }

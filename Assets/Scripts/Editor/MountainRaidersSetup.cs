@@ -85,6 +85,116 @@ public static class MountainRaidersSetup
         return group;
     }
 
+    // ------------------------------------------------------------------ after the meeting: the party waits in the War Room
+
+    public const string PartyFlag = "mountain_raiders:party_in_war_room";
+
+    /// <summary>
+    /// Tools > SRPG > Quests > The Mountain Raiders - Party To War Room (Kirkestrand + WarRoom open, both saved):
+    /// once the quest is taken and Ivar walks away from the meeting (past the lamp at the top of Stairs 1, past the
+    /// messenger boy, or through any door to another district) the three leave the meeting spot and wait, idle,
+    /// spread around the War Room until the quest is over. Made once (nothing changes if it already exists).
+    /// </summary>
+    [MenuItem("Tools/SRPG/Quests/The Mountain Raiders - Party To War Room")]
+    public static void PartyToWarRoomMenu()
+    {
+        Scene city = SceneManager.GetSceneByName("Kirkestrand"), war = SceneManager.GetSceneByName("WarRoom");
+        if (!city.isLoaded || !war.isLoaded) { Debug.LogError("[MountainRaidersSetup] Open Kirkestrand and WarRoom first."); return; }
+        if (city.isDirty || war.isDirty) { Debug.LogError("[MountainRaidersSetup] Save Kirkestrand and WarRoom first."); return; }
+        Debug.Log("[MountainRaidersSetup] " + PartyToWarRoom(city, war));
+        EditorSceneManager.MarkSceneDirty(city); EditorSceneManager.SaveScene(city);
+        EditorSceneManager.MarkSceneDirty(war); EditorSceneManager.SaveScene(war);
+    }
+
+    public static string PartyToWarRoom(Scene city, Scene war)
+    {
+        var q2 = AssetDatabase.LoadAssetAtPath<QuestData>("Assets/Data/Quests/The Mountain Raiders.asset");
+        GameObject questWorld = Root(city, "QuestWorld");
+        Transform meeting = questWorld != null ? questWorld.transform.Find("Meeting - The Mountain Raiders") : null;
+        if (q2 == null || meeting == null) return "The meeting is not set up in Kirkestrand (run Set Up The Mountain Raiders first).";
+        string r = "";
+
+        // 1) the meeting spot is empty once the flag is set
+        Transform cityPresence = questWorld.transform.Find("Presence - Meeting (The Mountain Raiders)");
+        if (cityPresence != null)
+        {
+            var p = cityPresence.GetComponent<QuestPresence>();
+            p.worldFlag = PartyFlag; p.flagMustBeSet = false;
+            EditorUtility.SetDirty(p);
+            r += "meeting spot empties with the flag; ";
+        }
+
+        // 2) what sets the flag (while the quest is on): past the lamp, past the messenger boy, another district
+        if (questWorld.transform.Find("Party Leaves The Meeting") == null)
+        {
+            var group = new GameObject("Party Leaves The Meeting").transform;
+            group.SetParent(questWorld.transform, false);
+            Box(group, "Past The Lamp (top of Stairs 1)", new Vector3(-258f, 4f, -364.2f), new Vector3(24f, 6f, 3f), q2);
+            Box(group, "Past The Messenger Boy", new Vector3(-305.5f, 4.5f, -333.6f), new Vector3(3f, 6f, 24f), q2);
+            var leave = new GameObject("Leaves Kirkestrand (any door)").AddComponent<QuestFlagTrigger>();
+            leave.transform.SetParent(group, false);
+            leave.when = Cond(q2, 0, 0); leave.worldFlag = PartyFlag; leave.leavesThisDistrict = true;
+            r += "triggers added; ";
+        }
+
+        // 3) in the War Room: copies of the three, idle, spread around the room
+        GameObject warWorld = Root(war, "QuestWorld (War Room)");
+        if (warWorld == null)
+        {
+            warWorld = new GameObject("QuestWorld (War Room)");
+            SceneManager.MoveGameObjectToScene(warWorld, war);
+        }
+        if (warWorld.transform.Find("Party (The Mountain Raiders)") == null)
+        {
+            var party = new GameObject("Party (The Mountain Raiders)");
+            SceneManager.MoveGameObjectToScene(party, war);
+            party.transform.SetParent(warWorld.transform, false);
+            Place(meeting.Find("Mads (Meeting)"), party.transform, "Mads (War Room)", new Vector3(801.3f, 0f, 801.1f), 270f, war);
+            Place(meeting.Find("Ingrid (Meeting)"), party.transform, "Ingrid (War Room)", new Vector3(797.3f, 0f, 803.4f), 160f, war);
+            Place(meeting.Find("Gunnar (Meeting)"), party.transform, "Gunnar (War Room)", new Vector3(803.6f, 0f, 801.9f), 250f, war);
+            party.SetActive(false);
+
+            var here = new GameObject("Presence - Party (The Mountain Raiders)").AddComponent<QuestPresence>();
+            SceneManager.MoveGameObjectToScene(here.gameObject, war);
+            here.transform.SetParent(warWorld.transform, false);
+            here.when = Cond(q2, 0, 0);
+            here.alsoWhen = new QuestCondition();
+            here.worldFlag = PartyFlag; here.flagMustBeSet = true;
+            here.targets = new List<GameObject> { party };
+            r += "party in the War Room; ";
+        }
+        return r == "" ? "Already set up." : r;
+    }
+
+    static void Box(Transform parent, string name, Vector3 center, Vector3 size, QuestData q2)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.position = center;
+        var box = go.AddComponent<BoxCollider>(); box.isTrigger = true; box.size = size;
+        var t = go.AddComponent<QuestFlagTrigger>();
+        t.when = Cond(q2, 0, 0); t.worldFlag = PartyFlag;
+    }
+
+    // a copy of a meeting NPC in the War Room: only its talks for while the quest is on (no "start the quest" talk)
+    static void Place(Transform src, Transform parent, string name, Vector3 pos, float yaw, Scene war)
+    {
+        if (src == null) return;
+        GameObject c = Object.Instantiate(src.gameObject);
+        c.name = name;
+        SceneManager.MoveGameObjectToScene(c, war);
+        c.transform.SetParent(parent, false);
+        c.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+        c.SetActive(true);
+        // their War Room talks ("Mads - War Room"...), when written
+        var talk = AssetDatabase.LoadAssetAtPath<DialogueSequence>(Dlg + name.Replace(" (War Room)", "") + " - War Room.asset");
+        foreach (var qd in c.GetComponentsInChildren<QuestDialogue>(true))
+        {
+            qd.entries.RemoveAll(e => e.when == null || e.when.fromStage < 0 || e.action == QuestDialogue.Action.StartQuest);
+            if (talk != null) foreach (var e in qd.entries) e.dialogue = talk;
+        }
+    }
+
     static GameObject Root(Scene s, string name)
     {
         foreach (GameObject r in s.GetRootGameObjects()) if (r.name == name) return r;

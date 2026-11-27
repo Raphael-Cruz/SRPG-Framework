@@ -15,6 +15,10 @@ public class QuestPresence : MonoBehaviour
     public QuestCondition alsoWhen = new QuestCondition();
     [Tooltip("ON: the targets are HIDDEN while the conditions are met (e.g. Ingrid's usual self while she is at the meeting).")]
     public bool hideWhileMet = false;
+    [Tooltip("Optional: a fact the world remembers (WorldMemory key, e.g. set by a QuestFlagTrigger). Empty = ignored.")]
+    public string worldFlag = "";
+    [Tooltip("ON: the conditions count only once the flag is remembered. OFF: only while it is NOT remembered yet.")]
+    public bool flagMustBeSet = true;
     public List<GameObject> targets = new List<GameObject>();
     [Tooltip("Wait until the object is off screen before making it appear / disappear.")]
     public bool notInFrontOfThePlayer = true;
@@ -22,16 +26,18 @@ public class QuestPresence : MonoBehaviour
     bool _dirty = true;
     bool _first = true;
 
-    void OnEnable() { QuestLog.Changed += OnQuestChanged; GameCalendar.DayChanged += OnDay; _dirty = true; }
-    void OnDisable() { QuestLog.Changed -= OnQuestChanged; GameCalendar.DayChanged -= OnDay; }
+    void OnEnable() { QuestLog.Changed += OnQuestChanged; GameCalendar.DayChanged += OnDay; WorldMemory.Changed += OnMemory; _dirty = true; }
+    void OnDisable() { QuestLog.Changed -= OnQuestChanged; GameCalendar.DayChanged -= OnDay; WorldMemory.Changed -= OnMemory; }
     void OnDay(int day) { _dirty = true; }
+    void OnMemory() { if (!string.IsNullOrEmpty(worldFlag)) _dirty = true; }
     void OnQuestChanged(QuestData q) { if (q == when.quest || (alsoWhen != null && q == alsoWhen.quest)) _dirty = true; }
 
     // LateUpdate: after everything that switches objects on this frame (a district coming back, a battle ending)
     void LateUpdate()
     {
         if (!_dirty) return;
-        bool met = when.Met() && (alsoWhen == null || alsoWhen.Met());
+        bool met = when.Met() && (alsoWhen == null || alsoWhen.Met())
+                   && (string.IsNullOrEmpty(worldFlag) || WorldMemory.Has(worldFlag) == flagMustBeSet);
         bool want = hideWhileMet ? !met : met;
         bool pending = false;
         foreach (GameObject go in targets)

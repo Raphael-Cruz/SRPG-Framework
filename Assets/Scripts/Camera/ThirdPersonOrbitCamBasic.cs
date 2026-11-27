@@ -375,7 +375,64 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	// After the player's movement of this frame, so the camera never reacts to it with a delay or a jump.
 	void LateUpdate()
 	{
-		if (sideView) SideViewUpdate();
+		if (!sideView) return;
+		if (Time.unscaledTime < snapUntil) { SnapNow(); return; }
+		SideViewUpdate();
+	}
+
+	// ---- cuts: behind a black screen the camera goes straight to where it belongs (no glide across the map)
+
+	private float snapUntil = -1f;
+
+	/// <summary>For the next seconds (real time) the camera jumps to its place every frame instead of gliding
+	/// there - e.g. while a door's black screen is up and the player was moved far away.</summary>
+	public void SnapFor(float seconds)
+	{
+		snapUntil = Mathf.Max(snapUntil, Time.unscaledTime + seconds);
+		SnapNow();
+	}
+
+	/// <summary>The camera at its final place for the current view, at once.</summary>
+	public void SnapNow()
+	{
+		if (cam == null || player == null) return;
+		CameraZone activeZone = zones.Count > 0 ? zones[zones.Count - 1] : stickyZone;
+		// clear every glide: the next update starts from rest
+		sideVelocity = Vector3.zero; wasFixed = false; returnUntil = 0f; tpEnterUntil = 0f; tpYawVelocity = 0f; lookAheadCurrent = 0f;
+		sideInitialized = true;
+		if (playerBody == null) playerBody = player.GetComponent<Rigidbody>();
+		Camera c = cam.GetComponent<Camera>();
+		if (activeZone != null && activeZone.IsThirdPerson)
+		{
+			CameraZone.ThirdPersonSettings tp = activeZone.ThirdPerson;
+			tpZone = activeZone; tpYaw = tpTargetYaw = player.eulerAngles.y;
+			Vector3 desired = player.position + Quaternion.Euler(0f, tpYaw, 0f) * new Vector3(tp.lateral, tp.height, -tp.distance);
+			Vector3 look = player.position + Vector3.up * tp.lookAtHeight - desired;
+			cam.position = desired;
+			if (look.sqrMagnitude > 0.0001f) cam.rotation = Quaternion.LookRotation(look);
+			cFov = activeZone.Preset.fov; c.fieldOfView = cFov;
+			wasFixed = true;   // (third person keeps this so leaving it glides; harmless here)
+			return;
+		}
+		if (activeZone != null && activeZone.IsFixed)
+		{
+			Transform point = activeZone.FixedPoint;
+			cam.position = point.position;
+			Vector3 look = player.position + Vector3.up * activeZone.LookAtHeight - point.position;
+			cam.rotation = activeZone.LookAtPlayer && look.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(look) : point.rotation;
+			cFov = activeZone.Preset.fov; c.fieldOfView = cFov;
+			wasFixed = true;
+			return;
+		}
+		tpZone = null;
+		SideViewPreset t = activeZone != null ? activeZone.Preset : defaultPreset;
+		cYaw = AlignedYaw(activeZone, t.yaw); cPitch = t.pitch; cDistance = t.distance; cHeight = t.height; cLateral = t.lateralOffset; cFov = t.fov;
+		Quaternion rotation = Quaternion.Euler(cPitch, cYaw, 0f);
+		Vector3 focus = player.position + Vector3.up * cHeight + rotation * Vector3.right * cLateral;
+		cam.position = focus - rotation * Vector3.forward * cDistance;
+		cam.rotation = rotation;
+		c.fieldOfView = cFov;
+		angleH = cYaw;
 	}
 
 	// Set camera offsets to custom values.

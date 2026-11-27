@@ -57,7 +57,12 @@ public class ConfirmPopupUI : MonoBehaviour
         if (y != null) { _yesBg = y.GetComponent<Image>(); _yesLabel = y.Find("Label")?.GetComponent<TMP_Text>(); y.GetComponent<Button>()?.onClick.AddListener(() => Choose(true)); }
         if (n != null) { _noBg = n.GetComponent<Image>(); _noLabel = n.Find("Label")?.GetComponent<TMP_Text>(); n.GetComponent<Button>()?.onClick.AddListener(() => Choose(false)); }
         if (_group != null) { _group.alpha = 0f; _group.blocksRaycasts = false; _group.interactable = false; }
+        // a button whose picture was changed by hand in the prefab keeps it (then only the label shows the choice)
+        _ownArt = Own(_yesBg) || Own(_noBg);
     }
+
+    bool _ownArt;
+    bool Own(Image bg) => bg != null && bg.sprite != null && bg.sprite != selectedSprite && bg.sprite != idleSprite;
 
     void Open(string question, Action<bool> answer, string yes, string no)
     {
@@ -92,7 +97,8 @@ public class ConfirmPopupUI : MonoBehaviour
     void PaintButton(Image bg, TMP_Text label, bool on)
     {
         bool art = selectedSprite != null && idleSprite != null;
-        if (bg != null)
+        if (bg != null && _ownArt) { bg.color = on ? Color.white : new Color(0.65f, 0.65f, 0.65f, 1f); art = true; }
+        else if (bg != null)
         {
             if (art) { bg.sprite = on ? selectedSprite : idleSprite; bg.color = Color.white; }
             else bg.color = on ? selectedColor : idleColor;

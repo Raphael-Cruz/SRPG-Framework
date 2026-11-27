@@ -112,6 +112,9 @@ public class MusicManager : MonoBehaviour
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (this != instance) return;
+        // a part of the city loaded in the background (the War Room, another district): its track waits until the
+        // player walks in (it becomes the active scene then)
+        if (mode == LoadSceneMode.Additive && SceneManager.GetActiveScene() != scene && ExplorationDistrict.Of(scene) != null) return;
         var t = TrackFor(scene.name);
         if (t != null) PlayTrack(t);
     }
@@ -123,6 +126,9 @@ public class MusicManager : MonoBehaviour
         if (this != instance) return;
         var t = TrackFor(newScene.name);
         if (t != null) PlayTrack(t);
+        // walking into another part of the city (the War Room, another district) that has no track of its own: the
+        // city's music goes on
+        else if (ExplorationDistrict.Of(newScene) != null && ExplorationDistrict.Of(oldScene) != null) return;
         else if (audioSource != null && audioSource.isPlaying && TrackFor(oldScene.name) == audioSource.clip) Stop();
     }
 
