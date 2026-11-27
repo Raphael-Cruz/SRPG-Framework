@@ -23,6 +23,10 @@ public class UnitData : ScriptableObject
     [Tooltip("Marca se esta unidade é o personagem principal da história.")]
     public bool IsMainCharacter;
 
+    [Tooltip("Not in the party from the start: joins when a battle that lists it in 'Party Joins On Victory' is won " +
+             "(BattleManager). Its level then becomes the party's highest. Hidden from the squad menu until then.")]
+    public bool joinsLater;
+
     [Header("AI")]
     [Tooltip("Personalidade da IA (Enemy e Ally). Se vazio, usa o perfil padrão do AITurnController.")]
     public AIPersonalityProfile AIProfile;

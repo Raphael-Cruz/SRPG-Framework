@@ -214,16 +214,56 @@ public class Unit : MonoBehaviour
     public bool IsPlayerControlled => team == UnitTeam.Player;
 
     // Player and Ally fight together against Enemy.
+    // A captive (a hostage on the field) is nobody's friend or foe until freed: it can't be targeted, healed or buffed.
     public bool IsAlliedWith(Unit other)
     {
         if (other == null) return false;
+        if (other == this) return true;
+        if (IsCaptive || other.IsCaptive) return false;
         if (team == other.team) return true;
         return team != UnitTeam.Enemy && other.team != UnitTeam.Enemy;
     }
 
     public bool IsHostileTo(Unit other)
     {
-        return other != null && !IsAlliedWith(other);
+        return other != null && !IsCaptive && !other.IsCaptive && !IsAlliedWith(other);
+    }
+
+    // ---- Captive (hostage) ---------------------------------------------------------------------------------------
+    /// <summary>On the field but out of the battle: not in the turn order, can't act, can't be targeted. Set by the
+    /// spawn point (SpawnPoint.captive) before the unit's Start; Free() puts it in the battle.</summary>
+    public bool IsCaptive { get; private set; }
+
+    public void SetCaptive(bool captive)
+    {
+        IsCaptive = captive;
+        if (captive) InitiativeOrderSystem.Instance?.Unregister(this);   // Awake already put it in the turn order
+    }
+
+    /// <summary>The captive joins the battle on the given side (it plays from the next round on).</summary>
+    public void Free(UnitTeam joinAs)
+    {
+        IsCaptive = false;
+        team = joinAs;
+        InitiativeOrderSystem.Instance?.Register(this);
+    }
+
+    // ---- Fleeing ----------------------------------------------------------------------------------------------------
+    /// <summary>Left the battlefield alive (e.g. an enemy leader who runs away): not a kill, no death.</summary>
+    public bool HasFled { get; private set; }
+
+    /// <summary>The unit leaves the field alive: it fades out and is taken out of the battle (no death, no EXP).</summary>
+    public IEnumerator FleeRoutine(float fadeSeconds = 1f)
+    {
+        if (HasFled) yield break;
+        HasFled = true;
+        if (TurnManager.Instance != null && TurnManager.Instance.CurrentUnit == this) TurnManager.Instance.EndTurn(this);
+        if (currentTile != null && currentTile.Occupant == this) currentTile.ClearOccupant();
+        UnitManager.Instance?.RemoveUnit(this);
+        InitiativeOrderSystem.Instance?.Unregister(this);
+        yield return DeathAftermath.FadeBody(this, fadeSeconds);
+        currentHP = 0;            // out of any turn order already built (it only counts as "not alive" from here on)
+        Destroy(gameObject);
     }
     public bool IsMainCharacter => data != null && data.IsMainCharacter;
 
@@ -256,7 +296,7 @@ public class Unit : MonoBehaviour
         if (GetComponent<UnitStatusIcons>() == null)
             gameObject.AddComponent<UnitStatusIcons>();
 
-        InitiativeOrderSystem.Instance?.Register(this);
+        if (!IsCaptive) InitiativeOrderSystem.Instance?.Register(this);   // a captive joins only once freed
     }
 
     public void Initialize(UnitData newData)
@@ -662,7 +702,7 @@ public class Unit : MonoBehaviour
         if (!enemy.Data.IsMelee) return false;
 
         int dist = Mathf.Abs(enemy.CurrentTile.X - tile.X) + Mathf.Abs(enemy.CurrentTile.Y - tile.Y);
-        return dist == 1;
+        return dist == 1 && !Elevation.MeleeBlocked(enemy.CurrentTile, tile);   // not up / down a cliff
     }
 
     public void SetPreviewTile(GridTile tile)

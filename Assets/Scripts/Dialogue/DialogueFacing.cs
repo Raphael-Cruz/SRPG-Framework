@@ -46,9 +46,12 @@ public class DialogueFacing : MonoBehaviour
 
     // ------------------------------------------------------------------ called by the DialogueManager
 
-    public static void Begin(List<DialogueLine> lines) => Runner.DoBegin(lines);
-    public static void Line(DialogueLine line) => Runner.DoLine(line);
-    public static void End() => Runner.DoEnd();
+    // in a battle only the dialogue box shows: nobody turns (the units keep their battle facing)
+    static bool InBattle => BattleManager.Instance != null;
+
+    public static void Begin(List<DialogueLine> lines) { if (!InBattle) Runner.DoBegin(lines); }
+    public static void Line(DialogueLine line) { if (!InBattle) Runner.DoLine(line); }
+    public static void End() { if (!InBattle) Runner.DoEnd(); }
 
     void DoBegin(List<DialogueLine> lines)
     {

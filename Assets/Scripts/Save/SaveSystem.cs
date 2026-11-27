@@ -162,6 +162,7 @@ public static class SaveSystem
         yield return null;
 
         Apply(d);
+        MusicManager.HoldSceneTracks = true;   // no city track first: the War Room's plays once the player is there (Arrive)
         LoadingScreen.BeforeReveal = Arrive;
         LoadingScreen.Load(CityScene);
         while (Loading) yield return null;
@@ -211,6 +212,8 @@ public static class SaveSystem
         }
         else Debug.LogWarning("[SaveSystem] The War Room was not found after loading: the player stays at the city's start.");
         yield return null;
+        MusicManager.HoldSceneTracks = false;
+        MusicManager.Get().PlayActiveSceneTrack();
         Loading = false;
     }
 }

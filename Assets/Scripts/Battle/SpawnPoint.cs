@@ -9,6 +9,10 @@ public class SpawnPoint : MonoBehaviour
     [Tooltip("Ative para o jogador. Desative para inimigos.")]
     public bool isPlayer = false;
 
+    [Tooltip("A captive (hostage): stands on the field but is out of the battle - no turns, nobody can target it - " +
+             "until freed (HostageRescue). Its side comes from the unit's prefab until then.")]
+    public bool captive = false;
+
     // Apenas para visualização no Editor, não executa no jogo compilado
     private void OnDrawGizmos()
     {

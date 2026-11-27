@@ -263,7 +263,7 @@ public class CombatSystem : MonoBehaviour
 
             int dist = Mathf.Abs(target.CurrentTile.X - attacker.CurrentTile.X) + Mathf.Abs(target.CurrentTile.Y - attacker.CurrentTile.Y);
 
-            if (dist == 1) // Apenas Melee (the defender's facing does not matter: no attack-from-behind rule)
+            if (dist == 1 && !Elevation.MeleeBlocked(target.CurrentTile, attacker.CurrentTile)) // Apenas Melee (and not up / down a cliff) (the defender's facing does not matter: no attack-from-behind rule)
             {
                 int roll = Random.Range(0, 100);
 

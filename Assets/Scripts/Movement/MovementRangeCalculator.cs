@@ -174,6 +174,10 @@ public class MovementRangeCalculator : MonoBehaviour
                 if (neighbor.IsBlocked)
                     continue;
 
+                // ...nor a tile too high / low to step to (a cliff: take the stairs) - Elevation
+                if (!Elevation.CanStep(current, neighbor))
+                    continue;
+
                 // ...and diagonals can't cut across the corner of one.
                 if (current.X != neighbor.X && current.Y != neighbor.Y)
                 {

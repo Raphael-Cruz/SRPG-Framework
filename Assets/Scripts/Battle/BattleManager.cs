@@ -55,6 +55,33 @@ public class BattleManager : MonoBehaviour
     [Tooltip("EXP every party member who did not fall gets for winning this battle (on top of what it earned fighting). " +
              "100 EXP = one level.")]
     public int victoryBonusExp = 0;
+    [Tooltip("If set, the Victory Bonus EXP is only given when THIS unit was defeated in the battle (e.g. the bandit " +
+             "leader, who may run away). Empty = always given for winning.")]
+    public UnitData bonusExpOnlyIfDefeated;
+
+    [Tooltip("Optional goals shown in Battle menu > Conditions (EN / PT), e.g. \"Free the hostage\". Text only: what " +
+             "happens is done by the scene's scripts (HostageRescue, LeaderEscape...).")]
+    public System.Collections.Generic.List<LocalizedText> optionalObjectives = new System.Collections.Generic.List<LocalizedText>();
+
+    [Header("Party")]
+    [Tooltip("Characters who join the party for good when this battle is WON (after the victory screen's EXP): their " +
+             "level becomes the party's highest (e.g. Mads after the intro battle). See UnitData.joinsLater.")]
+    public System.Collections.Generic.List<UnitData> partyJoinsOnVictory = new System.Collections.Generic.List<UnitData>();
+
+    /// <summary>The bonus EXP the party really gets for winning (0 when its unit had to be defeated and was not).</summary>
+    public int VictoryBonusExp => bonusExpOnlyIfDefeated == null || _bonusUnitDefeated ? Mathf.Max(0, victoryBonusExp) : 0;
+    bool _bonusUnitDefeated;
+    bool _listeningDeaths;
+
+    void OnAnyUnitDied(Unit u)
+    {
+        if (u != null && bonusExpOnlyIfDefeated != null && u.Data == bonusExpOnlyIfDefeated) _bonusUnitDefeated = true;
+    }
+
+    void OnDestroy()
+    {
+        if (_listeningDeaths && UnitManager.Instance != null) UnitManager.Instance.OnUnitDied -= OnAnyUnitDied;
+    }
     [Tooltip("Gold the party gets for winning.")]
     public int rewardGold = 0;
     [Tooltip("Items the party gets for winning (names in the item database). Enemies' drops are added to these.")]
@@ -87,6 +114,7 @@ public class BattleManager : MonoBehaviour
     {
         // a quick-saved battle being resumed: put its state back instead of starting from the beginning
         VictoryPoses.HideDeadScene();      // the dead-player mini scene is only for the victory
+        if (!_listeningDeaths && UnitManager.Instance != null) { UnitManager.Instance.OnUnitDied += OnAnyUnitDied; _listeningDeaths = true; }
         if (QuickSave.TryResumeBattle(this, turnManager, HandleUnitTurnEnded, SetState)) return;
 
         QuickSave.SnapshotBattleStart();   // what Retreat puts back (the inventory as the battle began)
@@ -180,6 +208,9 @@ public class BattleManager : MonoBehaviour
         // opened the battle on top, like the intro)
         VictoryScreenUI.Play(() =>
         {
+            // new party members, at the level the party reached on the victory screen
+            if (partyJoinsOnVictory != null)
+                foreach (UnitData d in partyJoinsOnVictory) PartyJoin.Join(d);
             if (GameManager.Instance != null) GameManager.Instance.ReturnFromBattle(true);
         });
     }

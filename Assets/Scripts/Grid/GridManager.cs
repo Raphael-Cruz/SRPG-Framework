@@ -88,9 +88,11 @@ public float CellSize => cellSize;
 
                 // Dispara um raio de cima para baixo para encontrar a altura do terreno
                 Vector3 rayStart = position + Vector3.up * raycastHeight;
+                bool builtGround = false;   // a stair / bridge / floor (Ground layer, not terrain)
                 if (Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, raycastHeight * 2f, groundLayer))
                 {
                     position.y = hit.point.y;
+                    builtGround = !(hit.collider is TerrainCollider);
                 }
 
 
@@ -112,7 +114,14 @@ public float CellSize => cellSize;
                 tile.Initialize(x, y);
 
                 // Se houver um obstáculo em cima desse tile, marca como bloqueado
-                if (obstacleLayer != 0 && Physics.CheckSphere(position + Vector3.up * 0.5f, cellSize * 0.45f, obstacleLayer))
+                // (built ground - a stair cut through a rock wall - wins over the rock's rough box collider)
+                if (obstacleLayer != 0 && !builtGround && Physics.CheckSphere(position + Vector3.up * 0.5f, cellSize * 0.45f, obstacleLayer))
+                {
+                    tile.SetBlocked(true);
+                }
+
+                // the face of a cliff: terrain too steep to stand on (Elevation)
+                if (!tile.IsBlocked && IsCliff(position))
                 {
                     tile.SetBlocked(true);
                 }
@@ -133,6 +142,17 @@ public float CellSize => cellSize;
 
 
 
+
+    // the tile stands on the steep face of the TERRAIN (a cliff / rock wall): too steep to stand on. Built ground
+    // (stairs, bridges, floors - not terrain) never counts; the edge of a plateau is fine (the step rule stops a
+    // unit from walking off it).
+    bool IsCliff(Vector3 p)
+    {
+        Vector3 start = new Vector3(p.x, transform.position.y + raycastHeight, p.z);
+        if (!Physics.Raycast(start, Vector3.down, out RaycastHit hit, raycastHeight * 2f, groundLayer)) return false;
+        if (!(hit.collider is TerrainCollider)) return false;
+        return Vector3.Angle(hit.normal, Vector3.up) > Elevation.CliffSlope;
+    }
 
     public bool IsInsideGrid(int x, int y)
 {

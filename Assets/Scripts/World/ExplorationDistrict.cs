@@ -120,16 +120,20 @@ public class ExplorationDistrict : MonoBehaviour
 
     static IEnumerator BattleTrip(GameManager gm, string battleScene, System.Action<bool> onDone)
     {
-        yield return LoadingScreen.ShowRoutine();
-
-        // the music of the city, to pick up again where it was
+        // the music of the city, to pick up again where it was; it fades out WITH the screen, so the battle's track
+        // starts as soon as the battle is there (no fade-out of the city's track after the load)
         MusicManager music = MusicManager.Get();
         AudioClip cityClip = music != null ? music.CurrentClip : null;
         float cityTime = music != null ? music.CurrentTime : 0f;
         float cityLevel = music != null ? music.CurrentLevel : 1f;
+        if (music != null) music.Stop(0.6f);
+
+        yield return LoadingScreen.ShowRoutine();
+        if (music != null) music.StopNow();
 
         // the city goes to sleep: every root of the loaded scenes and the objects kept across scenes (player,
         // camera, terrain) - but not the managers the battle uses (GameManager, InputManager, MusicManager...)
+        KeepInputAwake();
         var asleep = new List<GameObject>();
         for (int i = 0; i < SceneManager.sceneCount; i++)
         {
@@ -141,7 +145,7 @@ public class ExplorationDistrict : MonoBehaviour
         foreach (PersistentObject p in FindObjectsByType<PersistentObject>(FindObjectsSortMode.None))
         {
             GameObject go = p.gameObject;
-            if (!go.activeSelf || go.GetComponentInChildren<GameManager>(true) != null) continue;   // the managers stay
+            if (!go.activeSelf || HoldsBattleManager(go)) continue;   // the managers stay
             go.SetActive(false); asleep.Add(go);
         }
 
@@ -155,6 +159,25 @@ public class ExplorationDistrict : MonoBehaviour
         DialogueManager.Reclaim();
         if (music != null && cityClip != null) music.Play(cityClip, cityLevel, 1.2f, cityTime, true);
         onDone?.Invoke(victory);   // e.g. a quest deployed from the War Room learns how its battle went
+    }
+
+    // a kept-across-scenes object the battle needs awake (the GameManager)
+    static bool HoldsBattleManager(GameObject go)
+    {
+        return go.GetComponentInChildren<GameManager>(true) != null;
+    }
+
+    // The InputManager (mouse / keys) lives under the city's "Managers" root, next to the city's DialogueManager
+    // and shop, which must sleep during the battle (the battle has its own DialogueManager). Sleeping the root
+    // switched the InputManager off too and the battle ignored every click: it leaves the root and stays awake
+    // on its own, kept across scenes.
+    static void KeepInputAwake()
+    {
+        InputManager im = InputManager.Instance;
+        if (im == null || im.transform.parent == null) return;
+        im.transform.SetParent(null, true);
+        DontDestroyOnLoad(im.gameObject);
+        if (!im.gameObject.activeSelf) im.gameObject.SetActive(true);
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

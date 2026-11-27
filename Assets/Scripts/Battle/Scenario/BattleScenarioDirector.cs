@@ -279,6 +279,9 @@ public class BattleScenarioDirector : MonoBehaviour
     {
         Unit unit = Resolve(e);
 
+        // ran away alive (Unit.FleeRoutine): not a death
+        if ((object)e.resolvedUnit != null && e.resolvedUnit.HasFled) { e.seenAlive = false; return; }
+
         if (unit != null && unit.IsAlive)
         {
             e.seenAlive = true;
@@ -340,6 +343,15 @@ public class BattleScenarioDirector : MonoBehaviour
         if (indices == null) return;
         foreach (int i in indices)
             if (i >= 0 && i < events.Count) { events[i].executed = true; events[i].seenAlive = false; }
+    }
+
+    /// <summary>The director in the scene that has a Manual event with this name (null if none).</summary>
+    public static BattleScenarioDirector WithEvent(string eventName)
+    {
+        foreach (var d in FindObjectsByType<BattleScenarioDirector>(FindObjectsSortMode.None))
+            foreach (ScenarioEvent e in d.events)
+                if (e != null && e.trigger == ScenarioTriggerType.Manual && e.eventName == eventName) return d;
+        return null;
     }
 
     public void TriggerEvent(string eventName)
@@ -661,6 +673,10 @@ public class BattleScenarioDirector : MonoBehaviour
                 break;
             }
         }
+        // a unit on the field but not in the battle yet (a captive / hostage)
+        if (target == null && UnitManager.Instance != null)
+            foreach (Unit u in UnitManager.Instance.Units)
+                if (u != null && u.IsAlive && u.Data == action.cameraTarget) { target = u; break; }
 
         if (target == null)
         {

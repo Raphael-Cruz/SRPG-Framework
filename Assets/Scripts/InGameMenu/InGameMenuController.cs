@@ -320,9 +320,14 @@ namespace InGameMenu.UI
             foreach (Transform child in squadContainer)
                 if (child.GetComponent<SquadListItemUI>() != null) child.gameObject.SetActive(false);
 
-            foreach (UnitData u in squad)
+            // the list set in the inspector, then any playable character who joined the party later (e.g. Mads)
+            var shown = new List<UnitData>(squad);
+            foreach (UnitData u in GameDatabase.Party)
+                if (u != null && u.joinsLater && !shown.Contains(u)) shown.Add(u);
+
+            foreach (UnitData u in shown)
             {
-                if (u == null) continue;
+                if (u == null || !PartyJoin.InParty(u)) continue;   // not joined yet (Mads before the intro ends), or a guest
                 SquadListItemUI row = Instantiate(squadItemPrefab, squadContainer);
                 row.gameObject.SetActive(true);
                 row.Bind(u);

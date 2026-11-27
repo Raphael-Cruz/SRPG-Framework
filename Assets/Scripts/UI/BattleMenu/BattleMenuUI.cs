@@ -52,6 +52,7 @@ public class BattleMenuUI : MonoBehaviour
     static readonly LocalizedText VictoryHeader = new LocalizedText("VICTORY", "VITÓRIA");
     static readonly LocalizedText DefeatHeader = new LocalizedText("DEFEAT", "DERROTA");
     static readonly LocalizedText NoConditions = new LocalizedText("(none)", "(nenhuma)");
+    static readonly LocalizedText OptionalHeader = new LocalizedText("OPTIONAL", "OPCIONAL");
     static readonly LocalizedText SaveFailed = new LocalizedText("The game could not be saved.", "Não foi possível salvar o jogo.");
 
     const string TitleScene = "PressStartScene";
@@ -294,6 +295,17 @@ public class BattleMenuUI : MonoBehaviour
         AppendConditions(sb, bm != null ? bm.winConditions : null);
         sb.Append("\n<color=#" + ColorUtility.ToHtmlStringRGB(Gold) + ">").Append(DefeatHeader.Current).Append("</color>\n");
         AppendConditions(sb, bm != null ? bm.lossConditions : null);
+        if (bm != null && bm.optionalObjectives != null)
+        {
+            bool header = false;
+            foreach (var o in bm.optionalObjectives)
+            {
+                string t = o.Current;
+                if (string.IsNullOrEmpty(t)) continue;
+                if (!header) { sb.Append("\n<color=#" + ColorUtility.ToHtmlStringRGB(Gold) + ">").Append(OptionalHeader.Current).Append("</color>\n"); header = true; }
+                sb.Append("•  ").Append(t).Append('\n');
+            }
+        }
         _condText.text = sb.ToString();
         StartCoroutine(Swap(_menuGroup, _condGroup, Mode.Conditions));
     }

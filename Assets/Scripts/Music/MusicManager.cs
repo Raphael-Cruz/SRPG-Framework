@@ -41,7 +41,7 @@ public class MusicManager : MonoBehaviour
     Coroutine fadeCoroutine;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { instance = null; }
+    static void ResetStatics() { instance = null; HoldSceneTracks = false; }
 
     // Created before the first scene loads: it exists on the Press Start screen and in every scene after it.
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -109,9 +109,27 @@ public class MusicManager : MonoBehaviour
         return null;
     }
 
+    /// <summary>While true, loading / switching scenes starts no playlist track (e.g. loading a save: the city loads
+    /// first and the player is then moved into the War Room - only the War Room's track must play, once).
+    /// Whoever sets it calls PlayActiveSceneTrack() when done.</summary>
+    public static bool HoldSceneTracks;
+
+    /// <summary>Plays the playlist track of the active scene (or, for a part of the city with no track of its own,
+    /// of the first loaded scene that has one).</summary>
+    public void PlayActiveSceneTrack()
+    {
+        var t = TrackFor(SceneManager.GetActiveScene().name);
+        for (int i = 0; t == null && i < SceneManager.sceneCount; i++)
+        {
+            var s = SceneManager.GetSceneAt(i);
+            if (s.isLoaded && ExplorationDistrict.Of(s) != null) t = TrackFor(s.name);
+        }
+        if (t != null) PlayTrack(t);
+    }
+
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (this != instance) return;
+        if (this != instance || HoldSceneTracks) return;
         // a part of the city loaded in the background (the War Room, another district): its track waits until the
         // player walks in (it becomes the active scene then)
         if (mode == LoadSceneMode.Additive && SceneManager.GetActiveScene() != scene && ExplorationDistrict.Of(scene) != null) return;
@@ -123,7 +141,7 @@ public class MusicManager : MonoBehaviour
     // again: play its track, or fade the battle track out if it has none (the cutscene below asks for its own music).
     void OnActiveSceneChanged(Scene oldScene, Scene newScene)
     {
-        if (this != instance) return;
+        if (this != instance || HoldSceneTracks) return;
         var t = TrackFor(newScene.name);
         if (t != null) PlayTrack(t);
         // walking into another part of the city (the War Room, another district) that has no track of its own: the

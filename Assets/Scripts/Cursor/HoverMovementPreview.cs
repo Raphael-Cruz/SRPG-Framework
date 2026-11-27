@@ -92,14 +92,14 @@ public class HoverMovementPreview : MonoBehaviour
         if (max <= 0 || GridManager.Instance == null) return;
 
         var marked = new HashSet<GridTile>();
+        int radius = Elevation.SearchRadius(max);
         foreach (var from in reach)
-            for (int dx = -max; dx <= max; dx++)
-                for (int dy = -max; dy <= max; dy++)
+            for (int dx = -radius; dx <= radius; dx++)
+                for (int dy = -radius; dy <= radius; dy++)
                 {
-                    int dist = Mathf.Abs(dx) + Mathf.Abs(dy);
-                    if (dist < min || dist > max) continue;
                     GridTile t = GridManager.Instance.GetTile(from.X + dx, from.Y + dy);
-                    if (t == null || reach.Contains(t) || !marked.Add(t)) continue;
+                    if (t == null || !Elevation.InReach(from, t, min, max)) continue;   // height rules (Elevation)
+                    if (reach.Contains(t) || !marked.Add(t)) continue;
                     if (enemy) t.SetEnemyAttackRange(true); else t.SetAttackRange(true);
                     attackTiles.Add(t);
                 }

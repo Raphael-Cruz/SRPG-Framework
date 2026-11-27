@@ -63,18 +63,16 @@ public class AttackRangeCalculator : MonoBehaviour
         int startX = start.X;
         int startY = start.Y;
 
-        for (int dx = -maxRange; dx <= maxRange; dx++)
+        // height counts: ranged reach grows from high ground, melee can't swing up / down a cliff (Elevation)
+        int radius = Elevation.SearchRadius(maxRange);
+        for (int dx = -radius; dx <= radius; dx++)
         {
-            for (int dy = -maxRange; dy <= maxRange; dy++)
+            for (int dy = -radius; dy <= radius; dy++)
             {
-                int dist = Mathf.Abs(dx) + Mathf.Abs(dy);
-                if (dist >= minRange && dist <= maxRange)
+                GridTile tile = GridManager.Instance != null ? GridManager.Instance.GetTile(startX + dx, startY + dy) : null;
+                if (tile != null && Elevation.InReach(start, tile, minRange, maxRange))
                 {
-                    GridTile tile = GridManager.Instance != null ? GridManager.Instance.GetTile(startX + dx, startY + dy) : null;
-                    if (tile != null)
-                    {
-                        tiles.Add(tile);
-                    }
+                    tiles.Add(tile);
                 }
             }
         }

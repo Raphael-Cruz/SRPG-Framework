@@ -51,8 +51,9 @@ public class VisualSpawner : MonoBehaviour
                 // Se sua UnitData ou classe Unit tiver a propriedade IsPlayerControlled, você pode forçar aqui
                 // unit.IsPlayerControlled = point.isPlayer;
 
-                // Registra na ordem de iniciativa
-                InitiativeOrderSystem.Instance.Register(unit);
+                // Registra na ordem de iniciativa (um refém só entra quando for libertado)
+                if (point.captive) unit.SetCaptive(true);
+                else InitiativeOrderSystem.Instance.Register(unit);
                 
                 // Rotaciona a unidade para olhar para onde a setinha (azul/vermelha) estava apontando no editor
                 unit.transform.rotation = point.transform.rotation;

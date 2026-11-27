@@ -85,7 +85,7 @@ public class BattleResults
             if (gained <= 0) gained = ParticipationExp;
             u.mvp = d == r.mvp;
             if (u.mvp) gained += MvpBonusExp;
-            if (BattleManager.Instance != null) gained += Mathf.Max(0, BattleManager.Instance.victoryBonusExp);   // the battle's bonus for winning
+            if (BattleManager.Instance != null) gained += BattleManager.Instance.VictoryBonusExp;   // the battle's bonus for winning
             if (u.fell) gained = 0;         // fell in the battle (knocked out or dead): no EXP for it
             u.gained = gained;
 
