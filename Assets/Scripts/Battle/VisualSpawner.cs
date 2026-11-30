@@ -48,6 +48,7 @@ public class VisualSpawner : MonoBehaviour
 
             if (unit != null)
             {
+                point.SpawnedUnit = unit;
                 // Se sua UnitData ou classe Unit tiver a propriedade IsPlayerControlled, você pode forçar aqui
                 // unit.IsPlayerControlled = point.isPlayer;
 

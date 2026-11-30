@@ -34,7 +34,8 @@ public class AttackTargetSelector : MonoBehaviour
                 continue;
 
 
-            if(attacker.IsAlliedWith(target))
+            // only real foes: not friends, and not a captive (a hostage is nobody's target until freed)
+            if(!attacker.IsHostileTo(target))
                 continue;
 
 

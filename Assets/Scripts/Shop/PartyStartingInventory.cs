@@ -18,6 +18,6 @@ public class PartyStartingInventory : ScriptableObject
         var asset = Resources.Load<PartyStartingInventory>("Party/StartingInventory");
         if (asset == null) return;
         foreach (var e in asset.items)
-            if (e != null && !string.IsNullOrEmpty(e.itemName) && e.quantity > 0) PartyInventory.Add(e.itemName, e.quantity);
+            if (e != null && !string.IsNullOrEmpty(e.itemName) && e.quantity > 0) PartyInventory.Give(e.itemName, e.quantity, e.owner);   // owner empty = the main character
     }
 }

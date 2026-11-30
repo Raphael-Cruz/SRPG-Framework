@@ -367,6 +367,15 @@ public class BattleScenarioDirector : MonoBehaviour
     // Queue
     // ------------------------------------------------------------------
 
+    /// <summary>Plays an event built in code (e.g. a talk whose speaker depends on who is there - StaffHandover),
+    /// with the same pause / lockdown / UI hiding as the inspector's events.</summary>
+    public void PlayRuntimeEvent(ScenarioEvent e)
+    {
+        if (e == null) return;
+        e.oneShot = false;
+        Fire(e);
+    }
+
     private void Fire(ScenarioEvent e, ScenarioPhase phase = ScenarioPhase.Any)
     {
         if (e.actions == null || e.actions.Count == 0)
@@ -375,6 +384,11 @@ public class BattleScenarioDirector : MonoBehaviour
             return;
         }
         if (e.oneShot && e.executed) return;
+        if (e.requiresAlive != null && !IsOnField(e.requiresAlive))
+        {
+            Debug.Log($"[BattleScenarioDirector] Skipping '{e.eventName}': {e.requiresAlive.name} is not on the field.", this);
+            return;
+        }
         e.executed = true;
 
         Debug.Log($"[BattleScenarioDirector] Firing '{e.eventName}' ({e.trigger}), {e.actions.Count} action(s).", this);
@@ -388,6 +402,14 @@ public class BattleScenarioDirector : MonoBehaviour
 
         if (!processing)
             StartCoroutine(ProcessQueue());
+    }
+
+    private static bool IsOnField(UnitData data)
+    {
+        if (UnitManager.Instance == null) return false;
+        foreach (Unit u in UnitManager.Instance.Units)
+            if (u != null && u.Data == data && u.IsAlive && !u.HasFled) return true;
+        return false;
     }
 
     private IEnumerator ProcessQueue()

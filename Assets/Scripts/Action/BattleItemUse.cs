@@ -145,7 +145,7 @@ public class BattleItemUse : MonoBehaviour
         Highlight(false);
         Unit user = _user; DbItem item = _item; Action<Unit> done = _onUsed;
         Apply(item, target);
-        if (item.consumable) PartyInventory.Remove(item.name);
+        if (item.consumable && !PartyInventory.Remove(PartyInventory.Key(user.Data), item.name)) PartyInventory.Remove(item.name);   // from the user's bag
         Debug.Log("[Item] " + user.name + " used " + item.name + " on " + target.name);
         End();
         user.ActionUsed();

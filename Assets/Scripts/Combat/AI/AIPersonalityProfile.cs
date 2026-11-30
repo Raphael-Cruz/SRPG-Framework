@@ -70,6 +70,15 @@ public class AIPersonalityProfile : ScriptableObject
              "when moving. Makes trained troops keep formation.")]
     public float CohesionWeight = 0f;
 
+    [Header("Support (healers)")]
+    [Tooltip("ON = a healer: heals hurt friends first (HealerBrain), stays behind the front line, only hits an " +
+             "enemy that is already next to it.")]
+    public bool Healer = false;
+
+    [Tooltip("A friend above this HP% is only healed if the heal would not be wasted (missing HP >= the heal).")]
+    [Range(0f, 100f)]
+    public float HealBelowPercent = 85f;
+
     [Header("Mistakes (lower = smarter)")]
     [Tooltip("Random noise (in score points) added to each action's score.")]
     public float ScoreNoise = 0f;

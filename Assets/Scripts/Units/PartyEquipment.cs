@@ -125,28 +125,30 @@ public static class PartyEquipment
 
     static Dictionary<EquipSlot, string> View(UnitData unit) => unit == _previewUnit && _previewWorn != null ? _previewWorn : Of(unit);
 
-    /// <summary>Wears an item that is in the party inventory. The item that was in that slot goes back to the inventory.</summary>
+    /// <summary>Wears an item from the character's own bag. The item that was in that slot goes back to the bag.</summary>
     public static bool Equip(UnitData unit, string itemName)
     {
         if (unit == null) return false;
         DbItem item = ItemDatabase.Find(Db(unit), itemName);
         if (!TryGetSlot(item, out EquipSlot slot)) return false;
         EndPreview();
-        if (!PartyInventory.Remove(item.name)) return false;
-        foreach (string off in Put(unit, Of(unit), item)) PartyInventory.Add(off);   // what comes off goes back to the inventory
+        string bag = PartyInventory.Key(unit);
+        if (!PartyInventory.Remove(bag, item.name)) return false;
+        foreach (string off in Put(unit, Of(unit), item)) PartyInventory.ForceAdd(bag, off);   // what comes off goes back to their bag
         Changed?.Invoke(unit);
         return true;
     }
 
-    /// <summary>Takes the item off (it goes back to the party inventory).</summary>
+    /// <summary>Takes the item off (it goes back to the character's bag; false if the bag is full).</summary>
     public static bool Unequip(UnitData unit, EquipSlot slot)
     {
         if (unit == null) return false;
         EndPreview();
         var worn = Of(unit);
         if (!worn.TryGetValue(slot, out string old)) return false;
+        if (!PartyInventory.HasRoom(PartyInventory.Key(unit), old)) return false;   // their bag is full
         worn.Remove(slot);
-        PartyInventory.Add(old);
+        PartyInventory.TryAdd(PartyInventory.Key(unit), old);
         Changed?.Invoke(unit);
         return true;
     }

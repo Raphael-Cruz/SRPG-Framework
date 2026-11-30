@@ -147,13 +147,15 @@ public class StorageChestUI : MonoBehaviour
         if (_sel < 0 || _sel >= s.items.Count) { UiSounds.Cancel(); return; }
         PartyInventory.Entry e = s.items[_sel];
         int amount = whole ? e.quantity : 1;
-        int moved = _side == 0 ? PartyStorage.Deposit(e.itemName, amount) : PartyStorage.Withdraw(e.itemName, amount);
+        // for now the carried side is the main character's bag (the chest gets its own character choice next)
+        string owner = PartyInventory.DefaultOwner;
+        int moved = _side == 0 ? PartyStorage.Deposit(owner, e.itemName, amount) : PartyStorage.Withdraw(owner, e.itemName, amount);
         if (moved > 0) UiSounds.Confirm(); else UiSounds.Cancel();
     }
 
     void Rebuild()
     {
-        var src = new[] { PartyInventory.Items, PartyStorage.Items };
+        var src = new IReadOnlyList<PartyInventory.Entry>[] { PartyInventory.ItemsOf(PartyInventory.DefaultOwner), PartyStorage.Items };
         for (int i = 0; i < 2; i++)
         {
             Side s = _sides[i];

@@ -90,7 +90,7 @@ public static class SaveSystem
             gold = PlayerWallet.Money, goldSet = PlayerWallet.Initialized,
             equipment = PartyEquipment.Export(),
         };
-        foreach (var e in PartyInventory.Items) d.inventory.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
+        d.inventory = PartyInventory.Snapshot();   // every character's bag (Entry.owner)
         foreach (var e in PartyStorage.Items) d.chest.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
         foreach (UnitData u in GameDatabase.Party) if (u != null) d.units.Add(new UnitSave { unit = u.name, level = u.Level, exp = u.Exp });
 

@@ -449,6 +449,10 @@ private void HandleMovementConfirmed(Unit unit)
 
     State = UnitActionState.SelectingAction;
 
+    // stopped in front of a closed treasure chest: "Open the chest?" first (free, the action is kept)
+    if (BattleChest.Offer(unit, () => { if (selectedUnit == unit && State == UnitActionState.SelectingAction) actionMenu.Show(unit); }))
+        return;
+
     actionMenu.Show(unit);
 
 

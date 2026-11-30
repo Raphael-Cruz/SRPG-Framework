@@ -76,6 +76,14 @@ private void HandleThreatChangingEvent(Unit unit)
         while (TurnManager.Instance != null && TurnManager.Instance.IsPaused)
             yield return null;
 
+        // part of a group waiting in place until something alerts it (HoldUntilAlerted)
+        if (HoldUntilAlerted.IsHeld(unit))
+        {
+            Debug.Log($"{unit.name} holds its position (not alerted yet).");
+            TurnManager.Instance.EndTurn(unit);
+            yield break;
+        }
+
         BattlefieldSnapshot snapshot = perception.Observe(unit);
 
         if (snapshot.Enemies.Count == 0)
@@ -124,6 +132,22 @@ private void HandleThreatChangingEvent(Unit unit)
         Debug.Log($"{unit.name} AI profile: {(profile != null ? profile.name : "NULL")}");
 
         IAIActionScorer scorer = new UtilityActionScorer(profile, focusTarget);
+
+        // A healer (profile 'Healer'): heals / keeps behind the front line (HealerBrain); with its action still
+        // free it may only hit an enemy that is already in reach, never chase one.
+        if (profile != null && profile.Healer)
+        {
+            yield return StartCoroutine(HealerBrain.TakeTurn(unit, snapshot, movementCalculator,
+                threatMapCalculator.GetThreatMap(snapshot.Enemies), profile));
+            if (unit.CanAct)
+            {
+                List<IAIAction> fromHere = generator.GenerateAttackActionsWithWait(unit, snapshot.Enemies);
+                yield return StartCoroutine(ExecuteBest(fromHere, scorer, unit, profile));
+            }
+            yield return new WaitForSeconds(0.1f);
+            TurnManager.Instance.EndTurn(unit);
+            yield break;
+        }
 
         // A buff on itself (same rule as the player: before moving, ends the movement, keeps the action):
         // only when an enemy can already be attacked from where it stands, so standing still costs nothing.

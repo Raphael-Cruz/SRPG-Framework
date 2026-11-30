@@ -90,7 +90,7 @@ public static class QuickSave
         var dir = UnityEngine.Object.FindFirstObjectByType<BattleScenarioDirector>();
         if (dir != null) d.firedEvents = dir.FiredEventIndices();
 
-        foreach (var e in PartyInventory.Items) d.inventory.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
+        d.inventory = PartyInventory.Snapshot();
         d.savedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 
         try { File.WriteAllText(FilePath, JsonUtility.ToJson(d, true)); }
@@ -208,8 +208,7 @@ public static class QuickSave
     /// <summary>BattleManager.StartBattle: remembers the inventory as the battle begins (Retreat puts it back).</summary>
     public static void SnapshotBattleStart()
     {
-        _battleStartInventory = new List<PartyInventory.Entry>();
-        foreach (var e in PartyInventory.Items) _battleStartInventory.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
+        _battleStartInventory = PartyInventory.Snapshot();
     }
 
     /// <summary>Retreat: the items used in this battle come back.</summary>

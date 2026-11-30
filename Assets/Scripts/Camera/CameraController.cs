@@ -114,6 +114,8 @@ public class CameraController : MonoBehaviour
             return;
         }
         Instance = this;
+        // trees between this camera and a unit disappear while they are in the way
+        if (GetComponent<BattleTreeFader>() == null) gameObject.AddComponent<BattleTreeFader>();
     }
 
     private void Start()
@@ -142,6 +144,10 @@ public class CameraController : MonoBehaviour
 
         targetFocus = focus;
         initialized = true;
+
+        // a focus asked for before this Start (the battle's opening event fires in the same frame the battle
+        // starts): it used to be overwritten by the starting view above, so the first unit shown was skipped
+        if (pendingFocus.HasValue) { SetFocusImmediate(pendingFocus.Value); pendingFocus = null; scriptedStartFocus = true; }
 
         if (TurnManager.Instance != null)
             TurnManager.Instance.OnUnitTurnStarted += HandleUnitTurnStarted;
@@ -194,7 +200,8 @@ public class CameraController : MonoBehaviour
         baseYaw = main.transform.eulerAngles.y;
         yawIndex = StartYawSteps;
         yaw = targetYaw = baseYaw + StartYawSteps * yawStep;
-        SetFocusImmediate(target.transform.position);
+        // the battle's opening already pointed the camera at someone (FocusCamera): keep that, only the angle is set
+        if (!scriptedStartFocus) SetFocusImmediate(target.transform.position);
         lastActiveTeam = target.Team;                       // the first turn of that team does not pull the camera away
     }
 
@@ -246,6 +253,14 @@ public class CameraController : MonoBehaviour
         if (battlefieldBounds == null) return p;
 
         Bounds b = battlefieldBounds.bounds;
+        // a just-loaded map: the collider is not in the physics world yet and its bounds are an empty point,
+        // which pinned the camera there (the battle opening's first focus was lost)
+        if (b.size.sqrMagnitude < 0.01f)
+        {
+            Physics.SyncTransforms();
+            b = battlefieldBounds.bounds;
+            if (b.size.sqrMagnitude < 0.01f) return p;
+        }
         p.x = Mathf.Clamp(p.x, b.min.x + boundsPadding, b.max.x - boundsPadding);
         p.z = Mathf.Clamp(p.z, b.min.z + boundsPadding, b.max.z - boundsPadding);
         return p;
@@ -313,6 +328,7 @@ public class CameraController : MonoBehaviour
         if (!initialized)
         {
             focus = targetFocus = targetWorldPosition;
+            pendingFocus = targetWorldPosition;      // applied at the end of Start
             return;
         }
 
@@ -322,6 +338,8 @@ public class CameraController : MonoBehaviour
     }
 
     private float currentSmoothTime = -1f;
+    private Vector3? pendingFocus;
+    private bool scriptedStartFocus;
 
     /// <summary>The turn passed to this unit. Player units: centred. Enemies / allies: centred only when off screen;
     /// one already in the frame gets a slow, partial slide towards it (no hard focus).</summary>

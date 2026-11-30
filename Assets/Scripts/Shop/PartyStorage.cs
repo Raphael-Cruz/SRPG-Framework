@@ -40,21 +40,21 @@ public static class PartyStorage
         return true;
     }
 
-    /// <summary>Carried -> chest. Returns how many were moved.</summary>
-    public static int Deposit(string itemName, int amount)
+    /// <summary>A character's bag -> chest. Returns how many were moved.</summary>
+    public static int Deposit(string owner, string itemName, int amount)
     {
-        amount = Mathf.Min(amount, PartyInventory.Count(itemName));
-        if (amount <= 0 || !PartyInventory.Remove(itemName, amount)) return 0;
+        amount = Mathf.Min(amount, PartyInventory.Count(owner, itemName));
+        if (amount <= 0 || !PartyInventory.Remove(owner, itemName, amount)) return 0;
         Add(itemName, amount);
         return amount;
     }
 
-    /// <summary>Chest -> carried. Returns how many were moved.</summary>
-    public static int Withdraw(string itemName, int amount)
+    /// <summary>Chest -> a character's bag (as many as fit). Returns how many were moved.</summary>
+    public static int Withdraw(string owner, string itemName, int amount)
     {
-        amount = Mathf.Min(amount, Count(itemName));
+        amount = Mathf.Min(amount, Count(itemName), PartyInventory.RoomFor(owner, itemName));
         if (amount <= 0 || !Remove(itemName, amount)) return 0;
-        PartyInventory.Add(itemName, amount);
+        PartyInventory.TryAdd(owner, itemName, amount);
         return amount;
     }
 

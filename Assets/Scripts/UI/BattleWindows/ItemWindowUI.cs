@@ -108,14 +108,19 @@ public class ItemWindowUI : MonoBehaviour
         if (db != null && ItemDatabase.Fallback == null) ItemDatabase.Fallback = db;
         var rows = new List<RectTransform>();
 
-        foreach (PartyInventory.Entry e in PartyInventory.Items)
+        // the acting character's own bag, one row per kind of item (stacks added up)
+        string bag = unit != null ? PartyInventory.Key(unit.Data) : PartyInventory.DefaultOwner;
+        var seen = new HashSet<string>();
+        foreach (PartyInventory.Entry e in PartyInventory.ItemsOf(bag))
         {
             DbItem item = ItemDatabase.Find(db, e.itemName);
             if (item == null || !item.IsUsable || e.quantity <= 0) continue;   // only items that do something in battle
+            if (!seen.Add(item.name)) continue;
+            int qty = PartyInventory.Count(bag, item.name);
 
             GameObject go = Instantiate(slotPrefab, container);
             go.SetActive(true);
-            SlotAutoBind.Fill(go.transform, ItemIcons.Get(item, defaultItemIcon), item.name, e.quantity.ToString(), true, false);
+            SlotAutoBind.Fill(go.transform, ItemIcons.Get(item, defaultItemIcon), item.name, qty.ToString(), true, false);
             rowItems.Add(item);
             rows.Add((RectTransform)go.transform);
         }

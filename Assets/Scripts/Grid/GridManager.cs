@@ -130,14 +130,133 @@ public float CellSize => cellSize;
                 position.y += 0.05f;
 
                 grid[x, y] = tile;
-                
+
                 // Reposiciona o objeto visual do tile
                 tileObject.transform.position = position;
             }
         }
 
-
         Debug.Log($"Generated {width}x{height} grid.");
+    }
+
+    // Second pass, one frame after the grid is made: in Awake the map's rocks / walls are not in the physics
+    // world yet (rays went through them), so the "covered" test, the draped highlights and the hand-placed
+    // GridBlockers run here.
+    private void Start()
+    {
+        StartCoroutine(RefineNextFrame());
+    }
+
+    private System.Collections.IEnumerator RefineNextFrame()
+    {
+        yield return null;
+        Refine();
+    }
+
+    public void Refine()
+    {
+        if (grid == null) return;
+        Physics.SyncTransforms();
+        int covered = 0;
+        foreach (GridTile tile in GetAllTiles())
+        {
+            Vector3 ground = tile.WorldPosition - Vector3.up * 0.05f;
+            // anything solid standing on the tile (a rock, a wall, a tree trunk, a crate) - whatever its layer.
+            // Built ground (a stair / floor on the Ground layer, not terrain) was placed to be walked on: it wins
+            // over the rough box of a rock hanging over it.
+            if (!tile.IsBlocked && !OnBuiltGround(ground) && IsCovered(ground)) { tile.SetBlocked(true); covered++; }
+            // the highlight follows the ground under it (stair treads, slopes) instead of a flat square that
+            // sinks into the next step
+            tile.Drape(DrapePoints(ground));
+        }
+        ApplyBlockers();
+        Debug.Log($"Grid refined: {covered} tiles covered by rocks / walls / props.");
+    }
+
+    // ---- tiles covered by solid things -------------------------------------------------------------------------
+    // 3 x 3 rays from above: the first SOLID, VISIBLE thing each one meets (invisible walls such as the
+    // BattlefieldBounds, units, tiles and triggers are looked through). Ground (the Ground layer: terrain, stairs,
+    // floors) is free; anything else standing CoverHeight or more above the tile's ground covers that point.
+    // The centre covered, or 4 of the 9 points, blocks the tile.
+    const float CoverHeight = 0.5f;
+
+    bool IsCovered(Vector3 p)
+    {
+        int covered = 0;
+        bool centre = false;
+        float step = cellSize * 0.3f;
+        for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+            {
+                Vector3 s = new Vector3(p.x + i * step, p.y, p.z + j * step);
+                if (!PointCovered(s, p.y)) continue;
+                covered++;
+                if (i == 0 && j == 0) centre = true;
+            }
+        return centre || covered >= 4;
+    }
+
+    bool PointCovered(Vector3 s, float groundY)
+    {
+        Vector3 start = new Vector3(s.x, transform.position.y + raycastHeight, s.z);
+        RaycastHit[] hits = Physics.RaycastAll(start, Vector3.down, raycastHeight * 2f, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        foreach (RaycastHit h in hits)
+        {
+            Collider c = h.collider;
+            if (c.GetComponentInParent<GridTile>() != null || c.GetComponentInParent<Unit>() != null) continue;
+            if (!(c is TerrainCollider) && !HasRenderer(c)) continue;      // invisible walls / volumes
+            if (((1 << c.gameObject.layer) & groundLayer.value) != 0) return false;   // the ground itself
+            return h.point.y > groundY + CoverHeight;
+        }
+        return false;
+    }
+
+    bool OnBuiltGround(Vector3 p)
+    {
+        Vector3 start = new Vector3(p.x, transform.position.y + raycastHeight, p.z);
+        return Physics.Raycast(start, Vector3.down, out RaycastHit hit, raycastHeight * 2f, groundLayer, QueryTriggerInteraction.Ignore)
+            && !(hit.collider is TerrainCollider);
+    }
+
+    static bool HasRenderer(Collider c)
+    {
+        return c.GetComponent<Renderer>() != null || c.GetComponentInChildren<Renderer>() != null
+            || (c.transform.parent != null && c.transform.parent.GetComponent<Renderer>() != null);
+    }
+
+    // ---- hand-placed blockers (GridBlocker): win over the automatic rules ----
+    void ApplyBlockers()
+    {
+        GridBlocker[] blockers = FindObjectsByType<GridBlocker>(FindObjectsSortMode.None);
+        if (blockers.Length == 0) return;
+        foreach (GridTile tile in GetAllTiles())
+            foreach (GridBlocker b in blockers)
+                if (b.isActiveAndEnabled && b.Contains(tile.WorldPosition))
+                    tile.SetBlocked(!b.makeWalkable);
+    }
+
+    // ---- the ground under a tile, for its draped highlight ----
+    const int DrapeSamples = 5;
+
+    Vector3[] DrapePoints(Vector3 centre)
+    {
+        var pts = new Vector3[DrapeSamples * DrapeSamples];
+        float half = cellSize * 0.45f;                 // the tile's drawn size (0.9 of the cell)
+        for (int j = 0; j < DrapeSamples; j++)
+            for (int i = 0; i < DrapeSamples; i++)
+            {
+                float fx = Mathf.Lerp(-half, half, i / (float)(DrapeSamples - 1));
+                float fz = Mathf.Lerp(-half, half, j / (float)(DrapeSamples - 1));
+                Vector3 s = new Vector3(centre.x + fx, centre.y, centre.z + fz);
+                float h = centre.y;
+                Vector3 start = new Vector3(s.x, transform.position.y + raycastHeight, s.z);
+                if (Physics.Raycast(start, Vector3.down, out RaycastHit hit, raycastHeight * 2f, groundLayer, QueryTriggerInteraction.Ignore)
+                    && Mathf.Abs(hit.point.y - centre.y) <= Elevation.MaxStep)   // not down a cliff edge
+                    h = hit.point.y;
+                pts[j * DrapeSamples + i] = new Vector3(s.x, h + 0.05f, s.z);
+            }
+        return pts;
     }
 
 

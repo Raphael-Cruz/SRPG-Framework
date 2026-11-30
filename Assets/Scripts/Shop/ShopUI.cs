@@ -79,6 +79,7 @@ public class ShopUI : MonoBehaviour
     static readonly LocalizedText NotEnough = new LocalizedText("Not enough money.", "Dinheiro insuficiente.");
     static readonly LocalizedText SoldOut = new LocalizedText("Sold out.", "Esgotado.");
     static readonly LocalizedText Bought = new LocalizedText("Purchased!", "Comprado!");
+    static readonly LocalizedText SentToChest = new LocalizedText("Bought! Every bag is full: sent to the War Room chest.", "Comprado! Todas as bolsas estão cheias: enviado ao baú do War Room.");
     static readonly CultureInfo Dots = CultureInfo.GetCultureInfo("pt-BR");   // 2350 -> "2.350"
 
     class Row { public Sprite icon; public ShopEntry entry; public DbItem item; public int price; public int stockLeft; public RectTransform view; }
@@ -398,8 +399,8 @@ public class ShopUI : MonoBehaviour
         if (!PlayerWallet.TrySpend(r.price)) { SetMessage(NotEnough.Current); return; }
 
         if (r.stockLeft > 0) r.stockLeft--;
-        OnItemBought?.Invoke(r.item, r.price);   // the party inventory (not made yet) should listen to this
-        SetMessage(Bought.Current);
+        OnItemBought?.Invoke(r.item, r.price);   // PartyInventory: the main character's bag, else whoever has room
+        SetMessage(PartyInventory.LastGiveWentToChest ? SentToChest.Current : Bought.Current);
         // the money change already refreshed the rows; refresh once more for the stock
         RefreshRows();
     }

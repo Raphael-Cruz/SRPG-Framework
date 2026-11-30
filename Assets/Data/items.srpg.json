@@ -44983,18 +44983,20 @@
 		},
 		{
 			"name": "Staff of Healing",
-			"description": "This staff has 10 charges. While holding it, you can use an action to expend 1 or more of its charges to cast one of the following spells from it, using your spell save DC and spellcasting ability modifier: cure wounds (1 charge per spell level, up to 4th), lesser restoration (2 charges). or mass cure wounds (5 charges).\nThe staff regains 1~6 + 4 expended charges daily at dawn. If you expend the last charge, roll a d20. On a 1. the staff vanishes in a flash of light, lost forever.",
+			"description": "A priest's staff of blessed ashwood. Healing +8, healing reach +1 tile.",
 			"price": 800,
 			"class": [
 				"Priest"
 			],
 			"slot": "Weapon",
-			"icon": "",
+			"icon": "Staff",
 			"bonusHP": 0,
 			"bonusSP": 0,
 			"bonusAP": 0,
 			"bonusAttack": 0,
 			"bonusMagic": 0,
+			"healPower": 8,
+			"spellRange": 1,
 			"bonusDexterity": 0,
 			"bonusDefense": 0,
 			"bonusResistance": 0,

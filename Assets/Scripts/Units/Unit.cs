@@ -82,10 +82,15 @@ public class Unit : MonoBehaviour
         return magic ? AbilityCostType.SP : AbilityCostType.AP;
     }
 
+    /// <summary>ON = SP skills cost nothing (a guest healer in a scripted battle, e.g. Einer in BattleMap2 - set by
+    /// HostageRescue). AP and cooldowns still count.</summary>
+    public bool FreeSP { get; set; }
+
     public bool CanPay(AbilityData ability)
     {
         if (ability == null) return false;
         if (GetCooldown(ability) > 0) return false;
+        if (FreeSP && GetCostType(ability) == AbilityCostType.SP) return true;
 
         return GetCostType(ability) == AbilityCostType.AP
             ? CurrentAP >= ability.SpCost
@@ -98,7 +103,7 @@ public class Unit : MonoBehaviour
         if (!CanPay(ability)) return false;
 
         if (GetCostType(ability) == AbilityCostType.AP) currentAP -= ability.SpCost;
-        else currentSP -= ability.SpCost;
+        else if (!FreeSP) currentSP -= ability.SpCost;
 
         if (ability.Cooldown > 0)
             cooldowns[ability] = ability.Cooldown;
@@ -619,9 +624,12 @@ public class Unit : MonoBehaviour
             {
                 transform.position = Vector3.MoveTowards(transform.position, targetPos, MoveSpeed * Time.deltaTime);
                 
-                Vector3 moveDir = (targetPos - transform.position).normalized;
-                if (moveDir != Vector3.zero)
+                // turn on the ground plane only: going up / down stairs must not tilt the body
+                Vector3 moveDir = targetPos - transform.position;
+                moveDir.y = 0f;
+                if (moveDir.sqrMagnitude > 0.0001f)
                 {
+                    moveDir.Normalize();
                     Quaternion targetRot = Quaternion.LookRotation(moveDir);
                     transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotateSpeed * Time.deltaTime);
                 }

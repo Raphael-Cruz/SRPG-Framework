@@ -33,6 +33,11 @@ public class CameraOcclusionFader : MonoBehaviour
     [Tooltip("Objetos maiores que isso (em unidades) nunca ficam transparentes: evita sumir com o chao e o cenario inteiro.")]
     [SerializeField] private float maxObjectSize = 25f;
 
+    [Tooltip("So some o que passa da cabeca do personagem: o topo do objeto tem que ficar acima da altura do jogador " +
+             "(medida do proprio modelo dele, ex. Ivar) + esta margem. Cercas, caixas e muros baixos nunca somem.")]
+    [SerializeField] private bool onlyTallerThanPlayer = true;
+    [SerializeField] private float heightMargin = 0.05f;
+
     private class FadedObject
     {
         public Renderer renderer;
@@ -52,6 +57,22 @@ public class CameraOcclusionFader : MonoBehaviour
     private readonly List<Renderer> finished = new List<Renderer>();
 
     private ThirdPersonOrbitCamBasic cam;
+    private Transform measuredPlayer;
+    private float playerHeight = 1.8f;
+
+    // the player's own height, from his model (the rendered bounds), measured once per player
+    private float PlayerHeight()
+    {
+        if (cam.player != measuredPlayer)
+        {
+            measuredPlayer = cam.player;
+            float top = float.MinValue;
+            foreach (Renderer r in cam.player.GetComponentsInChildren<Renderer>())
+                if (r.enabled && !(r is ParticleSystemRenderer)) top = Mathf.Max(top, r.bounds.max.y);
+            playerHeight = top > float.MinValue ? Mathf.Clamp(top - cam.player.position.y, 1f, 3f) : 1.8f;
+        }
+        return playerHeight;
+    }
 
     private void LateUpdate()
     {
@@ -141,6 +162,7 @@ public class CameraOcclusionFader : MonoBehaviour
         {
             if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
             if (r.bounds.size.magnitude > maxObjectSize) continue; // ground, terrain, whole scenery
+            if (onlyTallerThanPlayer && r.bounds.max.y < cam.player.position.y + PlayerHeight() + heightMargin) continue; // lower than the player's head
 
             obstructing.Add(r);
         }

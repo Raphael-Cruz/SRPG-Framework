@@ -196,6 +196,12 @@ public class UnitData : ScriptableObject
     // RES (Resistência Mágica / Dano Especial)
     public int Resistance => CurrentClassStats.Resistance + BonusRES + EquipBonus(i => i.bonusResistance);
 
+    /// <summary>HP added to this character's healing skills by what they hold (a staff's Heal Power).</summary>
+    public int HealPower => EquipBonus(i => i.healPower);
+
+    /// <summary>Tiles added to the reach of this character's magic skills by what they hold (a staff's Spell Range).</summary>
+    public int SpellRangeBonus => EquipBonus(i => i.spellRange);
+
     // MOV mapeado para MovementRange
     public int MovementRange => CurrentClassStats.Movement + BonusMOV + EquipBonus(i => i.bonusMovement);
     public int Movement => MovementRange;

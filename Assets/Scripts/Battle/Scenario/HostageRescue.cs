@@ -21,6 +21,8 @@ public class HostageRescue : MonoBehaviour
     public string notFreedFlag = "";
     [Tooltip("How close (in tiles, grid steps) a player unit must stop to free it.")]
     [Min(1)] public int reach = 1;
+    [Tooltip("ON = once freed its SP skills cost nothing for the rest of this battle (a guest healer: no SP to manage).")]
+    public bool freeSP = true;
 
     Unit _unit;
     bool _freed, _subscribed;
@@ -62,6 +64,7 @@ public class HostageRescue : MonoBehaviour
 
         _freed = true;
         h.Free(joinAs);
+        if (freeSP) h.FreeSP = true;
         if (!string.IsNullOrEmpty(freedFlag)) WorldMemory.Set(freedFlag);
         Debug.Log($"[HostageRescue] {h.name} freed by {mover.name}: joins as {joinAs}.");
         var dir = BattleScenarioDirector.WithEvent(freedEvent);

@@ -417,6 +417,7 @@ namespace InGameMenu.UI
             _squadIndex = i;
             for (int k = 0; k < _rows.Count; k++) _rows[k].SetSelected(k == i);
             if (characterPanel != null) characterPanel.Display(_rowUnits[i]);
+            if (_open) RefreshInventory();           // the inventory shows the bag of the character picked
         }
 
         // ------------------------------------------------------------------ equipment
@@ -434,6 +435,7 @@ namespace InGameMenu.UI
         static readonly LocalizedText EquipWord = new LocalizedText("Equip", "Equipar");
         static readonly LocalizedText UnequipWord = new LocalizedText("Unequip", "Desequipar");
         static readonly LocalizedText CancelWord = new LocalizedText("Cancel", "Cancelar");
+        static readonly LocalizedText BagFull = new LocalizedText("The bag is full (6 items).", "A bolsa está cheia (6 itens).");
         static readonly LocalizedText ReplacesWord = new LocalizedText("Takes off", "Tira");
         static readonly LocalizedText DamageWord = new LocalizedText("Damage", "Dano");
         static readonly LocalizedText ReachWord = new LocalizedText("Reach", "Alcance");
@@ -580,7 +582,9 @@ namespace InGameMenu.UI
             OpenPopup(anchor, "", new List<ItemActionPopup.Option>
             {
                 new ItemActionPopup.Option { label = UnequipWord.Current, enabled = true, action = () =>
-                    { PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false; if (PartyEquipment.Unequip(unit, slot)) RefreshAfterEquip(); } },
+                    { PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false;
+                      if (PartyEquipment.Unequip(unit, slot)) RefreshAfterEquip();
+                      else { if (characterPanel != null) characterPanel.Display(unit); OpenPopup(anchor, BagFull.Current, new List<ItemActionPopup.Option> { new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup } }); } } },
                 new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup },
             });
         }
@@ -620,9 +624,12 @@ namespace InGameMenu.UI
         void RefreshInventory()
         {
             if (inventoryGrid == null) return;
+            // the bag of the character selected on the left (PartyInventory.Capacity slots each)
             var stacks = new List<InventoryStack>();
-            foreach (PartyInventory.Entry e in PartyInventory.Items)
-                stacks.Add(new InventoryStack { item = ItemFor(e.itemName), quantity = e.quantity });
+            if (Selected != null)
+                foreach (PartyInventory.Entry e in PartyInventory.ItemsOf(Selected))
+                    stacks.Add(new InventoryStack { item = ItemFor(e.itemName), quantity = e.quantity });
+            inventoryGrid.defaultSlots = PartyInventory.Capacity;
             inventoryGrid.Populate(stacks);
             if (inventoryGrid.Slots.Count == 0)
                 Debug.LogWarning("[InGameMenu] The inventory grid made no cells: give its InventoryGridUI the Background / Item / Empty prefabs and Default Slots > 0.", inventoryGrid);

@@ -27,7 +27,7 @@ public class AIPerception
             {
                 allies.Add(unit);
             }
-            else
+            else if (self.IsHostileTo(unit))   // a captive is neither: the AI ignores it until it is freed
             {
                 enemies.Add(unit);
             }

@@ -13,6 +13,9 @@ public class SpawnPoint : MonoBehaviour
              "until freed (HostageRescue). Its side comes from the unit's prefab until then.")]
     public bool captive = false;
 
+    /// <summary>The unit that was spawned here when the battle started (null before / if none).</summary>
+    public Unit SpawnedUnit { get; set; }
+
     // Apenas para visualização no Editor, não executa no jogo compilado
     private void OnDrawGizmos()
     {

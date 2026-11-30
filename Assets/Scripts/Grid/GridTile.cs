@@ -158,7 +158,7 @@ public class GridTile : MonoBehaviour
         isMovementRange = false;
         isAttackRange = false;
         isHealingRange = false;
-        isBlocked = false;
+        // (isBlocked is the tile's state, not a highlight: clearing the colours must not free a blocked tile)
         isEnemyMovementRange = false;
         isEnemyAttackRange = false;
 
@@ -268,6 +268,51 @@ public class GridTile : MonoBehaviour
     }
 
 
+
+    // ==========================
+    // Draped highlight
+    // ==========================
+
+    /// <summary>The highlight becomes a sheet lying on the ground under the tile (n x n world points, row by row,
+    /// from GridManager): on stairs and slopes it follows the steps instead of a flat square sinking into them.
+    /// The box collider (mouse picking) is not touched.</summary>
+    public void Drape(Vector3[] worldPoints)
+    {
+        if (worldPoints == null) return;
+        int n = Mathf.RoundToInt(Mathf.Sqrt(worldPoints.Length));
+        if (n < 2 || n * n != worldPoints.Length) return;
+        MeshFilter mf = GetComponent<MeshFilter>();
+        if (mf == null) return;
+
+        var verts = new Vector3[n * n];
+        var uvs = new Vector2[n * n];
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                int k = j * n + i;
+                verts[k] = transform.InverseTransformPoint(worldPoints[k]);
+                uvs[k] = new Vector2(i / (float)(n - 1), j / (float)(n - 1));
+            }
+
+        var tris = new int[(n - 1) * (n - 1) * 6];
+        int t = 0;
+        for (int j = 0; j < n - 1; j++)
+            for (int i = 0; i < n - 1; i++)
+            {
+                int a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+                // facing up (world +Y): a, c, b / b, c, d with x to the right and z forward
+                tris[t++] = a; tris[t++] = c; tris[t++] = b;
+                tris[t++] = b; tris[t++] = c; tris[t++] = d;
+            }
+
+        var mesh = new Mesh { name = "Tile Drape" };
+        mesh.vertices = verts;
+        mesh.uv = uvs;
+        mesh.triangles = tris;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        mf.sharedMesh = mesh;
+    }
 
     // ==========================
     // Unit Occupancy

@@ -114,6 +114,7 @@ public class BattleManager : MonoBehaviour
     {
         // a quick-saved battle being resumed: put its state back instead of starting from the beginning
         VictoryPoses.HideDeadScene();      // the dead-player mini scene is only for the victory
+        GridManager.Instance?.Refine();    // the map is fully loaded now: rocks / walls block their tiles
         if (!_listeningDeaths && UnitManager.Instance != null) { UnitManager.Instance.OnUnitDied += OnAnyUnitDied; _listeningDeaths = true; }
         if (QuickSave.TryResumeBattle(this, turnManager, HandleUnitTurnEnded, SetState)) return;
 

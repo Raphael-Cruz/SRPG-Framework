@@ -124,6 +124,10 @@ public class ScenarioEvent
              "(Veteran, Always Die; enemies always die).")]
     public ScenarioFallType fall = ScenarioFallType.Any;
 
+    [Tooltip("Optional: the event fires only while this unit is alive and still on the field " +
+             "(e.g. the one who speaks it). Empty = always.")]
+    public UnitData requiresAlive;
+
     [Tooltip("Runs only once per battle.")]
     public bool oneShot = true;
 

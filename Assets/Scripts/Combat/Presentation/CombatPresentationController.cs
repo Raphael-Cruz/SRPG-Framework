@@ -97,6 +97,19 @@ public class CombatPresentationController : MonoBehaviour
         }
         Instance = this;
 
+        // the black fade is only a picture: its canvas must never take a click meant for the map
+        if (fadeImage != null)
+        {
+            fadeImage.raycastTarget = false;
+            Canvas fadeCanvas = fadeImage.canvas;
+            var gr = fadeCanvas != null ? fadeCanvas.GetComponent<UnityEngine.UI.GraphicRaycaster>() : null;
+            bool clickable = false;
+            if (gr != null)
+                foreach (var g in fadeCanvas.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+                    if (g.raycastTarget) { clickable = true; break; }
+            if (gr != null && !clickable) gr.enabled = false;   // nothing on the fade's canvas is meant to be clicked
+        }
+
         Debug.Log("[CombatPresentationController] Awake -> Iniciando SetTacticalViewImmediate");
         SetTacticalViewImmediate();
     }

@@ -110,6 +110,7 @@ public class ScenarioEventDrawer : PropertyDrawer
             case ScenarioTriggerType.OnUnitDeath:       list.Add("targetUnit"); list.Add("fall"); break;
         }
 
+        list.Add("requiresAlive");
         list.Add("oneShot");
         list.Add("actions");
         return list.ToArray();
@@ -138,9 +139,9 @@ public class ScenarioEventDrawer : PropertyDrawer
 
         // Fields up to and including the trigger-specific ones, then the hint.
         string[] fields = Fields(property);
-        string[] head = new string[fields.Length - 2];
+        string[] head = new string[fields.Length - 3];
         System.Array.Copy(fields, 0, head, 0, head.Length);
-        string[] tail = { "oneShot", "actions" };
+        string[] tail = { "requiresAlive", "oneShot", "actions" };
 
         r = ScenarioDrawerUtil.Draw(r, property, head);
         r.height = HintHeight(property, r.width);

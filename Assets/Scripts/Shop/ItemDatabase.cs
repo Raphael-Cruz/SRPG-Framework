@@ -61,6 +61,10 @@ public class DbItem
     public int bonusAP;
     public int bonusAttack;
     public int bonusMagic;
+    [Tooltip("Staves: HP added to every healing skill of the one who holds it (like a Fire Emblem staff's Might).")]
+    public int healPower;
+    [Tooltip("Staves: tiles added to the reach of the holder's magic skills (healing included).")]
+    public int spellRange;
     public int bonusDexterity;
     public int bonusDefense;
     public int bonusResistance;
