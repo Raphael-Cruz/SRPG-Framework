@@ -75,6 +75,9 @@ public class DialogueManager : MonoBehaviour
 
     public bool IsDialogueActive => playerBox.IsActive || npcBox.IsActive;
 
+    /// <summary>The two dialogue boxes' root objects (a cutscene that hides the rest of the UI keeps these).</summary>
+    public GameObject[] BoxRoots => new[] { playerBox != null ? playerBox.root : null, npcBox != null ? npcBox.root : null };
+
     /// <summary>After a battle loaded on top of the city is gone: the city's dialogue manager is the one again.</summary>
     public static void Reclaim()
     {

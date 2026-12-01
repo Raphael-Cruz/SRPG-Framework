@@ -22,6 +22,8 @@ namespace InGameMenu.UI
         [Header("Header")]
         public TMP_Text nameText;
         public TMP_Text classText;
+        [Tooltip("Level alone (e.g. LVL next to the name). When set, Class Text shows only the class.")]
+        public TMP_Text levelText;
         public TMP_Text expText;
         public Image expFill;
         public Image fullPortrait; // PLACEHOLDER art until full-body renders exist (prompt 4.1)
@@ -112,13 +114,17 @@ namespace InGameMenu.UI
         }
 
         /// <summary>Shows a playable character from its UnitData (name, class, level, portrait, stats).</summary>
+        static readonly LocalizedText LevelWord = new LocalizedText("Lv. {0}", "Nv. {0}");
+
         public void Display(UnitData u)
         {
             if (u == null) return;
             if (nameText != null) nameText.text = u.UnitName;
-            if (classText != null) classText.text = (u.CharacterClass != null ? u.CharacterClass.GetDisplayName() + "  " : "") + "Lv. " + u.Level;
-            if (expText != null) expText.text = "";
-            if (expFill != null) expFill.fillAmount = 0f;
+            if (levelText != null) levelText.text = string.Format(LevelWord.Current, u.Level);
+            if (classText != null) classText.text = levelText != null ? (u.CharacterClass != null ? u.CharacterClass.GetDisplayName() : "")
+                                                                      : (u.CharacterClass != null ? u.CharacterClass.GetDisplayName() + "  " : "") + string.Format(LevelWord.Current, u.Level);
+            if (expText != null) expText.text = $"EXP  {u.Exp}/{BattleResults.ExpPerLevel}";
+            if (expFill != null) expFill.fillAmount = Mathf.Clamp01((float)u.Exp / BattleResults.ExpPerLevel);
             if (fullPortrait != null)
             {
                 Sprite art = u.MenuPortrait != null ? u.MenuPortrait : u.Portrait;

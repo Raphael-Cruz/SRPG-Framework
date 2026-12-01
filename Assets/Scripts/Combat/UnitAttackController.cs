@@ -80,6 +80,16 @@ private AttackTargetSelector targetSelector;
 
     private int beginFrame = -1;
 
+    // a healing skill (SupportSkills): aimed at FRIENDS, previewed on the mini HP bar, played by SupportSkills.Run
+    private bool HealMode => SupportSkills.IsHeal(currentAbility);
+
+    private void PreviewHeal(Unit target)
+    {
+        if (target == null || target.Data == null) return;
+        int after = Mathf.Min(target.Data.MaxHP, target.CurrentHP + SupportSkills.HealAmount(attackingUnit, currentAbility));
+        MiniHPBarsUI.ShowPreview(target, after);
+    }
+
     public void BeginAttack(Unit unit, AbilityData ability = null)
     {
         beginFrame = Time.frameCount;
@@ -89,7 +99,7 @@ private AttackTargetSelector targetSelector;
         if (ability != null && ability.IsArea)
         {
             State = AttackState.SelectingTarget;
-            attackRange.ShowAttackRange(unit, ability.MinRange, Mathf.Max(1, ability.MaxRange));
+            attackRange.ShowAttackRange(unit, ability.MinRange, SupportSkills.MaxRange(unit, ability));   // + a staff's Spell Range (magic)
             targetSelector.BuildTargetList(unit, attackRange.CurrentRange);
             // the aim starts on the nearest enemy in range (else the first tile of the range)
             GridTile start = targetSelector.CurrentTarget != null ? targetSelector.CurrentTarget.CurrentTile
@@ -100,9 +110,12 @@ private AttackTargetSelector targetSelector;
         }
 
         State = AttackState.SelectingTarget;
+        targetSelector.AlliesMode = HealMode;
 
-        if (ability != null && ability.MaxRange > 0)
-            attackRange.ShowAttackRange(unit, ability.MinRange, ability.MaxRange);
+        if (HealMode)
+            attackRange.ShowAttackRange(unit, Mathf.Max(1, ability.MinRange), SupportSkills.MaxRange(unit, ability));   // + a staff's Spell Range
+        else if (ability != null && ability.MaxRange > 0)
+            attackRange.ShowAttackRange(unit, ability.MinRange, SupportSkills.MaxRange(unit, ability));   // + a staff's Spell Range (magic)
         else
             attackRange.ShowAttackRange(unit);
 
@@ -140,7 +153,8 @@ private AttackTargetSelector targetSelector;
         targetUnit = target;
         targetUnit.Visual?.SetHoveredTarget(true, attackingUnit.IsAlliedWith(targetUnit));
 
-        if (CombatPreviewController.Instance != null)
+        if (HealMode) PreviewHeal(targetUnit);
+        else if (CombatPreviewController.Instance != null)
         {
             Debug.Log("[UnitAttackController] Calling CombatPreviewController.Instance.PreviewAttack");
             currentPrediction = CombatPreviewController.Instance.PreviewAttack(attackingUnit, targetUnit, currentAbility);
@@ -168,6 +182,27 @@ private void ExecuteAttack()
     ActionMenuController.Instance?.Hide();
 
     attackRange.ClearAttackRange();
+
+    if (HealMode)
+    {
+        // a healing skill: SupportSkills plays it (turn, cast, healing circle, +HP)
+        Unit healer = attackingUnit, friend = targetUnit;
+        AbilityData heal = currentAbility;
+        MiniHPBarsUI.EndPreview(false);
+        State = AttackState.Executing;
+        UnitActionController.Instance?.MarkActing();
+        StartCoroutine(SupportSkills.Run(healer, friend, heal, () =>
+        {
+            ClearTargetPreview();
+            targetSelector.AlliesMode = false;
+            attackingUnit = null;
+            currentAbility = null;
+            State = AttackState.None;
+            MiniHPBarsUI.HideSoon();
+            OnAttackConfirmed?.Invoke(healer);
+        }));
+        return;
+    }
 
     if (CombatPreviewController.Instance != null)
     {
@@ -258,6 +293,7 @@ public bool CancelAttack()
     ClearTargetPreview();
 
     attackRange.ClearAttackRange();
+    targetSelector.AlliesMode = false;
 
     attackingUnit = null;
     currentAbility = null;
@@ -291,7 +327,8 @@ public void ChangeTarget(GridTile tile)
         return;
 
 
-    if(attackingUnit.IsAlliedWith(target))
+    // an attack aims at foes, a healing skill at friends
+    if(HealMode ? !targetSelector.IsValidTarget(target) : attackingUnit.IsAlliedWith(target))
         return;
 
 
@@ -316,7 +353,8 @@ public void ChangeTarget(GridTile tile)
 
 
 
-    if(CombatPreviewController.Instance != null)
+    if (HealMode) PreviewHeal(targetUnit);
+    else if(CombatPreviewController.Instance != null)
     {
         currentPrediction =
             CombatPreviewController.Instance.PreviewAttack(attackingUnit, targetUnit, currentAbility);
@@ -338,7 +376,7 @@ public bool IsValidAttackTile(GridTile tile)
         return false;
 
 
-    if(attackingUnit.IsAlliedWith(target))
+    if(HealMode ? !targetSelector.IsValidTarget(target) : attackingUnit.IsAlliedWith(target))
         return false;
 
 
@@ -379,6 +417,7 @@ private void ClearTargetPreview()
 
     CombatPreviewController.Instance?.ClearPreview();
     ArrowController.Instance?.ClearForcedTarget();
+    if (HealMode) MiniHPBarsUI.EndPreview(true);
 }
 
 public bool CanHoverTarget(GridTile tile)

@@ -49,6 +49,10 @@ public class VisualSpawner : MonoBehaviour
             if (unit != null)
             {
                 point.SpawnedUnit = unit;
+                // a party member placed on a hero spawn plays on the player's side, whatever side its prefab was made for
+                // (e.g. Einer: an Ally guest in BattleMap2, a party member after it)
+                if (point.isPlayer && !point.captive && unit.Data != null && unit.Data.joinsLater && PartyJoin.InParty(unit.Data))
+                    unit.SetTeam(UnitTeam.Player);
                 // Se sua UnitData ou classe Unit tiver a propriedade IsPlayerControlled, você pode forçar aqui
                 // unit.IsPlayerControlled = point.isPlayer;
 

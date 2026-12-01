@@ -149,8 +149,22 @@ public class BattleItemUse : MonoBehaviour
         Debug.Log("[Item] " + user.name + " used " + item.name + " on " + target.name);
         End();
         user.ActionUsed();
+        StartCoroutine(AfterEffect(user, done));
+    }
+
+    // the turn goes on (or ends) only once the item's effect and the HP bar have been seen
+    System.Collections.IEnumerator AfterEffect(Unit user, Action<Unit> done)
+    {
+        InputManager input = InputManager.Instance;
+        bool blockedBefore = input != null && input.GameplayBlocked;
+        if (input != null) input.GameplayBlocked = true;
+        float t = 0f;
+        while (t < MinShow || (t < MaxShow && MiniHPBarsUI.Visible)) { t += Time.deltaTime; yield return null; }
+        if (input != null && !blockedBefore) input.GameplayBlocked = false;
         done?.Invoke(user);
     }
+
+    const float MinShow = 1.5f, MaxShow = 3.5f;
 
     // default effect per use: healing items -> the red healing circle (Resources/Effects/HealPotion)
     const string HealVfx = "Effects/HealPotion/HealPotion_Red";

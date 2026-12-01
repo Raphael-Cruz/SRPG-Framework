@@ -23,12 +23,13 @@ public class StorageChestUI : MonoBehaviour
 
     static readonly LocalizedText THeader = new LocalizedText("CHEST", "BAÚ");
     static readonly LocalizedText TCarried = new LocalizedText("CARRIED", "COM O GRUPO");
+    static readonly LocalizedText TBagOf = new LocalizedText("{0}'S BAG ({1}/{2})", "BOLSA DE {0} ({1}/{2})");
     static readonly LocalizedText TChest = new LocalizedText("IN THE CHEST", "NO BAÚ");
-    static readonly LocalizedText TCarriedEmpty = new LocalizedText("The party carries nothing.", "O grupo não carrega nada.");
+    static readonly LocalizedText TCarriedEmpty = new LocalizedText("Nothing in this bag.", "Nada nesta bolsa.");
     static readonly LocalizedText TChestEmpty = new LocalizedText("The chest is empty.", "O baú está vazio.");
     static readonly LocalizedText TClose = new LocalizedText("CLOSE", "FECHAR");
-    static readonly LocalizedText THintKeys = new LocalizedText("[W/S] Choose   [A/D] Side   [E] Move 1   [X] Move all   [Q] Back", "[W/S] Escolher   [A/D] Lado   [E] Mover 1   [X] Mover tudo   [Q] Voltar");
-    static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose / Side   [A] Move 1   [Y] Move all   [B] Back", "[D-Pad] Escolher / Lado   [A] Mover 1   [Y] Mover tudo   [B] Voltar");
+    static readonly LocalizedText THintKeys = new LocalizedText("[1/2] Character   [W/S] Choose   [A/D] Side   [E] Move 1   [X] Move all   [Q] Back", "[1/2] Personagem   [W/S] Escolher   [A/D] Lado   [E] Mover 1   [X] Mover tudo   [Q] Voltar");
+    static readonly LocalizedText THintPad = new LocalizedText("[LB/RB] Character   [D-Pad] Choose / Side   [A] Move 1   [Y] Move all   [B] Back", "[LB/RB] Personagem   [D-Pad] Escolher / Lado   [A] Mover 1   [Y] Mover tudo   [B] Voltar");
 
     static StorageChestUI _inst;
 
@@ -43,6 +44,17 @@ public class StorageChestUI : MonoBehaviour
     TMP_Text _header, _hint, _closeLabel;
     readonly Side[] _sides = { new Side(), new Side() };   // 0 = carried, 1 = chest
     int _side, _sel, _openFrame;
+    int _who;                    // whose bag is on the left (index in PartyJoin.Members)
+
+    // the portrait roulette in the top bar (Panel/Roulette/Slot0..4: Top, Portrait, Bottom): the centre slot is the
+    // character whose bag is open; LB / RB turn it (a big party never needs room for every portrait)
+    readonly List<RectTransform> _slots = new List<RectTransform>();
+    readonly List<Vector2> _slotHome = new List<Vector2>();
+    float _spin;                 // slide offset in slots (-1..1) easing back to 0 after a turn
+    const float SpinSeconds = 0.18f;
+
+    UnitData Who() { var m = PartyJoin.Members(); if (m.Count == 0) return null; _who = (_who % m.Count + m.Count) % m.Count; return m[_who]; }
+    string Owner() { UnitData u = Who(); return u != null ? PartyInventory.Key(u) : PartyInventory.DefaultOwner; }
     bool _open;
 
     public static bool IsOpen => _inst != null && _inst._open;
@@ -84,6 +96,15 @@ public class StorageChestUI : MonoBehaviour
             Transform tpl = s.list != null ? s.list.Find("RowTemplate") : null;
             if (tpl != null) { s.template = tpl.gameObject; s.template.SetActive(false); }
         }
+        Transform roul = transform.Find("Panel/Roulette");
+        if (roul != null)
+            for (int i = 0; i < roul.childCount; i++)
+            {
+                var rt = (RectTransform)roul.GetChild(i);
+                _slots.Add(rt); _slotHome.Add(rt.anchoredPosition);
+                int offset = i - roul.childCount / 2;
+                rt.GetComponent<Button>()?.onClick.AddListener(() => { if (offset != 0) Turn(offset); });
+            }
         PartyInventory.Changed += OnItemsChanged;
         PartyStorage.Changed += OnItemsChanged;
         if (_group != null) { _group.alpha = 0f; _group.blocksRaycasts = false; _group.interactable = false; }
@@ -101,7 +122,7 @@ public class StorageChestUI : MonoBehaviour
         if (_closeLabel != null) _closeLabel.text = TClose.Current;
         bool pad = Gamepad.current != null && Gamepad.current.lastUpdateTime > (Keyboard.current != null ? Keyboard.current.lastUpdateTime : 0);
         if (_hint != null) _hint.text = pad ? THintPad.Current : THintKeys.Current;
-        if (_sides[0].title != null) _sides[0].title.text = TCarried.Current;
+        _who = 0;
         if (_sides[1].title != null) _sides[1].title.text = TChest.Current;
         _side = 0; _sel = 0;
         Rebuild();
@@ -121,6 +142,7 @@ public class StorageChestUI : MonoBehaviour
 
     void Update()
     {
+        if (_spin != 0f) { _spin = Mathf.MoveTowards(_spin, 0f, Time.unscaledDeltaTime / SpinSeconds); PlaceRoulette(); }
         if (!_open || Time.frameCount == _openFrame) return;
         if (GameInput.TakeBack()) { Hide(); return; }
         Vector2Int step = GameInput.NavStep;
@@ -135,6 +157,10 @@ public class StorageChestUI : MonoBehaviour
             if (to != _sel) { _sel = to; UiSounds.UpDown(); Paint(); }
         }
         Keyboard kb = Keyboard.current; Gamepad pad = Gamepad.current;
+        // 1 / 2 (Z / C, LB / RB): whose bag is on the left
+        bool prevWho = (kb != null && (kb.digit1Key.wasPressedThisFrame || kb.zKey.wasPressedThisFrame)) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
+        bool nextWho = (kb != null && (kb.digit2Key.wasPressedThisFrame || kb.cKey.wasPressedThisFrame)) || (pad != null && pad.rightShoulder.wasPressedThisFrame);
+        if (prevWho || nextWho) { Turn(nextWho ? 1 : -1); return; }
         bool all = (kb != null && kb.xKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame);
         if (all) { Move(true); return; }
         if (GameInput.TakeConfirm()) Move(false);
@@ -148,14 +174,18 @@ public class StorageChestUI : MonoBehaviour
         PartyInventory.Entry e = s.items[_sel];
         int amount = whole ? e.quantity : 1;
         // for now the carried side is the main character's bag (the chest gets its own character choice next)
-        string owner = PartyInventory.DefaultOwner;
+        string owner = Owner();
         int moved = _side == 0 ? PartyStorage.Deposit(owner, e.itemName, amount) : PartyStorage.Withdraw(owner, e.itemName, amount);
         if (moved > 0) UiSounds.Confirm(); else UiSounds.Cancel();
     }
 
     void Rebuild()
     {
-        var src = new IReadOnlyList<PartyInventory.Entry>[] { PartyInventory.ItemsOf(PartyInventory.DefaultOwner), PartyStorage.Items };
+        UnitData who = Who();
+        if (_sides[0].title != null)
+            _sides[0].title.text = who != null ? string.Format(TBagOf.Current, who.UnitName.ToUpperInvariant(), PartyInventory.SlotsUsed(Owner()), PartyInventory.Capacity) : TCarried.Current;
+        PaintRoulette();
+        var src = new IReadOnlyList<PartyInventory.Entry>[] { PartyInventory.ItemsOf(Owner()), PartyStorage.Items };
         for (int i = 0; i < 2; i++)
         {
             Side s = _sides[i];
@@ -179,6 +209,44 @@ public class StorageChestUI : MonoBehaviour
         }
         _sel = Mathf.Clamp(_sel, 0, Mathf.Max(0, _sides[_side].items.Count - 1));
         Paint();
+    }
+
+    // another character's bag: the roulette turns by 'steps' (the slots slide one place and settle)
+    void Turn(int steps)
+    {
+        if (PartyJoin.Members().Count <= 1) return;
+        _who += steps; _sel = 0; _side = 0;
+        _spin = Mathf.Clamp(steps, -1, 1);
+        UiSounds.UpDown();
+        Rebuild();
+    }
+
+    void PaintRoulette()
+    {
+        if (_slots.Count == 0) return;
+        var members = PartyJoin.Members();
+        int mid = _slots.Count / 2;
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            int off = i - mid;
+            // a small party does not repeat itself around the wheel
+            bool show = members.Count > 0 && Mathf.Abs(off) <= (members.Count - 1) / 2 + (off > 0 && members.Count % 2 == 0 ? 1 : 0);
+            _slots[i].gameObject.SetActive(show);
+            if (!show) continue;
+            UnitData u = members[((_who + off) % members.Count + members.Count) % members.Count];
+            var portrait = _slots[i].Find("Portrait")?.GetComponent<Image>();
+            if (portrait != null) { Sprite sp = u.TurnOrderRoulettePortrait != null ? u.TurnOrderRoulettePortrait : u.Portrait; portrait.sprite = sp; portrait.enabled = sp != null; }
+        }
+        PlaceRoulette();
+    }
+
+    // the slots at home + the current slide offset (one slot step = the distance between two neighbours)
+    void PlaceRoulette()
+    {
+        if (_slots.Count < 2) return;
+        float step = _slotHome[1].x - _slotHome[0].x;
+        for (int i = 0; i < _slots.Count; i++)
+            _slots[i].anchoredPosition = _slotHome[i] + new Vector2(_spin * step, 0f);
     }
 
     void Paint()

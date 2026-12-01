@@ -246,6 +246,9 @@ public class Unit : MonoBehaviour
     }
 
     /// <summary>The captive joins the battle on the given side (it plays from the next round on).</summary>
+    /// <summary>Changes the unit's side (e.g. a party member whose battle prefab was made for a guest role).</summary>
+    public void SetTeam(UnitTeam t) { team = t; }
+
     public void Free(UnitTeam joinAs)
     {
         IsCaptive = false;
@@ -829,7 +832,15 @@ public class Unit : MonoBehaviour
 
         // 1) the death animation, right away (nothing else moves on meanwhile)
         visual?.TriggerDeath();
-        yield return new WaitForSeconds(2.5f);
+        yield return new WaitForSeconds(1.5f);
+        // on stairs / a slope the body follows the steps instead of going into them (once the fall has ended)
+        Animator deathAnim = GetComponentInChildren<Animator>();
+        float waited = 1.5f;
+        while (waited < 3.6f && deathAnim != null &&
+               (deathAnim.IsInTransition(0) || deathAnim.GetCurrentAnimatorStateInfo(0).normalizedTime < 0.98f))
+        { waited += Time.deltaTime; yield return null; }
+        yield return DeathAftermath.LayOnSlope(this, 0.35f);
+        if (waited < 2.15f) yield return new WaitForSeconds(2.15f - waited);
 
         // 2) the body lies on the ground: blood spreads under it (the stain stays; the tile was freed in Die())
         const float bloodSeconds = 1.4f;

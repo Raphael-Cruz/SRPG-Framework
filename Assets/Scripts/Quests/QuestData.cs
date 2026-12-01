@@ -55,6 +55,10 @@ public class QuestData : ScriptableObject
     /// <summary>The party can be deployed on it right now (active, at or past the deploy stage, with a battle map).</summary>
     public bool CanDeploy => deployable && BattleSceneExists && QuestLog.IsActive(this) && QuestLog.StageOf(this) >= deployFromStage;
 
+    [Tooltip("Starts by itself as soon as this quest is completed (e.g. 'Report to the Mayor' after 'The Mountain " +
+             "Raiders'). Saves where this one is already done start it when loaded. Empty = none.")]
+    public QuestData followUp;
+
     [Header("Interlude (MAIN quests): the main line between this quest and the next one")]
     [Tooltip("Shown as the main quest in progress (codex, War Room HUD, save slots) once this quest is completed, " +
              "until the next main quest starts. E.g. 'Two Days Off'. Empty = a general 'prepare for the next mission'.")]
@@ -94,7 +98,8 @@ public class QuestObjective
 /// stages 0, 1, 2..., QuestCondition.Completed (999) = the quest is over, QuestCondition.Failed (-2) = it failed,
 /// QuestCondition.Expired (-3) = its days ran out (e.g. a follow-up quest: "-3..-3" = after it expired).
 /// After Days: only once that many in-game days have passed in the quest's current stage (e.g. stage 999 + After
-/// Days 2 = "two days after the quest was completed").</summary>
+/// Days 2 = "two days after the quest was completed"). Until Days: only before that many days in the current stage
+/// (e.g. 2..999 + Until Days 1 = "until the day after it was completed").</summary>
 [Serializable]
 public class QuestCondition
 {
@@ -105,6 +110,9 @@ public class QuestCondition
     public int toStage = 999;
     [Tooltip("Only after this many in-game days in the quest's current stage (0 = right away). E.g. stage 999 + 2 = two days after it was completed.")]
     [Min(0)] public int afterDays = 0;
+    [Tooltip("Only BEFORE this many in-game days in the quest's current stage (0 = no limit). E.g. stage 2..999 + Until Days 1 = " +
+             "from stage 2 until the day after the quest was completed.")]
+    [Min(0)] public int untilDays = 0;
 
     public const int NotStarted = -1, Completed = 999, Failed = -2, Expired = -3;
 
@@ -113,6 +121,7 @@ public class QuestCondition
         if (quest == null) return true;
         int s = QuestLog.StageOf(quest);
         if (s < fromStage || s > toStage) return false;
-        return afterDays <= 0 || QuestLog.DaysInStage(quest) >= afterDays;
+        if (afterDays > 0 && QuestLog.DaysInStage(quest) < afterDays) return false;
+        return untilDays <= 0 || QuestLog.DaysInStage(quest) < untilDays;
     }
 }

@@ -19,6 +19,13 @@ public class PathRenderer : MonoBehaviour
     private Material lineMaterial;
     private Color baseLineColor;
 
+    /// <summary>The path line on screen now (null when none): BattleTreeFader keeps it visible.</summary>
+    public static PathRenderer Shown { get; private set; }
+    public int PointCount => lineRenderer != null && isActiveAndEnabled ? lineRenderer.positionCount : 0;
+    public Vector3 Point(int i) => lineRenderer.GetPosition(i);
+
+    private void OnDisable() { if (Shown == this) Shown = null; }
+
     private void Awake()
     {
         lineRenderer = GetComponent<LineRenderer>();
@@ -68,10 +75,12 @@ public class PathRenderer : MonoBehaviour
 
             lineRenderer.SetPosition(i, pos);
         }
+        Shown = this;
     }
 
     public void ClearPath()
     {
         lineRenderer.positionCount = 0;
+        if (Shown == this) Shown = null;
     }
 }

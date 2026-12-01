@@ -34,6 +34,9 @@ public class MouseSelector : MonoBehaviour
 
     public GridTile CurrentTile => currentTile;
 
+    /// <summary>The tile the yellow marker shows (what E / Enter act on): the cursor's tile in cursor mode.</summary>
+    public GridTile MarkedTile => cursorMode ? currentTile : markedTile;
+
     public static MouseSelector Instance { get; private set; }
 
     /// <summary>Puts the keyboard cursor (the tile selector) on a tile, e.g. on the nearest enemy when an attack

@@ -70,7 +70,39 @@ public class HoldUntilAlerted : MonoBehaviour
 
     void OnDied(Unit u)
     {
-        if (!_alerted && alertOnEnemyDeath && u != null && u.Team == UnitTeam.Enemy) Alert(u.name + " died");
+        if (_alerted || !alertOnEnemyDeath || u == null || u.Team != UnitTeam.Enemy) return;
+        // the alert's talk waits for the blow, the death and the killer's line - the turn waits meanwhile
+        _alerted = true;
+        foreach (Unit m in _mine) Held.Remove(m);
+        Debug.Log($"[HoldUntilAlerted] Group alerted: {u.name} died.", this);
+        if (!string.IsNullOrEmpty(alertEvent)) StartCoroutine(AlertEventAfterDeath());
+    }
+
+    System.Collections.IEnumerator AlertEventAfterDeath()
+    {
+        TurnManager tm = TurnManager.Instance;
+        if (tm != null) tm.HoldForDeath();
+        try
+        {
+            float t = 0f;
+            while (t < 10f && CombatPresentationController.Instance != null &&
+                   (CombatPresentationController.Instance.IsShowingAttack || CombatPresentationController.Instance.IsInCombatView))
+            { t += Time.deltaTime; yield return null; }
+            // the death animation (the dying unit holds the turn too: ours is counted, so wait for 1 left)
+            yield return new WaitForSeconds(0.3f);
+            t = 0f;
+            while (t < 10f && tm != null && tm.DeathHolds > 1) { t += Time.deltaTime; yield return null; }
+            // the killer's line (BattleVoices says it ~0.6 s after the blow)
+            yield return new WaitForSeconds(0.7f);
+            t = 0f;
+            while (t < 8f && BattleVoices.IsSpeaking) { t += Time.deltaTime; yield return null; }
+            yield return new WaitForSeconds(0.35f);
+            BattleScenarioDirector.WithEvent(alertEvent)?.TriggerEvent(alertEvent);   // pauses the turn itself
+        }
+        finally
+        {
+            if (tm != null) tm.ReleaseDeath();
+        }
     }
 
     /// <summary>The group starts acting (also callable from a UnitEvent / director event).</summary>

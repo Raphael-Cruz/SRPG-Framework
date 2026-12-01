@@ -11,6 +11,9 @@ public class AttackTargetSelector : MonoBehaviour
 
     public Unit CurrentTarget => currentTarget;
 
+    /// <summary>ON = the targets are FRIENDS (a healing skill): allies of the caster, never a captive.</summary>
+    public bool AlliesMode { get; set; }
+
 
     public void BuildTargetList(
         Unit attacker,
@@ -34,8 +37,9 @@ public class AttackTargetSelector : MonoBehaviour
                 continue;
 
 
-            // only real foes: not friends, and not a captive (a hostage is nobody's target until freed)
-            if(!attacker.IsHostileTo(target))
+            // only real foes: not friends, and not a captive (a hostage is nobody's target until freed);
+            // a healing skill: only friends
+            if(AlliesMode ? (!target.IsAlive || target.IsCaptive || !attacker.IsAlliedWith(target)) : !attacker.IsHostileTo(target))
                 continue;
 
 

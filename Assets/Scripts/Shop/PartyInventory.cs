@@ -46,10 +46,7 @@ public static class PartyInventory
     /// <summary>The party members who carry bags, the main character first.</summary>
     public static List<UnitData> Carriers()
     {
-        var list = new List<UnitData>();
-        foreach (UnitData u in GameDatabase.Party)
-            if (u != null && PartyJoin.InParty(u) && !list.Contains(u)) { if (u.IsMainCharacter) list.Insert(0, u); else list.Add(u); }
-        return list;
+        return PartyJoin.Members();
     }
 
     /// <summary>The bag things go to when nobody in particular picks them up.</summary>

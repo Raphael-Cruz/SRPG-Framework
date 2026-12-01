@@ -81,6 +81,36 @@ public class RestBed : MonoBehaviour
         _busy = false;
     }
 
+    /// <summary>The bed of the district the player is in now (e.g. the War Room's), or null.</summary>
+    public static RestBed InCurrentDistrict()
+    {
+        foreach (RestBed b in FindObjectsByType<RestBed>(FindObjectsSortMode.None))
+            if (b.isActiveAndEnabled && (ExplorationDistrict.Current == null || b.gameObject.scene == ExplorationDistrict.Current.gameObject.scene)) return b;
+        return null;
+    }
+
+    /// <summary>
+    /// Back from a trip (a deployed quest): the player wakes up by this bed. Called while the screen is still black
+    /// (the battle's LOADING screen): it stays black, the player is moved to the Wake Up Point, and once the loading
+    /// screen is gone the day's card shows and the room fades in.
+    /// </summary>
+    public void WakeUpAfterTrip() => SceneFader.Run(WakeRoutine());
+
+    IEnumerator WakeRoutine()
+    {
+        _busy = true;
+        UIFocus.Push(this);
+        yield return SceneFader.Fade(1f, 0f, Color.black);
+        if (wakeUpPoint != null) MovePlayer(wakeUpPoint);
+        for (float t = 0f; t < 30f && LoadingScreen.IsShowing; t += Time.unscaledDeltaTime) yield return null;
+        yield return new WaitForSecondsRealtime(0.4f);
+        yield return DayCardUI.Show(GameCalendar.Label(GameCalendar.Day), dayCardSeconds);
+        yield return new WaitForSecondsRealtime(0.2f);
+        yield return SceneFader.Fade(0f, 1.1f, Color.clear);
+        UIFocus.Pop(this);
+        _busy = false;
+    }
+
     static void MovePlayer(Transform to)
     {
         GameObject p = GameObject.FindWithTag("Player");

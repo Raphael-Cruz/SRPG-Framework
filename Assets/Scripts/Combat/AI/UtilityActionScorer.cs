@@ -150,7 +150,7 @@ public class UtilityActionScorer : IAIActionScorer
                     crowd++;
             }
 
-            float d = Manhattan(tile, target.CurrentTile) + crowd * profile.CrowdingWeight;
+            float d = WalkDistance.ForAI(tile, target.CurrentTile) + crowd * profile.CrowdingWeight;
             if (d < distance) distance = d;
         }
 
@@ -215,8 +215,7 @@ public class UtilityActionScorer : IAIActionScorer
             && focusTarget.CurrentTile != null
             && outcome.TryGet("Destination", out GridTile focusDestination))
         {
-            int d = Mathf.Abs(focusTarget.CurrentTile.X - focusDestination.X)
-                  + Mathf.Abs(focusTarget.CurrentTile.Y - focusDestination.Y);
+            int d = WalkDistance.ForAI(focusDestination, focusTarget.CurrentTile);
             score += (100f - d) * FocusPursuitWeight;
         }
 

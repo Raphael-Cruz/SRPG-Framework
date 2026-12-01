@@ -211,9 +211,19 @@ public class BattleManager : MonoBehaviour
         {
             // new party members, at the level the party reached on the victory screen
             if (partyJoinsOnVictory != null)
-                foreach (UnitData d in partyJoinsOnVictory) PartyJoin.Join(d);
-            if (GameManager.Instance != null) GameManager.Instance.ReturnFromBattle(true);
+                foreach (UnitData d in partyJoinsOnVictory)
+                    if (!HostageRescue.IsUnfreedHostage(d)) PartyJoin.Join(d);   // a hostage never freed is gone
+            // a talk on the battle map before going home (PostVictoryScene), if the battle has one
+            StartCoroutine(AfterVictoryScreen());
         });
+    }
+
+
+    private System.Collections.IEnumerator AfterVictoryScreen()
+    {
+        PostVictoryScene scene = PostVictoryScene.Find();
+        if (scene != null) yield return scene.Play();
+        if (GameManager.Instance != null) GameManager.Instance.ReturnFromBattle(true);
     }
 
 

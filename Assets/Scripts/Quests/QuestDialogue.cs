@@ -20,6 +20,10 @@ public class QuestDialogue : MonoBehaviour
         [Tooltip("Optional second condition that must ALSO be met (e.g. 'two days after the previous quest'). Empty quest = ignored.")]
         public QuestCondition alsoWhen = new QuestCondition();
         public DialogueSequence dialogue;
+        [Tooltip("Optional World Memory flag (e.g. 'party_joined:Einer'). Empty = ignored.")]
+        public string worldFlag = "";
+        [Tooltip("ON: only once the flag is remembered. OFF: only while it is NOT.")]
+        public bool flagMustBeSet = true;
         [Tooltip("What finishing this talk does.")]
         public Action action = Action.None;
         [Tooltip("Complete Objective: the objective's id. The entry is skipped once that objective is done.")]
@@ -34,6 +38,7 @@ public class QuestDialogue : MonoBehaviour
         foreach (Entry e in entries)
         {
             if (e == null || e.dialogue == null || !e.when.Met() || (e.alsoWhen != null && !e.alsoWhen.Met())) continue;
+            if (!string.IsNullOrEmpty(e.worldFlag) && WorldMemory.Has(e.worldFlag) != e.flagMustBeSet) continue;
             if (e.action == Action.CompleteObjective && QuestLog.IsDone(e.when.quest, e.objectiveId)) continue;
             return e;
         }
@@ -55,9 +60,13 @@ public class QuestDialogue : MonoBehaviour
     }
 
     /// <summary>The talk of this entry ended: remember it and do its action.</summary>
+    /// <summary>Raised when one of this NPC's quest talks has been heard to the end (e.g. a RumorSeller then asks to pay).</summary>
+    public event System.Action<Entry> Ended;
+
     public void Finished(Entry e)
     {
         if (e == null) return;
+        Ended?.Invoke(e);
         WorldMemory.Set(WorldMemory.KeyOf(this, "quest:" + entries.IndexOf(e)));
         switch (e.action)
         {

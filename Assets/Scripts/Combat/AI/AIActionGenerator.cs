@@ -119,7 +119,7 @@ public class AIActionGenerator
             foreach (Unit enemy in enemies)
             {
                 if (enemy.CurrentTile == null) continue;
-                int dist = System.Math.Abs(enemy.CurrentTile.X - destination.X) + System.Math.Abs(enemy.CurrentTile.Y - destination.Y);
+                int dist = WalkDistance.ForAI(destination, enemy.CurrentTile);   // walking, around rocks and up the stairs
                 if (dist < minDistance) minDistance = dist;
             }
 

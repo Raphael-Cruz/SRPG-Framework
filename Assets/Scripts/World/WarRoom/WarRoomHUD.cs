@@ -77,6 +77,7 @@ public class WarRoomHUD : MonoBehaviour
         QuestLog.Changed += OnQuest;
         GameCalendar.DayChanged += OnDay;
         PlayerWallet.OnChanged += OnMoney;
+        PartyJoin.Changed += OnParty;
         LocalizationManager.OnLanguageChanged += OnLanguage;
         _dirty = true;
     }
@@ -86,12 +87,14 @@ public class WarRoomHUD : MonoBehaviour
         QuestLog.Changed -= OnQuest;
         GameCalendar.DayChanged -= OnDay;
         PlayerWallet.OnChanged -= OnMoney;
+        PartyJoin.Changed -= OnParty;
         LocalizationManager.OnLanguageChanged -= OnLanguage;
     }
 
     void OnQuest(QuestData _) => _dirty = true;
     void OnDay(int _) => _dirty = true;
     void OnMoney(int _) => _dirty = true;
+    void OnParty() => _dirty = true;
     void OnLanguage(GameLanguage _) => _dirty = true;
 
     void Update()
@@ -147,10 +150,24 @@ public class WarRoomHUD : MonoBehaviour
     {
         Transform root = transform.Find("Party");
         if (root == null) return;
+        // the real party (PartyJoin), in the order of the inspector list when set: anyone who joins shows up by itself
+        var members = PartyJoin.Members(party);
+        // more members than slots: a new slot is copied from the last one, one step further (same spacing)
+        while (root.childCount < members.Count && root.childCount > 0)
+        {
+            Transform last = root.GetChild(root.childCount - 1);
+            Transform copy = Instantiate(last.gameObject, root).transform;
+            copy.name = "Member" + (root.childCount - 1);
+            if (root.childCount >= 3 && last is RectTransform lr && copy is RectTransform cr)
+            {
+                Vector2 step = lr.anchoredPosition - ((RectTransform)root.GetChild(root.childCount - 3)).anchoredPosition;
+                cr.anchoredPosition = lr.anchoredPosition + step;
+            }
+        }
         for (int i = 0; i < root.childCount; i++)
         {
             Transform slot = root.GetChild(i);
-            UnitData u = i < party.Count ? party[i] : null;
+            UnitData u = i < members.Count ? members[i] : null;
             slot.gameObject.SetActive(u != null);
             if (u == null) continue;
             Image face = slot.Find("Face")?.GetComponent<Image>();

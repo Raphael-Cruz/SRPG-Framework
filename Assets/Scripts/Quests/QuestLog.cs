@@ -202,6 +202,14 @@ public static class QuestLog
             if (q == null || !q.autoAvailable || StageOf(q) != -1 || IsAvailable(q)) continue;
             if (q.availableWhen != null && q.availableWhen.Met() && (q.availableAlsoWhen == null || q.availableAlsoWhen.Met())) MakeAvailable(q);
         }
+        StartFollowUps();
+    }
+
+    /// <summary>A completed quest's follow-up starts by itself (also after loading a save made before it existed).</summary>
+    public static void StartFollowUps()
+    {
+        foreach (QuestData q in GameDatabase.Quests)
+            if (q != null && q.followUp != null && IsCompleted(q) && StageOf(q.followUp) == -1) Start(q.followUp);
     }
 
     public static void Fail(QuestData q)

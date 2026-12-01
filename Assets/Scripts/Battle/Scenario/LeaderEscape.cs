@@ -17,6 +17,8 @@ public class LeaderEscape : MonoBehaviour
     public string fleeEvent = "Leader Flees";
     [Tooltip("World Memory flag set when he escapes.")]
     public string fledFlag = "";
+    [Tooltip("World Memory flag set when he is killed (empty = none).")]
+    public string killedFlag = "";
 
     int _aloneSinceRound = -1;
     bool _fled, _subscribed;
@@ -27,12 +29,20 @@ public class LeaderEscape : MonoBehaviour
     {
         while (TurnManager.Instance == null) yield return null;
         TurnManager.Instance.OnRoundStarted += OnRoundStarted;
+        while (UnitManager.Instance == null) yield return null;
+        UnitManager.Instance.OnUnitDied += OnDied;
         _subscribed = true;
+    }
+
+    void OnDied(Unit u)
+    {
+        if (u != null && u.Data == leader && !string.IsNullOrEmpty(killedFlag)) WorldMemory.Set(killedFlag);
     }
 
     void OnDestroy()
     {
         if (_subscribed && TurnManager.Instance != null) TurnManager.Instance.OnRoundStarted -= OnRoundStarted;
+        if (_subscribed && UnitManager.Instance != null) UnitManager.Instance.OnUnitDied -= OnDied;
     }
 
     Unit Leader(out bool othersAlive)

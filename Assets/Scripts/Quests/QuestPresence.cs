@@ -25,8 +25,11 @@ public class QuestPresence : MonoBehaviour
 
     bool _dirty = true;
     bool _first = true;
+    bool _justEnabled;
 
-    void OnEnable() { QuestLog.Changed += OnQuestChanged; GameCalendar.DayChanged += OnDay; WorldMemory.Changed += OnMemory; _dirty = true; }
+    // switched back on = its district / the city came back, which always happens behind a black screen: the first
+    // check after that is not "in front of the player"
+    void OnEnable() { QuestLog.Changed += OnQuestChanged; GameCalendar.DayChanged += OnDay; WorldMemory.Changed += OnMemory; _dirty = true; _justEnabled = true; }
     void OnDisable() { QuestLog.Changed -= OnQuestChanged; GameCalendar.DayChanged -= OnDay; WorldMemory.Changed -= OnMemory; }
     void OnDay(int day) { _dirty = true; }
     void OnMemory() { if (!string.IsNullOrEmpty(worldFlag)) _dirty = true; }
@@ -40,13 +43,15 @@ public class QuestPresence : MonoBehaviour
                    && (string.IsNullOrEmpty(worldFlag) || WorldMemory.Has(worldFlag) == flagMustBeSet);
         bool want = hideWhileMet ? !met : met;
         bool pending = false;
+        bool unseen = _first || _justEnabled || SceneFader.IsCovering || LoadingScreen.IsShowing;
         foreach (GameObject go in targets)
         {
             if (go == null || go.activeSelf == want) continue;
-            if (!_first && notInFrontOfThePlayer && OnScreen(go, want)) { pending = true; continue; }
+            if (!unseen && notInFrontOfThePlayer && OnScreen(go, want)) { pending = true; continue; }
             go.SetActive(want);
         }
         _first = false;
+        _justEnabled = false;
         _dirty = pending;      // try again next frame for the ones still on screen
     }
 

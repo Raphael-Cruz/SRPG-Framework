@@ -354,6 +354,14 @@ public class BattleScenarioDirector : MonoBehaviour
         return null;
     }
 
+    /// <summary>The Manual event with this name (null if none).</summary>
+    public ScenarioEvent FindManual(string eventName)
+    {
+        foreach (ScenarioEvent e in events)
+            if (e != null && e.trigger == ScenarioTriggerType.Manual && e.eventName == eventName) return e;
+        return null;
+    }
+
     public void TriggerEvent(string eventName)
     {
         foreach (ScenarioEvent e in events)
@@ -467,10 +475,21 @@ public class BattleScenarioDirector : MonoBehaviour
             }
         }
 
+        // the camera went to someone else for the talk: back to the unit whose turn it is
+        if (cameraLookedAway)
+        {
+            cameraLookedAway = false;
+            Unit current = TurnManager.Instance != null ? TurnManager.Instance.CurrentUnit : null;
+            if (current != null && current.IsAlive && CameraController.Instance != null)
+                CameraController.Instance.FocusOnUnit(current);
+        }
+
         processing = false;
         SetInputBlocked(false);
         RefreshUI();
     }
+
+    private bool cameraLookedAway;
 
     // ------------------------------------------------------------------
     // UI hiding
@@ -707,6 +726,7 @@ public class BattleScenarioDirector : MonoBehaviour
         }
 
         CameraController.Instance.FocusOnUnit(target, action.cameraInstant);
+        if (TurnManager.Instance == null || target != TurnManager.Instance.CurrentUnit) cameraLookedAway = true;
 
         // Let the coroutine start, then wait for the transition to end.
         yield return null;

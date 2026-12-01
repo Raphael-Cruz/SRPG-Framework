@@ -12,6 +12,8 @@ public class GameDatabase : ScriptableObject
 {
     public List<QuestData> quests = new List<QuestData>();
     public List<UnitData> party = new List<UnitData>();
+    [Tooltip("Everything Ivar can learn (Assets/Data/Memories): rumors, clues...")]
+    public List<MemoryEntry> memories = new List<MemoryEntry>();
 
     static GameDatabase _cached;
 
@@ -25,6 +27,7 @@ public class GameDatabase : ScriptableObject
     }
 
     public static IReadOnlyList<QuestData> Quests => Instance != null ? Instance.quests : (IReadOnlyList<QuestData>)new List<QuestData>();
+    public static IReadOnlyList<MemoryEntry> Memories => Instance != null ? Instance.memories : (IReadOnlyList<MemoryEntry>)new List<MemoryEntry>();
     public static IReadOnlyList<UnitData> Party => Instance != null ? Instance.party : (IReadOnlyList<UnitData>)new List<UnitData>();
 
     public static QuestData Quest(string id)
@@ -43,7 +46,8 @@ public class GameDatabase : ScriptableObject
     /// <summary>Fills the lists from the project folders (Editor only).</summary>
     public void Refresh()
     {
-        bool changed = Fill(quests, "t:QuestData", "Assets/Data/Quests") | Fill(party, "t:UnitData", "Assets/Data/Units/PlayerCharacters");
+        bool changed = Fill(quests, "t:QuestData", "Assets/Data/Quests") | Fill(party, "t:UnitData", "Assets/Data/Units/PlayerCharacters")
+                       | Fill(memories, "t:MemoryEntry", "Assets/Data/Memories");
         if (changed) UnityEditor.EditorUtility.SetDirty(this);
     }
 

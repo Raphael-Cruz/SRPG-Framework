@@ -28,6 +28,8 @@ public static class QuestDeploy
             GameCalendar.AdvanceTime(days, false);
             QuestLog.Deployed = null;
             if (won) foreach (string id in q.battleObjectives) if (!string.IsNullOrEmpty(id)) QuestLog.Complete(q, id);
+            // the party slept away from home: the player wakes up by the bed of the room he left from (the War Room)
+            if (days > 0) RestBed.InCurrentDistrict()?.WakeUpAfterTrip();
             if (days > 0) QuestLog.Notify(HBack.Current, string.Format(TAway.Current, GameCalendar.Label(GameCalendar.Day), days, days == 1 ? "" : "s"));
         };
         if (ExplorationDistrict.Any) { ExplorationDistrict.GoToBattle(q.battleScene, done); return true; }

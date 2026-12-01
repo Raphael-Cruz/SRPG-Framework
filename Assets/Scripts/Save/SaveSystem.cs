@@ -180,6 +180,8 @@ public static class SaveSystem
         PartyStorage.ReplaceAll(d.chest);
         foreach (UnitSave u in d.units) { UnitData data = GameDatabase.Unit(u.unit); if (data != null) UnitProgress.Set(data, u.level, u.exp); }
         PartyEquipment.Import(d.equipment, GameDatabase.Unit);
+        QuestLog.StartFollowUps();
+        PartyJoin.RaiseChanged();   // menu, War Room HUD... list the loaded party
         PlayTime.Seconds = d.playSeconds;
     }
 

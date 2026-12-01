@@ -18,6 +18,12 @@ public class ExplorationDistrict : MonoBehaviour
     [Tooltip("The player starts in this district when the city is loaded (Kirkestrand: on; the other districts: off).")]
     public bool startHere = false;
 
+    [Header("Name shown in the in-game menu (top left)")]
+    [Tooltip("Big line, e.g. KIRKESTRAND / WAR ROOM.")]
+    public LocalizedText locationTitle = new LocalizedText("", "");
+    [Tooltip("Small line under it, e.g. District of Workers.")]
+    public LocalizedText locationSubtitle = new LocalizedText("", "");
+
     [Tooltip("When the player is in ANOTHER district, every object of this scene is switched off (performance), " +
              "except the Keep Active list.")]
     public bool deactivateWhenAway = false;

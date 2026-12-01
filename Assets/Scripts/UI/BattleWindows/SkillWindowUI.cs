@@ -58,10 +58,11 @@ public class SkillWindowUI : MonoBehaviour
         return FindObjectOfType<SkillWindowUI>(true);
     }
 
-    // Skills that can be used right now. Single-target enemy skills only, for now.
+    // Skills that can be used right now: single-target enemy skills, self-buffs, area skills, and healing skills
+    // on a friend (SupportSkills).
     private static bool IsSupported(AbilityData a)
     {
-        return a != null && (a.TargetType == AbilityTargetType.Enemy || a.IsSelfBuff || a.IsArea);
+        return a != null && (a.TargetType == AbilityTargetType.Enemy || a.IsSelfBuff || a.IsArea || SupportSkills.IsHeal(a));
     }
 
     private void Awake()

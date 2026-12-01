@@ -69,6 +69,9 @@ public class QuestCodexUI : MonoBehaviour
     static readonly LocalizedText THintKeys = new LocalizedText("[W/S] Choose   [Z/C] Tabs   [Q] Back", "[W/S] Escolher   [Z/C] Abas   [Q] Voltar");
     static readonly LocalizedText TClose = new LocalizedText("CLOSE", "FECHAR");
     static readonly LocalizedText TDoneTab = new LocalizedText("FINISHED", "ENCERRADAS");
+    static readonly LocalizedText TMemTab = new LocalizedText("MEMORIES", "MEMÓRIAS");
+    static readonly LocalizedText TNoMemories = new LocalizedText("Nothing worth remembering yet.", "Nada digno de lembrar ainda.");
+    static readonly LocalizedText TMemory = new LocalizedText("Memory", "Memória");
     static readonly LocalizedText TDeploy = new LocalizedText("DEPLOY", "PARTIR");
     static readonly LocalizedText TDeployAsk = new LocalizedText(
         "\"{0}\"\nThe party will be away from the city for {1}. Unfinished matters, opportunities and other events may happen while you are gone. This cannot be undone.",
@@ -77,7 +80,7 @@ public class QuestCodexUI : MonoBehaviour
     static readonly LocalizedText TDays = new LocalizedText("{0} days", "{0} dias");
     static readonly LocalizedText TDeployYes = new LocalizedText("Deploy", "Partir");
     static readonly LocalizedText TDeployNo = new LocalizedText("Not now", "Agora não");
-    static readonly LocalizedText THintMenuKeys = new LocalizedText("[W/S] Choose   [1-4] Tabs   [Z/C] Menu   [Q] Back", "[W/S] Escolher   [1-4] Abas   [Z/C] Menu   [Q] Voltar");
+    static readonly LocalizedText THintMenuKeys = new LocalizedText("[W/S] Choose   [1-5] Tabs   [Z/C] Menu   [Q] Back", "[W/S] Escolher   [1-5] Abas   [Z/C] Menu   [Q] Voltar");
     static readonly LocalizedText THintMenuPad = new LocalizedText("[D-Pad] Choose   [LT/RT] Tabs   [LB/RB] Menu   [B] Back", "[D-Pad] Escolher   [LT/RT] Abas   [LB/RB] Menu   [B] Voltar");
 
     static QuestCodexUI _inst;
@@ -94,7 +97,10 @@ public class QuestCodexUI : MonoBehaviour
     GameObject _rowTemplate, _objTemplate, _rewardTemplate, _detail;
     readonly List<GameObject> _rows = new List<GameObject>();
     readonly List<GameObject> _spawned = new List<GameObject>();
-    readonly (string name, LocalizedText text)[] _tabs = { ("All", TAll), ("Main", TMainTab), ("Side", TSideTab), ("Done", TDoneTab) };
+    readonly (string name, LocalizedText text)[] _tabs = { ("All", TAll), ("Main", TMainTab), ("Side", TSideTab), ("Done", TDoneTab), ("Memories", TMemTab) };
+    const int MemoriesTab = 4;
+    List<MemoryEntry> _mems = new List<MemoryEntry>();
+    bool MemTab => _tab == MemoriesTab;
     List<QuestData> _quests = new List<QuestData>();
     int _tab, _selected, _openFrame;
     bool _open, _padHint, _allowDeploy, _menuMode;
@@ -267,6 +273,7 @@ public class QuestCodexUI : MonoBehaviour
                 if (kb.digit2Key.wasPressedThisFrame) to = 1;
                 if (kb.digit3Key.wasPressedThisFrame) to = 2;
                 if (kb.digit4Key.wasPressedThisFrame) to = 3;
+                if (kb.digit5Key.wasPressedThisFrame) to = 4;
             }
             if (to >= 0 && to < _tabs.Length && to != _tab) { SetTab(to); UiSounds.UpDown(); return; }
         }
@@ -325,7 +332,7 @@ public class QuestCodexUI : MonoBehaviour
         _focus = f;
         PaintButtons();
         // the chosen row dims while a button has the focus
-        for (int i = 0; i < _rows.Count; i++) PaintRow(_rows[i], _quests[i], i == _selected, f != Focus.List);
+        for (int i = 0; i < _rows.Count; i++) PaintRowAt(i, i == _selected, f != Focus.List);
     }
 
     QuestData SelectedQuest => _selected >= 0 && _selected < _quests.Count ? _quests[_selected] : null;
@@ -392,12 +399,21 @@ public class QuestCodexUI : MonoBehaviour
     {
         foreach (var r in _rows) if (r != null) { r.SetActive(false); Destroy(r); }
         _rows.Clear();
-        _quests = QuestLog.All().FindAll(InTab);
-        // between two main quests the main line goes on: its interlude ("prepare for the next mission") on top
         _interludeIndex = -1;
-        QuestData interlude = _tab <= 1 ? QuestLog.InterludeOf() : null;
-        if (interlude != null) { _quests.Insert(0, interlude); _interludeIndex = 0; }
-        if (_empty != null) { _empty.gameObject.SetActive(_quests.Count == 0); _empty.text = TEmpty.Current; }
+        if (MemTab)
+        {
+            // what Ivar knows: one row per memory (the quest list holds empty places for them)
+            _mems = IvarMemory.Known();
+            _quests = new List<QuestData>(new QuestData[_mems.Count]);
+        }
+        else
+        {
+            _quests = QuestLog.All().FindAll(InTab);
+            // between two main quests the main line goes on: its interlude ("prepare for the next mission") on top
+            QuestData interlude = _tab <= 1 ? QuestLog.InterludeOf() : null;
+            if (interlude != null) { _quests.Insert(0, interlude); _interludeIndex = 0; }
+        }
+        if (_empty != null) { _empty.gameObject.SetActive(_quests.Count == 0); _empty.text = MemTab ? TNoMemories.Current : TEmpty.Current; }
         if (_detail != null) _detail.SetActive(_quests.Count > 0);
         if (_rowTemplate == null) return;
         for (int i = 0; i < _quests.Count; i++)
@@ -417,6 +433,40 @@ public class QuestCodexUI : MonoBehaviour
 
     int _interludeIndex = -1;
     bool IsInterlude(int i) => i >= 0 && i == _interludeIndex;
+
+    void PaintRowAt(int i, bool selected, bool dim)
+    {
+        if (MemTab) { if (i < _mems.Count) PaintMemoryRow(_rows[i], _mems[i], selected, dim); return; }
+        PaintRow(_rows[i], _quests[i], selected, dim, IsInterlude(i));
+    }
+
+    void PaintMemoryRow(GameObject row, MemoryEntry m, bool selected, bool dim)
+    {
+        var img = row.GetComponent<Image>(); if (img != null) { img.sprite = selected ? rowActive : rowIdle; img.color = selected && dim ? new Color(1f, 1f, 1f, 0.6f) : Color.white; }
+        var diamond = row.transform.Find("Diamond"); if (diamond != null) diamond.gameObject.SetActive(selected);
+        var title = row.transform.Find("Title")?.GetComponent<TMP_Text>();
+        var state = row.transform.Find("State")?.GetComponent<TMP_Text>();
+        if (title != null)
+        {
+            title.text = m.title.Current;
+            title.color = selected ? titleActive : titleIdle;
+            title.alignment = selected ? TextAlignmentOptions.BottomLeft : TextAlignmentOptions.Center;
+            var rt = title.rectTransform;
+            rt.anchorMin = new Vector2(0f, selected ? 0.5f : 0f); rt.anchorMax = new Vector2(1f, 1f);
+            rt.offsetMin = new Vector2(selected ? 96f : 64f, 0f); rt.offsetMax = new Vector2(-64f, selected ? -14f : 0f);
+        }
+        if (state != null) { state.gameObject.SetActive(selected); state.text = MemoryEntry.KindNames[(int)m.kind].Current; state.color = stateColor; }
+    }
+
+    void ShowMemory(MemoryEntry m)
+    {
+        if (_title != null) _title.text = m.title.Current;
+        if (_status != null) _status.text = TMemory.Current + " · " + MemoryEntry.KindNames[(int)m.kind].Current + (string.IsNullOrEmpty(m.source.Current) ? "" : " · " + m.source.Current);
+        if (_description != null) _description.text = m.text.Current;
+        if (_objHeader != null) _objHeader.gameObject.SetActive(false);
+        if (_rewardsHeader != null) _rewardsHeader.gameObject.SetActive(false);
+        Transform rl = Find("Panel/Detail/RewardsLine"); if (rl != null) rl.gameObject.SetActive(false);
+    }
 
     void PaintRow(GameObject row, QuestData q, bool selected, bool dim = false, bool interlude = false)
     {
@@ -439,7 +489,7 @@ public class QuestCodexUI : MonoBehaviour
     void Select(int index)
     {
         _selected = index;
-        for (int i = 0; i < _rows.Count; i++) PaintRow(_rows[i], _quests[i], i == index, _focus != Focus.List, IsInterlude(i));
+        for (int i = 0; i < _rows.Count; i++) PaintRowAt(i, i == index, _focus != Focus.List);
         if (_focus == Focus.Deploy && !CanDeploySelected) _focus = Focus.List;
         PaintButtons();
         foreach (var g in _spawned) if (g != null) { g.SetActive(false); Destroy(g); }
@@ -447,6 +497,7 @@ public class QuestCodexUI : MonoBehaviour
         if (index < 0 || index >= _quests.Count) return;
         QuestData q = _quests[index];
         KeepVisible(index);
+        if (MemTab) { if (index < _mems.Count) ShowMemory(_mems[index]); return; }
         if (IsInterlude(index)) { ShowInterlude(q); return; }
 
         if (_title != null) _title.text = q.title.Current;

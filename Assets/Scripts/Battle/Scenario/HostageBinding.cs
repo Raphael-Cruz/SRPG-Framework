@@ -91,6 +91,20 @@ public class HostageBinding : MonoBehaviour
             PlayCaptive(0.1f);
     }
 
+    /// <summary>The hostage is gone (never freed, and nowhere to be found after the battle): only the ropes stay,
+    /// lying at the foot of the post.</summary>
+    public void Vanish()
+    {
+        if (_vanished) return;
+        _vanished = true;
+        bool ropeDown = _freed;
+        _freed = true;
+        if (rope != null && !ropeDown) StartCoroutine(DropRope(true));
+        if (_unit != null) _unit.gameObject.SetActive(false);
+    }
+
+    bool _vanished;
+
     void Drop(bool instant)
     {
         _freed = true;

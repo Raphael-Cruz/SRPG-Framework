@@ -68,9 +68,9 @@ namespace InGameMenu.UI
             if (_open && manager != null) ApplyUsableTabs();                // (the menu manager's own Start switches every tab on)
             if (_open && Time.frameCount != _openFrame && (_popup == null || !_popup.IsOpen))
             {
-                // LB / RB (keys Z / C): the menu's tabs
-                bool prev = (kb != null && kb.zKey.wasPressedThisFrame) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
-                bool next = (kb != null && kb.cKey.wasPressedThisFrame) || (pad != null && pad.rightShoulder.wasPressedThisFrame);
+                // LB / RB (keys 1 / 2, or Z / C): the menu's tabs
+                bool prev = (kb != null && (kb.digit1Key.wasPressedThisFrame || kb.zKey.wasPressedThisFrame)) || (pad != null && pad.leftShoulder.wasPressedThisFrame);
+                bool next = (kb != null && (kb.digit2Key.wasPressedThisFrame || kb.cKey.wasPressedThisFrame)) || (pad != null && pad.rightShoulder.wasPressedThisFrame);
                 if (prev || next) { SwitchTab(next ? 1 : -1); return; }
             }
             bool toggle = (kb != null && ((openKey != Key.None && kb[openKey].wasPressedThisFrame) ||
@@ -278,6 +278,9 @@ namespace InGameMenu.UI
                 if (tab >= 0) manager.SelectTab(tab);
             }
             _openFrame = Time.frameCount;
+            RefreshHeader();
+            PlayerWallet.OnChanged -= OnGold; PlayerWallet.OnChanged += OnGold;
+            PartyJoin.Changed -= OnPartyChanged; PartyJoin.Changed += OnPartyChanged;
             RefreshSquad();
             SelectSquad(0);                       // the menu opens on the first character
             _area = Area.Squad;
@@ -297,6 +300,8 @@ namespace InGameMenu.UI
             if (!_open) return;
             _open = false;
             PartyInventory.Changed -= RefreshInventory;
+            PlayerWallet.OnChanged -= OnGold;
+            PartyJoin.Changed -= OnPartyChanged;
             if (characterPanel != null) characterPanel.SlotClicked -= OnSlotClick;
             if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= OnCancel;
             ClosePopup();
@@ -308,11 +313,61 @@ namespace InGameMenu.UI
 
         void OnDisable() { if (_open) Close(); }
 
+        // ------------------------------------------------------------------ header: where we are, the party's gold
+
+        [Header("Header")]
+        [Tooltip("Big location line (TopBar/LocationLabel). Empty = found by that name.")]
+        public TMPro.TMP_Text locationTitle;
+        [Tooltip("Small location line under it. Empty = the first text inside the location label.")]
+        public TMPro.TMP_Text locationSubtitle;
+        [Tooltip("The party's gold (TopBar/GoldLabel/Amount). Empty = found by that name.")]
+        public TMPro.TMP_Text goldText;
+
+        static readonly LocalizedText GoldWord = new LocalizedText("GOLD", "OURO");
+
+        void FindHeader()
+        {
+            if (menuRoot == null) return;
+            if (locationTitle == null) locationTitle = menuRoot.transform.Find("TopBar/LocationLabel")?.GetComponent<TMPro.TMP_Text>();
+            if (locationSubtitle == null && locationTitle != null)
+                foreach (var t in locationTitle.GetComponentsInChildren<TMPro.TMP_Text>(true)) if (t != locationTitle) { locationSubtitle = t; break; }
+            if (goldText == null) goldText = menuRoot.transform.Find("TopBar/GoldLabel/Amount")?.GetComponent<TMPro.TMP_Text>();
+        }
+
+        // the district the player is in (ExplorationDistrict: Kirkestrand, the Industrial District, the War Room...)
+        void RefreshHeader()
+        {
+            FindHeader();
+            ExplorationDistrict d = ExplorationDistrict.Current;
+            if (d != null)
+            {
+                string title = d.locationTitle.Current ?? "";
+                string sub = d.locationSubtitle.Current ?? "";
+                if (string.IsNullOrEmpty(title)) title = d.gameObject.scene.name.ToUpperInvariant();
+                if (locationTitle != null) locationTitle.text = title;
+                if (locationSubtitle != null) locationSubtitle.text = sub;
+            }
+            var goldTitle = goldText != null ? goldText.transform.parent?.GetComponent<TMPro.TMP_Text>() : null;
+            if (goldTitle != null) goldTitle.text = GoldWord.Current;
+            OnGold(PlayerWallet.Money);
+        }
+
+        void OnGold(int amount) { if (goldText != null) goldText.text = amount.ToString("N0"); }
+
+        void OnPartyChanged() { if (_open) { RefreshSquad(); SelectSquad(Mathf.Clamp(_squadIndex, 0, _rows.Count - 1)); } }
+
         // ------------------------------------------------------------------ squad
 
+        bool _refreshingSquad;
         void RefreshSquad()
         {
-            if (squadContainer == null || squadItemPrefab == null) return;
+            if (squadContainer == null || squadItemPrefab == null || _refreshingSquad) return;
+            _refreshingSquad = true;
+            try { BuildSquad(); } finally { _refreshingSquad = false; }
+        }
+
+        void BuildSquad()
+        {
             squadContainer = RowsParent(squadContainer);
             foreach (var r in _rows) if (r != null) Destroy(r.gameObject);
             _rows.Clear(); _rowUnits.Clear();
@@ -320,10 +375,8 @@ namespace InGameMenu.UI
             foreach (Transform child in squadContainer)
                 if (child.GetComponent<SquadListItemUI>() != null) child.gameObject.SetActive(false);
 
-            // the list set in the inspector, then any playable character who joined the party later (e.g. Mads)
-            var shown = new List<UnitData>(squad);
-            foreach (UnitData u in GameDatabase.Party)
-                if (u != null && u.joinsLater && !shown.Contains(u)) shown.Add(u);
+            // the party (PartyJoin: anyone who joins shows up by itself), in the order of the inspector list when set
+            var shown = PartyJoin.Members(squad);
 
             foreach (UnitData u in shown)
             {

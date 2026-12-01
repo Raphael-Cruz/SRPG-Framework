@@ -27,6 +27,10 @@ public class UnitData : ScriptableObject
              "(BattleManager). Its level then becomes the party's highest. Hidden from the squad menu until then.")]
     public bool joinsLater;
 
+    [Tooltip("Joins Later: it also joins (if it has not yet) as soon as this quest is active or finished - e.g. Mads " +
+             "with the quest that follows his battle, so saves made before the joining rule existed are fixed too.")]
+    public QuestData joinsWithQuest;
+
     [Header("AI")]
     [Tooltip("Personalidade da IA (Enemy e Ally). Se vazio, usa o perfil padrão do AITurnController.")]
     public AIPersonalityProfile AIProfile;

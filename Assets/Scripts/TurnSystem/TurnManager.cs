@@ -59,6 +59,8 @@ public class TurnManager : MonoBehaviour
     private bool advancePending;
 
     public bool DeathInProgress => deathHolds > 0;
+    /// <summary>How many deaths (or things shown after one) the turn is waiting for.</summary>
+    public int DeathHolds => deathHolds;
 
     public void HoldForDeath() { deathHolds++; }
 

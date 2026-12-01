@@ -73,6 +73,49 @@ public static class DeathAftermath
         return _stainRoot;
     }
 
+    /// <summary>
+    /// A body lying across a slope (stairs, a ramp): the death animation lays it flat at the height of the tile it
+    /// stood on, so the part over the higher steps went into them. Tilts the whole body (around its hips) so head and
+    /// feet follow the ground under them, over 'seconds'. Flat ground: nothing changes.
+    /// </summary>
+    public static IEnumerator LayOnSlope(Unit unit, float seconds = 0.35f)
+    {
+        if (unit == null) yield break;
+        Animator an = unit.GetComponentInChildren<Animator>();
+        if (an == null || !an.isHuman) yield break;
+        Transform hips = an.GetBoneTransform(HumanBodyBones.Hips), head = an.GetBoneTransform(HumanBodyBones.Head);
+        Transform lf = an.GetBoneTransform(HumanBodyBones.LeftFoot), rf = an.GetBoneTransform(HumanBodyBones.RightFoot);
+        if (hips == null || head == null || lf == null || rf == null) yield break;
+
+        Vector3 feet = (lf.position + rf.position) * 0.5f, h = head.position, pivot = hips.position;
+        Vector3 axisFlat = h - feet; axisFlat.y = 0f;
+        float run = axisFlat.magnitude;
+        if (run < 0.5f) yield break;                                 // not lying (still standing / kneeling)
+        if (!GroundY(h, out float gHead) || !GroundY(feet, out float gFeet) || !GroundY(pivot, out float gHips)) yield break;
+        float rise = gHead - gFeet;
+        float lift = Mathf.Clamp(gHips - unit.transform.position.y, -1f, 1f) + 0.06f;
+        if (Mathf.Abs(rise) < 0.15f && Mathf.Abs(lift - 0.06f) < 0.1f) yield break;   // flat enough
+
+        float angle = Mathf.Atan2(rise, run) * Mathf.Rad2Deg;
+        Vector3 axis = Vector3.Cross(Vector3.up, axisFlat.normalized);
+        // the axis whose positive turn lifts the head when the ground rises toward it
+        if ((Quaternion.AngleAxis(10f, axis) * (h - pivot)).y < (h - pivot).y) axis = -axis;
+
+        Transform root = unit.transform;
+        Vector3 p0 = root.position; Quaternion r0 = root.rotation;
+        Quaternion turn = Quaternion.AngleAxis(angle, axis);
+        Vector3 p1 = pivot + turn * (p0 - pivot) + Vector3.up * lift;
+        Quaternion r1 = turn * r0;
+        for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.01f, seconds))
+        {
+            if (root == null) yield break;
+            float k = Mathf.SmoothStep(0f, 1f, t);
+            root.SetPositionAndRotation(Vector3.Lerp(p0, p1, k), Quaternion.Slerp(r0, r1, k));
+            yield return null;
+        }
+        if (root != null) root.SetPositionAndRotation(p1, r1);
+    }
+
     /// <summary>The height of the real ground (terrain, or the level's floor meshes) at a point: never the grid
     /// tiles (their colliders float above the ground), the units, or triggers.</summary>
     public static bool GroundY(Vector3 p, out float y)

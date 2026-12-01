@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -24,10 +25,26 @@ public class HostageRescue : MonoBehaviour
     [Tooltip("ON = once freed its SP skills cost nothing for the rest of this battle (a guest healer: no SP to manage).")]
     public bool freeSP = true;
 
+    [Header("Who answers in the freed talk")]
+    [Tooltip("Lines of the Freed Event's dialogue said by this speaker ID are said by whoever freed the hostage " +
+             "(their name and portrait). Empty = the dialogue is played as written.")]
+    public string rescuerSpeakerId = "Ivar";
+    [Tooltip("Dialogues of this battle where the party speaks: the rescuer's name and portrait are taken from there.")]
+    public List<DialogueSequence> portraitSources = new List<DialogueSequence>();
+
     Unit _unit;
     bool _freed, _subscribed;
 
     public bool Freed => _freed;
+
+    /// <summary>This character is a hostage of the battle that was never freed (he does not join after the victory).</summary>
+    public static bool IsUnfreedHostage(UnitData d)
+    {
+        if (d == null) return false;
+        foreach (HostageRescue h in FindObjectsByType<HostageRescue>(FindObjectsSortMode.None))
+            if (h.hostage == d && !h.Freed) return true;
+        return false;
+    }
 
     void Start() { StartCoroutine(Hook()); }
 
@@ -68,7 +85,60 @@ public class HostageRescue : MonoBehaviour
         if (!string.IsNullOrEmpty(freedFlag)) WorldMemory.Set(freedFlag);
         Debug.Log($"[HostageRescue] {h.name} freed by {mover.name}: joins as {joinAs}.");
         var dir = BattleScenarioDirector.WithEvent(freedEvent);
-        if (dir != null) dir.TriggerEvent(freedEvent);
+        if (dir == null) return;
+        ScenarioEvent e = dir.FindManual(freedEvent);
+        if (e == null || e.executed || string.IsNullOrEmpty(rescuerSpeakerId) || mover.Data == null || mover.Data.name == rescuerSpeakerId)
+        { dir.TriggerEvent(freedEvent); return; }
+        e.executed = true;                                   // the written one is replaced by the rescuer's version
+        dir.PlayRuntimeEvent(WithRescuer(e, mover.Data));
+    }
+
+    // a copy of the event whose rescuer lines are said by the unit that freed the hostage
+    ScenarioEvent WithRescuer(ScenarioEvent src, UnitData rescuer)
+    {
+        var copy = new ScenarioEvent { eventName = src.eventName, trigger = ScenarioTriggerType.Manual, actions = new List<ScenarioAction>() };
+        foreach (ScenarioAction a in src.actions)
+        {
+            if (a == null || a.dialogue == null) { copy.actions.Add(a); continue; }
+            ScenarioAction b = Clone(a);
+            DialogueSequence seq = Instantiate(a.dialogue);
+            seq.name = a.dialogue.name + " (" + rescuer.name + ")";
+            seq.firstTimeLines = Swap(a.dialogue.firstTimeLines, rescuer);
+            seq.randomRepeatedLines = Swap(a.dialogue.randomRepeatedLines, rescuer);
+            b.dialogue = seq;
+            copy.actions.Add(b);
+        }
+        return copy;
+    }
+
+    // a shallow copy (same sprites, clips and texts)
+    static T Clone<T>(T o) where T : class =>
+        (T)typeof(object).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(o, null);
+
+    List<DialogueLine> Swap(List<DialogueLine> lines, UnitData rescuer)
+    {
+        var list = new List<DialogueLine>();
+        if (lines == null) return list;
+        string id = rescuer.name;
+        DialogueLine look = null;
+        foreach (DialogueSequence s in portraitSources)
+        {
+            if (s == null || s.firstTimeLines == null) continue;
+            look = s.firstTimeLines.Find(l => l != null && l.speakerID == id);
+            if (look != null) break;
+        }
+        foreach (DialogueLine l in lines)
+        {
+            if (l == null || l.speakerID != rescuerSpeakerId) { list.Add(l); continue; }
+            DialogueLine n = Clone(l);
+            n.speakerID = id;
+            n.speakerName = look != null ? look.speakerName : id;
+            n.localizedSpeakerName = look != null ? look.localizedSpeakerName : n.localizedSpeakerName;
+            n.portrait = look != null ? look.portrait : rescuer.Portrait;
+            n.isPlayer = look != null ? look.isPlayer : false;
+            list.Add(n);
+        }
+        return list;
     }
 
     void OnVictory()
