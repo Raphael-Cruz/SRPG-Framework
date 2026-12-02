@@ -275,10 +275,22 @@ public static class QuestLog
             Message?.Invoke(HNewObjective.Current, o.text.Current);
     }
 
+    /// <summary>A quest WITH rewards (gold / items) was completed and they were given (the QUEST COMPLETE window).</summary>
+    public static event Action<QuestData> Rewarded;
+
+    public static bool HasRewards(QuestData q)
+    {
+        if (q == null) return false;
+        if (q.rewardGold > 0) return true;
+        if (q.rewardItems != null) foreach (string item in q.rewardItems) if (!string.IsNullOrEmpty(item)) return true;
+        return false;
+    }
+
     static void GiveRewards(QuestData q)
     {
         if (q.rewardGold > 0) PlayerWallet.Add(q.rewardGold);
         if (q.rewardItems != null) foreach (string item in q.rewardItems) if (!string.IsNullOrEmpty(item)) PartyInventory.Add(item);
+        if (HasRewards(q)) Rewarded?.Invoke(q);
     }
 
     /// <summary>Objectives of the current stage, with done / not done (for menus).</summary>
@@ -318,5 +330,5 @@ public static class QuestLog
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { _quests.Clear(); _known.Clear(); Changed = null; Message = null; Deployed = null; }
+    static void ResetStatics() { _quests.Clear(); _known.Clear(); Changed = null; Message = null; Rewarded = null; Deployed = null; }
 }

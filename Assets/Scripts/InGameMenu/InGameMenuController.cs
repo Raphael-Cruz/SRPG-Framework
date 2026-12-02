@@ -87,6 +87,7 @@ namespace InGameMenu.UI
                 if (confirm && Time.frameCount != _popupFrame) _popup.Confirm();
                 return;
             }
+            if (_trading) { if (Time.frameCount != _tradeFrame) TradeInput(d, confirm); return; }
             if (d != Vector2Int.zero) Move(d);
             if (confirm) Confirm();
         }
@@ -249,12 +250,38 @@ namespace InGameMenu.UI
                     _focusGlow.color = focusGlowColor;
                 }
             }
-            if (inventoryGrid != null && inventoryGrid.tooltip != null)
+            if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();   // the details field shows the item now
+            ShowDetails();
+        }
+
+        // ------------------------------------------------------------------ the description field (ItemDetailsUI)
+
+        [Header("Item details (description field in the inventory frame)")]
+        [Tooltip("The description field. Empty = found under the menu.")]
+        public ItemDetailsUI itemDetails;
+
+        TextAsset Db => Selected != null && Selected.ItemDatabaseFile != null ? Selected.ItemDatabaseFile : itemDatabase;
+
+        // the item under the selector: a bag cell, or a worn slot of the character panel
+        void ShowDetails()
+        {
+            if (itemDetails == null || _trading) return;
+            if (_area == Area.Inventory && inventoryGrid != null && _invIndex < inventoryGrid.Slots.Count)
             {
-                InventoryStack st = _area == Area.Inventory && _invIndex < inventoryGrid.Slots.Count ? inventoryGrid.Slots[_invIndex].Stack : null;
-                if (st != null && st.item != null) inventoryGrid.tooltip.Show(st.item, target);
-                else inventoryGrid.tooltip.Hide();
+                InventoryStack st = inventoryGrid.Slots[_invIndex].Stack;
+                DbItem it = st != null && st.item != null ? ItemDatabase.Find(Db, st.item.itemId) : null;
+                if (it != null) { itemDetails.Show(it); return; }
             }
+            else if (_area == Area.Character && Selected != null)
+            {
+                var cols = CharacterColumns();
+                if (_charCol < cols.Count && _charRow < cols[_charCol].Count)
+                {
+                    DbItem worn = PartyEquipment.Get(Selected, cols[_charCol][_charRow]);
+                    if (worn != null) { itemDetails.Show(worn, true); return; }
+                }
+            }
+            itemDetails.Clear();
         }
 
         public void Open()
@@ -267,6 +294,8 @@ namespace InGameMenu.UI
             menuRoot.SetActive(true);
             if (inventoryGrid == null) inventoryGrid = menuRoot.GetComponentInChildren<InventoryGridUI>(true);
             if (characterPanel == null) characterPanel = menuRoot.GetComponentInChildren<CharacterPanelUI>(true);
+            if (itemDetails == null) itemDetails = menuRoot.GetComponentInChildren<ItemDetailsUI>(true);
+            _trading = false;
             UIFocus.Push(this);
             if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= OnCancel; InputManager.Instance.CancelPressed += OnCancel; }
 
@@ -305,6 +334,7 @@ namespace InGameMenu.UI
             if (characterPanel != null) characterPanel.SlotClicked -= OnSlotClick;
             if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= OnCancel;
             ClosePopup();
+            if (_trading) EndTrade();
             if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
             if (_focusGlow != null) { _focusGlow.transform.SetParent(transform, false); _focusGlow.enabled = false; }
             if (menuRoot != null) menuRoot.SetActive(false);
@@ -467,6 +497,7 @@ namespace InGameMenu.UI
         void SelectSquad(int i)
         {
             if (i < 0 || i >= _rows.Count) return;
+            if (_trading) { if (_tradeIndex == i) DoTrade(); else { _tradeIndex = i; PaintTrade(); } return; }
             _squadIndex = i;
             for (int k = 0; k < _rows.Count; k++) _rows[k].SetSelected(k == i);
             if (characterPanel != null) characterPanel.Display(_rowUnits[i]);
@@ -492,6 +523,20 @@ namespace InGameMenu.UI
         static readonly LocalizedText ReplacesWord = new LocalizedText("Takes off", "Tira");
         static readonly LocalizedText DamageWord = new LocalizedText("Damage", "Dano");
         static readonly LocalizedText ReachWord = new LocalizedText("Reach", "Alcance");
+        static readonly LocalizedText TradeWord = new LocalizedText("Trade", "Trocar");
+        static readonly LocalizedText StoreWord = new LocalizedText("Store", "Guardar");
+        static readonly LocalizedText HintEquip = new LocalizedText("Wear it now", "Usar agora");
+        static readonly LocalizedText HintTrade = new LocalizedText("Give it to another character", "Dar a outro personagem");
+        static readonly LocalizedText HintStore = new LocalizedText("Send it to the War Room chest", "Enviar ao baú do War Room");
+        static readonly LocalizedText HintUnequip = new LocalizedText("Back to {0}'s bag", "Volta para a bolsa de {0}");
+        static readonly LocalizedText TradeTo = new LocalizedText("Give it to: {0}", "Dar para: {0}");
+        static readonly LocalizedText TradeHow = new LocalizedText("W/S choose who, E give, Q cancel", "W/S escolher, E dar, Q cancelar");
+        static readonly LocalizedText TradeSelf = new LocalizedText("(choose another character)", "(escolha outro personagem)");
+        static readonly LocalizedText Traded = new LocalizedText("{0} given to {1}.", "{0} entregue a {1}.");
+        static readonly LocalizedText TradeFull = new LocalizedText("{0}'s bag is full.", "A bolsa de {0} está cheia.");
+        static readonly LocalizedText Stored = new LocalizedText("{0} sent to the War Room chest.", "{0} enviado ao baú do War Room.");
+        static readonly LocalizedText EquippedMsg = new LocalizedText("{0} equipped.", "{0} equipado.");
+        static readonly LocalizedText UnequippedMsg = new LocalizedText("{0} back in the bag.", "{0} de volta na bolsa.");
 
         ItemActionPopup _popup;
         int _popupFrame;
@@ -572,6 +617,7 @@ namespace InGameMenu.UI
         {
             if (QuestCodexUI.IsOpen || QuestCodexUI.JustClosed) return;       // Back belongs to the codex
             if (_popup != null && _popup.IsOpen) { ClosePopup(); return; }   // Cancel closes the popup first
+            if (_trading) { UiSounds.Cancel(); EndTrade(); return; }
             Close();
         }
 
@@ -582,71 +628,149 @@ namespace InGameMenu.UI
         }
         bool PartyEquipmentPreviewOn;
 
-        // E / click on an inventory item: Equip (with a preview of the stats) / Cancel
+        // E / click on an inventory item: Equip (with a preview of the stats) / Trade / Store / Cancel
         void OnInventoryClick(InventoryStack stack)
         {
             if (stack == null || stack.item == null || Selected == null) return;
-            TextAsset db = Selected.ItemDatabaseFile != null ? Selected.ItemDatabaseFile : itemDatabase;
-            DbItem item = ItemDatabase.Find(db, stack.item.itemId);
+            DbItem item = ItemDatabase.Find(Db, stack.item.itemId);
             if (item == null) return;
             RectTransform anchor = CellRect(stack);
             UnitData unit = Selected;
+            var notes = new List<string>();
+            var options = new List<ItemActionPopup.Option>();
 
             if (PartyEquipment.TryGetSlot(item, out _))
             {
                 // the note: what comes off, and how the weapon changes
-                var notes = new List<string>();
-                foreach (DbItem off in PartyEquipment.WouldRemove(unit, item.name)) notes.Add(ReplacesWord.Current + " " + off.name);
+                foreach (DbItem off in PartyEquipment.WouldRemove(unit, item.name)) notes.Add(ReplacesWord.Current + " " + off.DisplayName);
                 int dMin0 = unit.WeaponDamageMin, dMax0 = unit.WeaponDamageMax, rMin0 = unit.MinAttackRange, rMax0 = unit.MaxAttackRange;
-
                 var before = CharacterPanelUI.Stats.Of(unit);
                 PartyEquipment.PreviewEquip(unit, item.name); PartyEquipmentPreviewOn = true;
                 if (characterPanel != null) characterPanel.DisplayCompare(unit, before);
                 if (unit.WeaponDamageMin != dMin0 || unit.WeaponDamageMax != dMax0)
-                    notes.Add(DamageWord.Current + " " + dMin0 + "~" + dMax0 + " \u2192 " + unit.WeaponDamageMin + "~" + unit.WeaponDamageMax);
+                    notes.Add(DamageWord.Current + " " + dMin0 + "~" + dMax0 + " → " + unit.WeaponDamageMin + "~" + unit.WeaponDamageMax);
                 if (unit.MinAttackRange != rMin0 || unit.MaxAttackRange != rMax0)
-                    notes.Add(ReachWord.Current + " " + Reach(rMin0, rMax0) + " \u2192 " + Reach(unit.MinAttackRange, unit.MaxAttackRange));
+                    notes.Add(ReachWord.Current + " " + Reach(rMin0, rMax0) + " → " + Reach(unit.MinAttackRange, unit.MaxAttackRange));
+                options.Add(new ItemActionPopup.Option { label = EquipWord.Current, hint = HintEquip.Current, enabled = true, action = () =>
+                    {
+                        EndEquipPreview();
+                        if (PartyEquipment.Equip(unit, item.name)) { RefreshAfterEquip(); if (itemDetails != null) itemDetails.Message(string.Format(EquippedMsg.Current, item.DisplayName)); }
+                    } });
+            }
+            else if (item.IsUsable) notes.Add(BattleOnly.Current);
 
-                OpenPopup(anchor, string.Join("\n", notes), new List<ItemActionPopup.Option>
-                {
-                    new ItemActionPopup.Option { label = EquipWord.Current, enabled = true, action = () =>
-                        { PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false; if (PartyEquipment.Equip(unit, item.name)) RefreshAfterEquip(); } },
-                    new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup },
-                });
-            }
-            else if (item.IsUsable)
-            {
-                OpenPopup(anchor, BattleOnly.Current, new List<ItemActionPopup.Option>
-                {
-                    new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup },
-                });
-            }
+            options.Add(new ItemActionPopup.Option { label = TradeWord.Current, hint = HintTrade.Current, enabled = _rows.Count > 1, action = () => { EndEquipPreview(); StartTrade(item, unit); } });
+            options.Add(new ItemActionPopup.Option { label = StoreWord.Current, hint = HintStore.Current, enabled = true, action = () => { EndEquipPreview(); Store(item, unit); } });
+            options.Add(new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup });
+            OpenPopup(anchor, item.DisplayName, string.Join("\n", notes), options);
         }
 
-        // E / click on a slot of the character: Unequip (with a preview) / Cancel
+        void EndEquipPreview()
+        {
+            if (!PartyEquipmentPreviewOn) return;
+            PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false;
+            if (characterPanel != null && Selected != null) characterPanel.Display(Selected);
+        }
+
+        // E / click on a slot of the character: Unequip / Cancel (the item stays in its slot until Unequip is chosen)
         void OnSlotClick(EquipSlot slot)
         {
             UnitData unit = Selected;
-            if (unit == null || PartyEquipment.Get(unit, slot) == null) return;
+            DbItem worn = unit != null ? PartyEquipment.Get(unit, slot) : null;
+            if (worn == null) return;
             RectTransform anchor = characterPanel != null && characterPanel.SlotRects.TryGetValue(slot, out RectTransform r) ? r : null;
-            var before = CharacterPanelUI.Stats.Of(unit);
-            PartyEquipment.PreviewUnequip(unit, slot); PartyEquipmentPreviewOn = true;
-            if (characterPanel != null) characterPanel.DisplayCompare(unit, before);
-            OpenPopup(anchor, "", new List<ItemActionPopup.Option>
+            OpenPopup(anchor, worn.DisplayName, "", new List<ItemActionPopup.Option>
             {
-                new ItemActionPopup.Option { label = UnequipWord.Current, enabled = true, action = () =>
-                    { PartyEquipment.EndPreview(); PartyEquipmentPreviewOn = false;
-                      if (PartyEquipment.Unequip(unit, slot)) RefreshAfterEquip();
-                      else { if (characterPanel != null) characterPanel.Display(unit); OpenPopup(anchor, BagFull.Current, new List<ItemActionPopup.Option> { new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup } }); } } },
+                new ItemActionPopup.Option { label = UnequipWord.Current, hint = string.Format(HintUnequip.Current, unit.UnitName), enabled = true, action = () =>
+                    {
+                        if (PartyEquipment.Unequip(unit, slot)) { RefreshAfterEquip(); if (itemDetails != null) itemDetails.Message(string.Format(UnequippedMsg.Current, worn.DisplayName)); }
+                        else { UiSounds.Cancel(); if (itemDetails != null) itemDetails.Message(BagFull.Current, false); }
+                    } },
                 new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup },
             });
         }
 
-        void OpenPopup(RectTransform anchor, string note, List<ItemActionPopup.Option> options)
+        // ------------------------------------------------------------------ store: the item goes to the War Room chest
+
+        void Store(DbItem item, UnitData from)
+        {
+            string owner = PartyInventory.Key(from);
+            int n = PartyStorage.Deposit(owner, item.name, PartyInventory.Count(owner, item.name));
+            if (n > 0) { if (itemDetails != null) itemDetails.Message(string.Format(Stored.Current, (n > 1 ? n + "x " : "") + item.DisplayName)); }
+            else UiSounds.Cancel();
+            ClampInventoryFocus();
+        }
+
+        // ------------------------------------------------------------------ trade: the selector goes to the squad list
+
+        bool _trading;
+        int _tradeIndex, _tradeFrame;
+        DbItem _tradeItem;
+        UnitData _tradeFrom;
+
+        void StartTrade(DbItem item, UnitData from)
+        {
+            if (_rows.Count < 2) return;
+            _trading = true; _tradeItem = item; _tradeFrom = from; _tradeFrame = Time.frameCount;
+            _tradeIndex = (_squadIndex + 1) % _rows.Count;
+            if (_focusGlow != null) _focusGlow.enabled = false;
+            PaintTrade();
+        }
+
+        void PaintTrade()
+        {
+            for (int k = 0; k < _rows.Count; k++) _rows[k].SetSelected(k == _tradeIndex);
+            UnitData to = _tradeIndex < _rowUnits.Count ? _rowUnits[_tradeIndex] : null;
+            string who = to == null ? "" : to == _tradeFrom ? TradeSelf.Current : to.UnitName;
+            if (itemDetails != null) { itemDetails.Show(_tradeItem, false, string.Format(TradeTo.Current, who)); itemDetails.Prompt(TradeHow.Current); }
+        }
+
+        void TradeInput(Vector2Int d, bool confirm)
+        {
+            if (d.y != 0)
+            {
+                int to = Mathf.Clamp(_tradeIndex - d.y, 0, _rows.Count - 1);
+                if (to != _tradeIndex) { _tradeIndex = to; UiSounds.UpDown(); PaintTrade(); }
+            }
+            if (confirm) DoTrade();
+        }
+
+        void DoTrade()
+        {
+            UnitData to = _tradeIndex < _rowUnits.Count ? _rowUnits[_tradeIndex] : null;
+            if (to == null || to == _tradeFrom) { UiSounds.Cancel(); return; }
+            string from = PartyInventory.Key(_tradeFrom), dest = PartyInventory.Key(to);
+            int n = Mathf.Min(PartyInventory.Count(from, _tradeItem.name), PartyInventory.RoomFor(dest, _tradeItem.name));
+            if (n <= 0) { UiSounds.Cancel(); if (itemDetails != null) itemDetails.Message(string.Format(TradeFull.Current, to.UnitName), false); return; }
+            DbItem item = _tradeItem;
+            _trading = false;   // the bag change below refreshes the menu: no trade view any more
+            PartyInventory.Remove(from, item.name, n);
+            PartyInventory.TryAdd(dest, item.name, n);
+            UiSounds.Confirm();
+            EndTrade();
+            if (itemDetails != null) itemDetails.Message(string.Format(Traded.Current, (n > 1 ? n + "x " : "") + item.DisplayName, to.UnitName));
+        }
+
+        void EndTrade()
+        {
+            _trading = false; _tradeItem = null;
+            if (itemDetails != null) itemDetails.Prompt("");
+            for (int k = 0; k < _rows.Count; k++) _rows[k].SetSelected(k == _squadIndex);
+            ClampInventoryFocus();
+        }
+
+        void ClampInventoryFocus()
+        {
+            int count = inventoryGrid != null ? inventoryGrid.Slots.Count : 0;
+            _invIndex = Mathf.Clamp(_invIndex, 0, Mathf.Max(0, count - 1));
+            UpdateFocusVisual();
+        }
+
+        void OpenPopup(RectTransform anchor, string title, string note, List<ItemActionPopup.Option> options)
         {
             _popupFrame = Time.frameCount;                       // the E that opened it does not also confirm
             if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
-            Popup().Open(anchor, note, options);
+            Popup().Open(anchor, title, note, options);
         }
 
         static string Reach(int a, int b) => a == b ? a.ToString() : a + "~" + b;
@@ -670,6 +794,7 @@ namespace InGameMenu.UI
                 row.SetSelected(true);
             }
             if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
+            ShowDetails();
         }
 
         // ------------------------------------------------------------------ inventory
@@ -697,8 +822,8 @@ namespace InGameMenu.UI
             var item = ScriptableObject.CreateInstance<ItemData>();
             item.name = itemName;
             item.itemId = itemName;
-            item.displayName = db != null ? db.name : itemName;
-            item.description = db != null ? db.description : "";
+            item.displayName = db != null ? db.DisplayName : itemName;
+            item.description = db != null ? db.DisplayDescription : "";
             item.icon = db != null ? ItemIcons.Get(db, defaultItemIcon) : defaultItemIcon;
             item.category = ItemCategory.Material;
             if (PartyEquipment.TryGetSlot(db, out EquipSlot es))

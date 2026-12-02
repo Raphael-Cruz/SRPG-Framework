@@ -23,7 +23,9 @@ public enum ScenarioActionType
     FocusCamera,        // moves the camera to a unit and waits until it arrives
     PlaySFX,            // plays a sound effect once
     ShowBattleStart,    // the "TO ARMS!" battle start banner (BattleStartBanner)
-    ShowTip             // full-screen tip / tutorial (TipsUI), waits until the player closes it
+    ShowTip,            // full-screen tip / tutorial (TipsUI), waits until the player closes it
+    FocusPosition,      // moves the battle camera to look at a place (a Transform) and waits until it arrives
+    CameraShot          // a fixed camera at a Transform (its position + rotation): stays until the next camera action / the event ends
 }
 
 /// <summary>OnUnitDeath: which kind of fall fires the event.</summary>
@@ -97,6 +99,15 @@ public class ScenarioAction
     public UnitData cameraTarget;
     [Tooltip("Jump straight to the unit instead of a smooth move.")]
     public bool cameraInstant = false;
+
+    // FocusPosition / CameraShot
+    [Tooltip("FocusPosition: the place the battle camera looks at. CameraShot: where the camera stands and how it is turned " +
+             "(use an empty object; its blue arrow is where the camera looks).")]
+    public Transform cameraPoint;
+    [Tooltip("CameraShot: field of view.")]
+    [Range(15f, 80f)] public float shotFieldOfView = 50f;
+    [Tooltip("CameraShot: seconds the camera glides from where it was into the shot (0 = a cut).")]
+    public float shotBlend = 0.8f;
 }
 
 [Serializable]

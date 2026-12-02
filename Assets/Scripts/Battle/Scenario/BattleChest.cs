@@ -15,7 +15,7 @@ public class BattleChest : MonoBehaviour
 {
     [Header("Contents")]
     [Tooltip("Item names, exactly as in the item database.")]
-    public List<string> items = new List<string> { "Staff" };
+    public List<string> items = new List<string> { "Riveted Wood Staff" };
     [Min(0)] public int gold = 350;
     [Tooltip("Icon of the gold in the treasure window (Art/ShopUI/CoinIcon).")]
     public Sprite goldIcon;
@@ -173,7 +173,7 @@ public class BattleChest : MonoBehaviour
             bool got = PartyInventory.TryAdd(bag, item);
             if (!got) overflow.Add(item);
             DbItem db = ItemDatabase.Find(ItemDatabase.Fallback ?? opener.Data?.ItemDatabaseFile, item);
-            rows.Add(new LootWindowUI.Row { icon = db != null ? ItemIcons.Get(db) : null, name = db != null ? db.name : item,
+            rows.Add(new LootWindowUI.Row { icon = db != null ? ItemIcons.Get(db) : null, name = db != null ? db.DisplayName : item,
                                             note = got ? string.Format(ToBag.Current, who) : BagFullNote.Current });
         }
 

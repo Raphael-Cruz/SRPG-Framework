@@ -10,7 +10,47 @@ public class DbItem
 {
     public string name;
     public string description;
+    [Tooltip("Portuguese name (empty = the English name).")]
+    public string namePT;
+    [Tooltip("Portuguese description (empty = the English one).")]
+    public string descriptionPT;
+    [Tooltip("The item's name before it was renamed: saves, shops and scenes that still use it find this item.")]
+    public string formerName;
     public int price;
+
+    [Tooltip("Material tier 1-5: 1 Scrap & Survival, 2 Military Standard, 3 Advanced Metallurgy, 4 Alchemy & Steam, 5 Abyssal Relic (0 = none).")]
+    public int tier;
+    [Tooltip("Material it is made of (e.g. Carbon Steel).")]
+    public string material;
+    public string materialPT;
+    [Tooltip("Manufacturing axis: Forge, Alchemical or Biological.")]
+    public string axis;
+    [Tooltip("The tier family (e.g. Longsword): the forge reforges an item into the same family's next tier. Empty = cannot be reforged.")]
+    public string family;
+
+    // ---- a piece the forge worked on: its key is "<base name>|<upgrade id>" (see ItemDatabase.Find / ForgeCatalog)
+    [NonSerialized] public DbItem baseItem;          // the database item it was made from (null = a plain database item)
+    [NonSerialized] public string upgradeId;         // the workshop upgrade installed (null = none)
+    [NonSerialized] string _shownEN, _shownPT;
+
+    /// <summary>The database item this piece was made from (itself for a plain item).</summary>
+    public DbItem Base => baseItem ?? this;
+
+    /// <summary>The name in the current language (the key stays <see cref="name"/>).</summary>
+    public string DisplayName
+    {
+        get
+        {
+            bool pt = LocalizationManager.CurrentLanguage == GameLanguage.Portuguese;
+            if (_shownEN != null) return pt && !string.IsNullOrEmpty(_shownPT) ? _shownPT : _shownEN;
+            return pt && !string.IsNullOrEmpty(namePT) ? namePT : name;
+        }
+    }
+    /// <summary>The description in the current language.</summary>
+    public string DisplayDescription => LocalizationManager.CurrentLanguage == GameLanguage.Portuguese && !string.IsNullOrEmpty(descriptionPT) ? descriptionPT : description;
+
+    /// <summary>Sets the name shown for a forged piece (its key is not readable).</summary>
+    public void SetShownName(string en, string pt) { _shownEN = en; _shownPT = pt; }
     [Tooltip("Classes of our game this item is restricted to (empty = any class).")]
     public string[] @class;        // JSON key: "class"
 
@@ -96,7 +136,16 @@ public static class ItemDatabase
     {
         if (string.IsNullOrEmpty(itemName)) return null;
         Load(source);
-        _byName.TryGetValue(itemName.Trim().ToLowerInvariant(), out DbItem item);
+        string key = itemName.Trim().ToLowerInvariant();
+        if (_byName.TryGetValue(key, out DbItem item)) return item;
+        // a piece the forge worked on: "<base name>|<upgrade id>" - made once from the base item and remembered
+        int bar = itemName.IndexOf('|');
+        if (bar > 0)
+        {
+            DbItem b = Find(source, itemName.Substring(0, bar));
+            item = b != null ? ForgeCatalog.MakeUpgraded(b, itemName.Substring(bar + 1).Trim()) : null;
+            if (item != null) _byName[key] = item;
+        }
         return item;
     }
 
@@ -135,6 +184,13 @@ public static class ItemDatabase
             if (i == null || string.IsNullOrEmpty(i.name)) continue;
             string key = i.name.Trim().ToLowerInvariant();
             if (!_byName.ContainsKey(key)) _byName.Add(key, i);   // on a repeated name the first one wins
+        }
+        // renamed items are still found by their old name (saves, scenes, shops made before the rename)
+        foreach (DbItem i in _items)
+        {
+            if (i == null || string.IsNullOrEmpty(i.formerName)) continue;
+            string key = i.formerName.Trim().ToLowerInvariant();
+            if (!_byName.ContainsKey(key)) _byName.Add(key, i);
         }
     }
 }

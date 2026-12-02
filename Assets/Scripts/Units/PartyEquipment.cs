@@ -86,7 +86,7 @@ public static class PartyEquipment
             UnitData u = find(s.unit);
             if (u == null) continue;
             if (!_worn.TryGetValue(u, out var worn)) _worn[u] = worn = new Dictionary<EquipSlot, string>();
-            if (!string.IsNullOrEmpty(s.slot) && Enum.TryParse(s.slot, out EquipSlot slot)) worn[slot] = s.item;
+            if (!string.IsNullOrEmpty(s.slot) && Enum.TryParse(s.slot, out EquipSlot slot)) worn[slot] = ItemDatabase.Find(Db(u), s.item)?.name ?? s.item;
         }
         foreach (var u in _worn.Keys) Changed?.Invoke(u);
     }
@@ -137,6 +137,15 @@ public static class PartyEquipment
         foreach (string off in Put(unit, Of(unit), item)) PartyInventory.ForceAdd(bag, off);   // what comes off goes back to their bag
         Changed?.Invoke(unit);
         return true;
+    }
+
+    /// <summary>Swaps the item worn in a slot for another key (the forge reforged / upgraded it). No bag is touched.</summary>
+    public static void ReplaceWorn(UnitData unit, EquipSlot slot, string newItem)
+    {
+        if (unit == null || string.IsNullOrEmpty(newItem)) return;
+        EndPreview();
+        Of(unit)[slot] = newItem;
+        Changed?.Invoke(unit);
     }
 
     /// <summary>Takes the item off (it goes back to the character's bag; false if the bag is full).</summary>

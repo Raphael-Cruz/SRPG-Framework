@@ -14,6 +14,7 @@ public class ShopEntry
     public int priceOverride = -1;
     [Tooltip("How many can be bought. -1 = unlimited.")] public int stock = -1;
     [Tooltip("Optional picture of the item (the database has none).")] public Sprite icon;
+    [Tooltip("Listed only after this quest is completed (empty = always).")] public QuestData availableAfterQuest;
 }
 
 /// <summary>
@@ -33,6 +34,19 @@ public class ShopData : ScriptableObject
     public Sprite defaultIcon;
 
     public List<ShopEntry> entries = new List<ShopEntry>();
+
+    [Header("Forge (blacksmiths only)")]
+    [Tooltip("The forge services (reforge / workshop upgrades) open once this quest is completed. Empty = this shop has no forge.")]
+    public QuestData forgeUnlockQuest;
+    [Tooltip("The highest tier this forge can reforge a piece INTO.")]
+    [Range(1, 5)] public int forgeMaxTier = 2;
+    [Tooltip("Ids of the workshop upgrades this blacksmith knows (ForgeCatalog). Empty = none.")]
+    public List<string> forgeUpgrades = new List<string>();
+    [Tooltip("Multiplies the forge's gold costs (reputation, faction...).")]
+    public float forgePriceModifier = 1f;
+
+    /// <summary>The forge services are open now.</summary>
+    public bool ForgeOpen => forgeUnlockQuest != null && QuestLog.IsCompleted(forgeUnlockQuest);
 
 #if UNITY_EDITOR
     const string DefaultDatabase = "Assets/Data/items.srpg.json";

@@ -65,7 +65,7 @@ public static class PartyStorage
         if (entries != null)
             foreach (var e in entries)
                 if (e != null && !string.IsNullOrEmpty(e.itemName) && e.quantity > 0)
-                    _items.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
+                    _items.Add(new PartyInventory.Entry { itemName = PartyInventory.CurrentName(e.itemName), quantity = e.quantity });
         Changed?.Invoke();
     }
 

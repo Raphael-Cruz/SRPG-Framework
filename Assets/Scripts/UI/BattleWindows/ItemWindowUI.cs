@@ -158,8 +158,8 @@ public class ItemWindowUI : MonoBehaviour
             descriptionIcon.sprite = icon;
             descriptionIcon.enabled = icon != null;
         }
-        if (descriptionName != null) descriptionName.text = item.name;
-        if (descriptionText != null) descriptionText.text = item.description;
+        if (descriptionName != null) descriptionName.text = item.DisplayName;
+        if (descriptionText != null) descriptionText.text = item.DisplayDescription;
     }
 
     // Makes sure the description parts are drawn ABOVE the window's frames/backgrounds, whatever their

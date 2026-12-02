@@ -29,14 +29,14 @@ public static class StartingEquipmentTool
 
     static readonly Setup[] Units =
     {
-        new Setup("Assets/Data/Units/PlayerCharacters/Ivar.asset",   null, 0, "Shortsword", "Shield", "Leather Armor", "Leather Cap"),
-        new Setup("Assets/Data/Units/PlayerCharacters/Ingrid.asset", null, 0, "Shortbow", "Padded Armor", "Traveler's Cloak"),
-        new Setup("Assets/Data/Units/PlayerCharacters/Gunnar.asset", null, 0, "Dagger", "Padded Armor", "Hood"),
+        new Setup("Assets/Data/Units/PlayerCharacters/Ivar.asset",   null, 0, "Pig-Iron Shortsword", "Riveted Wood Shield", "Rawhide Jerkin", "Rawhide Cap"),
+        new Setup("Assets/Data/Units/PlayerCharacters/Ingrid.asset", null, 0, "Riveted Wood Shortbow", "Waxed Canvas Gambeson", "Traveler's Cloak"),
+        new Setup("Assets/Data/Units/PlayerCharacters/Gunnar.asset", null, 0, "Pig-Iron Dagger", "Waxed Canvas Gambeson", "Waxed Canvas Hood"),
         // Mads: a level-10 ally for the first battles only, so he is strong on purpose.
-        new Setup("Assets/Data/Units/PlayerCharacters/Mads.asset",   null, 0, "Woodcutter's Axe", "Chain Shirt", "Iron Helm"),
-        new Setup("Assets/Data/Units/Enemies/Knight-Mace/Knight_Mace1.asset", "Mercenary", 1, "Mace", "Chain Shirt"),
-        new Setup("Assets/Data/Units/Enemies/Knight-Mace/Knight_Mace2.asset", "Mercenary", 1, "Mace", "Chain Shirt"),
-        new Setup("Assets/Data/Units/Enemies/Knight-Mace-Shield/Knight_Mace-n-Shield.asset", "Mercenary", 1, "Mace", "Chain Shirt", "Shield"),
+        new Setup("Assets/Data/Units/PlayerCharacters/Mads.asset",   null, 0, "Woodcutter's Axe", "Pig-Iron Chain Shirt", "Pig-Iron Helm"),
+        new Setup("Assets/Data/Units/Enemies/Knight-Mace/Knight_Mace1.asset", "Mercenary", 1, "Pig-Iron Mace", "Pig-Iron Chain Shirt"),
+        new Setup("Assets/Data/Units/Enemies/Knight-Mace/Knight_Mace2.asset", "Mercenary", 1, "Pig-Iron Mace", "Pig-Iron Chain Shirt"),
+        new Setup("Assets/Data/Units/Enemies/Knight-Mace-Shield/Knight_Mace-n-Shield.asset", "Mercenary", 1, "Pig-Iron Mace", "Pig-Iron Chain Shirt", "Riveted Wood Shield"),
     };
 
     [MenuItem("Tools/Items/Give Starting Equipment + Balance")]

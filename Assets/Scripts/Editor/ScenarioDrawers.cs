@@ -45,6 +45,8 @@ public class ScenarioActionDrawer : PropertyDrawer
             case ScenarioActionType.PlaySFX:           return new[] { "type", "sfx", "sfxVolume", "duckMusic", "duckLevel" };
             case ScenarioActionType.ShowBattleStart:   return new[] { "type", "battleStartHold" };
             case ScenarioActionType.ShowTip:           return new[] { "type", "tip" };
+            case ScenarioActionType.FocusPosition:     return new[] { "type", "cameraPoint", "cameraInstant" };
+            case ScenarioActionType.CameraShot:        return new[] { "type", "cameraPoint", "shotFieldOfView", "shotBlend" };
             default:                                   return new[] { "type", "delaySeconds" };
         }
     }

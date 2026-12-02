@@ -123,7 +123,15 @@ public class ShopUI : MonoBehaviour
 
     // ------------------------------------------------------------------ open / close
 
+    /// <summary>Opens the shop - a blacksmith whose forge is open first asks Buy / Forge / Leave (ForgeUI).</summary>
     public void Open(ShopData shop)
+    {
+        if (shop != null && shop.ForgeOpen && ForgeUI.OfferServices(this, shop)) return;
+        OpenStore(shop);
+    }
+
+    /// <summary>Opens the list of items for sale.</summary>
+    public void OpenStore(ShopData shop)
     {
         Instance = this;
         if (shop == null) { Debug.LogWarning("[ShopUI] Open called without a ShopData.", this); return; }
@@ -233,6 +241,7 @@ public class ShopUI : MonoBehaviour
         foreach (ShopEntry e in _shop.entries)
         {
             if (e == null || string.IsNullOrEmpty(e.itemName)) continue;
+            if (e.availableAfterQuest != null && !QuestLog.IsCompleted(e.availableAfterQuest)) continue;
             DbItem item = ItemDatabase.Find(_shop.itemDatabase, e.itemName);
             if (item == null) { Debug.LogWarning("[ShopUI] '" + e.itemName + "' is not in the item database (shop " + _shop.name + ").", this); continue; }
             GameObject go = Instantiate(slotPrefab, container);
@@ -259,7 +268,7 @@ public class ShopUI : MonoBehaviour
         {
             bool available = r.stockLeft != 0;
             bool afford = PlayerWallet.CanAfford(r.price);
-            SlotAutoBind.Fill(r.view, r.icon, r.item.name, Format(r.price),
+            SlotAutoBind.Fill(r.view, r.icon, r.item.DisplayName, Format(r.price),
                               available && afford, !afford || !available);
             TMP_Text stockText = FindStockText(r.view);   // optional "Stock" text of the slot
             if (stockText != null) stockText.text = r.stockLeft < 0 ? "∞" : r.stockLeft.ToString();
@@ -352,8 +361,8 @@ public class ShopUI : MonoBehaviour
     {
         DbItem item = r.item;
         if (itemIcon != null) { itemIcon.sprite = r.icon; itemIcon.enabled = r.icon != null; }
-        if (itemName != null) itemName.text = item.name;
-        if (itemDescription != null) itemDescription.text = item.description;
+        if (itemName != null) itemName.text = item.DisplayName;
+        if (itemDescription != null) itemDescription.text = item.DisplayDescription;
         if (priceValue != null) priceValue.text = Format(r.price);
         if (coinIcon != null) coinIcon.enabled = true;
         if (priceTMP != null) priceTMP.enabled = true;

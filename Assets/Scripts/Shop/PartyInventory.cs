@@ -237,13 +237,16 @@ public static class PartyInventory
             {
                 if (e == null || string.IsNullOrEmpty(e.itemName) || e.quantity <= 0) continue;
                 if (string.IsNullOrEmpty(e.owner)) loose.Add(e);
-                else _items.Add(new Entry { itemName = e.itemName, quantity = e.quantity, owner = e.owner });
+                else _items.Add(new Entry { itemName = CurrentName(e.itemName), quantity = e.quantity, owner = e.owner });
             }
         foreach (var e in loose) Give(e.itemName, e.quantity);
         Changed?.Invoke();
     }
 
     // ------------------------------------------------------------------ item database
+
+    /// <summary>The item's current database name (an old name of a renamed item becomes the new one).</summary>
+    public static string CurrentName(string itemName) => Lookup(itemName)?.name ?? itemName;
 
     static DbItem Lookup(string itemName)
     {

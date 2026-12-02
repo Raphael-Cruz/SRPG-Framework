@@ -199,8 +199,9 @@ public class StorageChestUI : MonoBehaviour
                 var e = s.items[k];
                 GameObject row = Instantiate(s.template, s.list);
                 row.name = "Row " + k; row.SetActive(true);
-                var icon = row.transform.Find("Icon")?.GetComponent<Image>(); if (icon != null) { var sp = Icon(e.itemName); icon.sprite = sp; icon.enabled = sp != null; }
-                var n = row.transform.Find("Name")?.GetComponent<TMP_Text>(); if (n != null) n.text = e.itemName;
+                DbItem db = ItemDatabase.Fallback != null ? ItemDatabase.Find(ItemDatabase.Fallback, e.itemName) : null;
+                var icon = row.transform.Find("Icon")?.GetComponent<Image>(); if (icon != null) { var sp = db != null ? ItemIcons.Get(db) : null; if (sp == null) sp = Icon(e.itemName); icon.sprite = sp; icon.enabled = sp != null; }
+                var n = row.transform.Find("Name")?.GetComponent<TMP_Text>(); if (n != null) n.text = db != null ? db.DisplayName : e.itemName;
                 var c = row.transform.Find("Count")?.GetComponent<TMP_Text>(); if (c != null) c.text = "x" + e.quantity;
                 int side = i, index = k;
                 var b = row.GetComponent<Button>(); if (b != null) b.onClick.AddListener(() => { _side = side; _sel = index; Move(false); });

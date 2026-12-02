@@ -475,6 +475,7 @@ public class BattleScenarioDirector : MonoBehaviour
             }
         }
 
+        EndShot();
         // the camera went to someone else for the talk: back to the unit whose turn it is
         if (cameraLookedAway)
         {
@@ -490,6 +491,53 @@ public class BattleScenarioDirector : MonoBehaviour
     }
 
     private bool cameraLookedAway;
+
+    // ---- a fixed camera shot (CameraShot): a camera of its own over the battle camera, until the next camera action
+    private Camera shotCamera, shotHidden;
+
+    private IEnumerator StartShot(ScenarioAction action)
+    {
+        if (action.cameraPoint == null) yield break;
+        Camera main = shotHidden != null ? shotHidden : Camera.main;
+        if (shotCamera == null)
+        {
+            var go = new GameObject("Scenario Camera Shot");
+            shotCamera = go.AddComponent<Camera>();
+            if (main != null)
+            {
+                shotCamera.CopyFrom(main);
+                var from = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(main);
+                var to = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(shotCamera);
+                if (from != null && to != null) { to.renderPostProcessing = from.renderPostProcessing; to.antialiasing = from.antialiasing; }
+                shotCamera.transform.SetPositionAndRotation(main.transform.position, main.transform.rotation);
+                main.enabled = false;
+                shotHidden = main;
+            }
+            shotCamera.targetTexture = null;
+            shotCamera.depth = 40f;
+        }
+        Transform cam = shotCamera.transform;
+        Vector3 p0 = cam.position; Quaternion r0 = cam.rotation; float f0 = shotCamera.fieldOfView;
+        float blend = Mathf.Max(0f, action.shotBlend);
+        for (float t = 0f; t < blend; t += Time.deltaTime)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, t / blend);
+            cam.SetPositionAndRotation(Vector3.Lerp(p0, action.cameraPoint.position, k), Quaternion.Slerp(r0, action.cameraPoint.rotation, k));
+            shotCamera.fieldOfView = Mathf.Lerp(f0, action.shotFieldOfView, k);
+            yield return null;
+        }
+        cam.SetPositionAndRotation(action.cameraPoint.position, action.cameraPoint.rotation);
+        shotCamera.fieldOfView = action.shotFieldOfView;
+        cameraLookedAway = true;
+    }
+
+    private void EndShot()
+    {
+        if (shotHidden != null) shotHidden.enabled = true;
+        shotHidden = null;
+        if (shotCamera != null) Destroy(shotCamera.gameObject);
+        shotCamera = null;
+    }
 
     // ------------------------------------------------------------------
     // UI hiding
@@ -643,7 +691,23 @@ public class BattleScenarioDirector : MonoBehaviour
                 break;
 
             case ScenarioActionType.FocusCamera:
+                EndShot();
                 yield return RunFocusCamera(action);
+                break;
+
+            case ScenarioActionType.FocusPosition:
+                EndShot();
+                if (action.cameraPoint != null && CameraController.Instance != null)
+                {
+                    CameraController.Instance.FocusOnPosition(action.cameraPoint.position, action.cameraInstant);
+                    cameraLookedAway = true;
+                    yield return null;
+                    while (CameraController.Instance != null && CameraController.Instance.IsFocusing) yield return null;
+                }
+                break;
+
+            case ScenarioActionType.CameraShot:
+                yield return StartShot(action);
                 break;
 
             case ScenarioActionType.PlaySFX:
