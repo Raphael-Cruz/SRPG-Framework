@@ -19,6 +19,8 @@ public static class QuestDeploy
             if (q != null && q.deployable && !q.BattleSceneExists) Debug.LogWarning("[QuestDeploy] '" + q.name + "': the battle scene '" + q.battleScene + "' is not in the Build Profile.");
             return false;
         }
+        // a trip to a place the party walks around in (Jernborough...): back by its train, see ExpeditionTrip
+        if (q.IsTravel) return ExpeditionTrip.Go(q);
         foreach (string id in q.deployObjectives) if (!string.IsNullOrEmpty(id)) QuestLog.Complete(q, id);
         QuestLog.Deployed = q;
         System.Action<bool> done = won =>

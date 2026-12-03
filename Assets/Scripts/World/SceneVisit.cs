@@ -12,14 +12,16 @@ public static class SceneVisit
 {
     public static bool Busy { get; private set; }
 
-    public static void Go(string sceneName, Transform returnPoint, System.Action onBack = null)
+    /// <param name="cutscene">Name of the VisitCutscene object to play when the place has several (one per visit,
+    /// e.g. the mayor's office: "Cutscene" for the report, "Cutscene - The Missing Shipment"...). Empty = the first one.</param>
+    public static void Go(string sceneName, Transform returnPoint, System.Action onBack = null, string cutscene = "")
     {
         if (Busy || string.IsNullOrEmpty(sceneName)) return;
         Busy = true;
-        SceneFader.Run(Trip(sceneName, returnPoint, onBack));
+        SceneFader.Run(Trip(sceneName, returnPoint, onBack, cutscene));
     }
 
-    static IEnumerator Trip(string sceneName, Transform returnPoint, System.Action onBack)
+    static IEnumerator Trip(string sceneName, Transform returnPoint, System.Action onBack, string cutsceneName)
     {
         object token = new object();
         UIFocus.Push(token);
@@ -45,7 +47,12 @@ public static class SceneVisit
         yield return null;
 
         VisitCutscene cut = null;
-        foreach (GameObject r in scene.GetRootGameObjects()) { cut = r.GetComponentInChildren<VisitCutscene>(true); if (cut != null) break; }
+        foreach (GameObject r in scene.GetRootGameObjects())
+        {
+            foreach (VisitCutscene c in r.GetComponentsInChildren<VisitCutscene>(true))
+                if (string.IsNullOrEmpty(cutsceneName) ? cut == null : c.name == cutsceneName) cut = c;
+            if (cut != null) break;
+        }
         // the talk takes the confirm key itself (a UI focus would make the dialogue ignore it)
         UIFocus.Pop(token);
         if (cut != null) yield return cut.Play();                     // fades in and back to black itself

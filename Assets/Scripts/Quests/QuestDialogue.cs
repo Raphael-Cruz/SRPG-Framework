@@ -28,6 +28,8 @@ public class QuestDialogue : MonoBehaviour
         public Action action = Action.None;
         [Tooltip("Complete Objective: the objective's id. The entry is skipped once that objective is done.")]
         public string objectiveId;
+        [Tooltip("Optional: something Ivar learns when this talk ends (listed in the codex's MEMORIES tab).")]
+        public MemoryEntry learn;
     }
 
     public List<Entry> entries = new List<Entry>();
@@ -68,6 +70,7 @@ public class QuestDialogue : MonoBehaviour
         if (e == null) return;
         Ended?.Invoke(e);
         WorldMemory.Set(WorldMemory.KeyOf(this, "quest:" + entries.IndexOf(e)));
+        if (e.learn != null) IvarMemory.Learn(e.learn);
         switch (e.action)
         {
             case Action.StartQuest: QuestLog.Start(e.when.quest); break;

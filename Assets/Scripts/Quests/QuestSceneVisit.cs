@@ -13,6 +13,8 @@ public class QuestSceneVisit : MonoBehaviour
     public int stage = 1;
     [Tooltip("Scene loaded for the trip (in the Build Profile), with a VisitCutscene in it.")]
     public string scene = "";
+    [Tooltip("Name of the VisitCutscene to play when the scene has several (empty = the first one).")]
+    public string cutscene = "";
     [Tooltip("Where the player stands when he is back.")]
     public Transform returnPoint;
     [Tooltip("Optional talk once back (e.g. Mads saying what comes next).")]
@@ -35,7 +37,7 @@ public class QuestSceneVisit : MonoBehaviour
         if (_readySince < 0f) _readySince = Time.unscaledTime;
         if (Time.unscaledTime - _readySince < delay) return;
         _running = true;
-        SceneVisit.Go(scene, returnPoint, Back);
+        SceneVisit.Go(scene, returnPoint, Back, cutscene);
     }
 
     void Back()

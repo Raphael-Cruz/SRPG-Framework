@@ -48,12 +48,22 @@ public class QuestData : ScriptableObject
     [Min(0)] public int deployFromStage = 0;
     [Tooltip("Days the party is AWAY from the city on this operation (they pass when it ends, won or lost).")]
     [Min(0)] public int daysAway = 1;
+    [Tooltip("Instead of a battle map: a place the party TRAVELS to and walks around in (e.g. Jernborough, by train). " +
+             "It is loaded on top of the sleeping city; the party comes back by its TrainHome (ExpeditionTrip). " +
+             "Set = DEPART travels there, the Battle Scene is not used.")]
+    public string travelScene = "";
+    [Tooltip("Object in the travel scene where the player arrives.")]
+    public string travelSpawn = "SpawnPoint";
 
     /// <summary>The battle map exists in the Build Profile.</summary>
     public bool BattleSceneExists => !string.IsNullOrEmpty(battleScene) && Application.CanStreamedLevelBeLoaded(battleScene);
 
-    /// <summary>The party can be deployed on it right now (active, at or past the deploy stage, with a battle map).</summary>
-    public bool CanDeploy => deployable && BattleSceneExists && QuestLog.IsActive(this) && QuestLog.StageOf(this) >= deployFromStage;
+    /// <summary>DEPART is a trip to a walkable place (travelScene), not a battle.</summary>
+    public bool IsTravel => !string.IsNullOrEmpty(travelScene);
+    public bool TravelSceneExists => IsTravel && Application.CanStreamedLevelBeLoaded(travelScene);
+
+    /// <summary>The party can be deployed on it right now (active, at or past the deploy stage, with a battle map or a travel scene).</summary>
+    public bool CanDeploy => deployable && (IsTravel ? TravelSceneExists : BattleSceneExists) && QuestLog.IsActive(this) && QuestLog.StageOf(this) >= deployFromStage;
 
     [Tooltip("Starts by itself as soon as this quest is completed (e.g. 'Report to the Mayor' after 'The Mountain " +
              "Raiders'). Saves where this one is already done start it when loaded. Empty = none.")]
