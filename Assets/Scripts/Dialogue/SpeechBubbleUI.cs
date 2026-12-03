@@ -1,8 +1,14 @@
 using UnityEngine;
+using UnityEngine.UI;
 using TMPro;
 using System.Collections;
 using System.Collections.Generic;
 
+/// <summary>
+/// A speech bubble over a character (world-space canvas), used by AmbientConversationTrigger. Found by its Speaker ID.
+/// The text always fits its bubble: the font shrinks first, and a line too long even then is shown in pages.
+/// The bubble is drawn over everything (a wall or a roof between it and the camera never hides it).
+/// </summary>
 public class SpeechBubbleUI : MonoBehaviour
 {
     [Header("Identificação")]
@@ -12,7 +18,7 @@ public class SpeechBubbleUI : MonoBehaviour
     [Header("UI do Balão")]
     [SerializeField] private GameObject bubbleContainer;
     [SerializeField] private TMP_Text speechText;
-    
+
     [Header("Configurações")]
     [SerializeField] private float heightOffset = 0.5f;
     [SerializeField] private float horizontalOffset = 0f;
@@ -24,22 +30,33 @@ public class SpeechBubbleUI : MonoBehaviour
     private Transform mainCamera;
     private Vector3 baseWorldPosition;
     private Canvas myCanvas;
+    private bool _real;                   // a bubble (canvas / container); a stray component on an NPC root is not one
+    private bool _onTop;
+
+    /// <summary>True while the text is being typed (pages included).</summary>
+    public bool Busy { get; private set; }
 
     // Lista Telefônica global
     public static Dictionary<string, SpeechBubbleUI> Registry = new Dictionary<string, SpeechBubbleUI>();
 
     private void OnEnable()
     {
-        if (!string.IsNullOrEmpty(speakerID)) Registry[speakerID] = this;
+        if (!string.IsNullOrEmpty(speakerID) && IsBubble()) Registry[speakerID] = this;
     }
 
     private void OnDisable()
     {
-        if (!string.IsNullOrEmpty(speakerID) && Registry.ContainsKey(speakerID)) Registry.Remove(speakerID);
+        // only its own entry: another NPC with the same ID keeps working
+        if (!string.IsNullOrEmpty(speakerID) && Registry.TryGetValue(speakerID, out var b) && b == this) Registry.Remove(speakerID);
+        Busy = false;
     }
+
+    bool IsBubble() => bubbleContainer != null || GetComponent<Canvas>() != null;
 
     private void Awake()
     {
+        _real = IsBubble();
+        if (!_real) return;                                  // a stray copy of this script on a character: does nothing
         myCanvas = GetComponent<Canvas>();
         if (myCanvas != null) myCanvas.enabled = false;
         if (bubbleContainer != null) bubbleContainer.SetActive(false);
@@ -47,6 +64,12 @@ public class SpeechBubbleUI : MonoBehaviour
     }
 
     private void Start()
+    {
+        if (!_real) return;
+        PlaceOverHead();
+    }
+
+    void PlaceOverHead()
     {
         Collider npcCollider = FindMainCollider();
         if (npcCollider != null)
@@ -81,9 +104,11 @@ public class SpeechBubbleUI : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (!_real) return;
         if ((myCanvas != null && myCanvas.enabled) || (bubbleContainer != null && bubbleContainer.activeSelf))
         {
-            if (mainCamera != null) 
+            if (mainCamera == null && Camera.main != null) mainCamera = Camera.main.transform;
+            if (mainCamera != null)
             {
                 transform.position = baseWorldPosition + (mainCamera.right * horizontalOffset);
                 transform.forward = mainCamera.forward;
@@ -91,61 +116,109 @@ public class SpeechBubbleUI : MonoBehaviour
         }
     }
 
+    /// <summary>A bubble that moves with its speaker (e.g. one made at runtime over the player).</summary>
+    public void Follow(Transform speakerRoot, float height)
+    {
+        _follow = speakerRoot; _followHeight = height;
+    }
+    Transform _follow; float _followHeight;
+
+    void Update()
+    {
+        if (_real && _follow != null) baseWorldPosition = _follow.position + Vector3.up * _followHeight;
+    }
+
     public void ShowSpeech(string text)
     {
+        if (!_real) return;
         StopAllCoroutines();
         StartCoroutine(Routine_ShowSpeech(text));
     }
 
+    // drawn over the world: the bubble's pictures and text ignore the depth of walls / roofs in front of them
+    void DrawOnTop()
+    {
+        if (_onTop) return;
+        _onTop = true;
+        const int Always = (int)UnityEngine.Rendering.CompareFunction.Always;
+        foreach (Graphic g in GetComponentsInChildren<Graphic>(true))
+        {
+            if (g is TMP_Text t)
+            {
+                Material fm = t.fontMaterial;                      // its own instance
+                if (fm.HasProperty("unity_GUIZTestMode")) fm.SetFloat("unity_GUIZTestMode", Always);
+                continue;
+            }
+            var m = new Material(g.materialForRendering) { name = g.materialForRendering.name + " (on top)" };
+            m.SetFloat("unity_GUIZTestMode", Always);
+            g.material = m;
+        }
+        if (myCanvas != null) { myCanvas.overrideSorting = true; myCanvas.sortingOrder = 500; }
+    }
+
     private IEnumerator Routine_ShowSpeech(string text)
     {
-        // Liga tudo
+        Busy = true;
         if (myCanvas != null) myCanvas.enabled = true;
         if (bubbleContainer != null) bubbleContainer.SetActive(true);
-        if (speechText == null) yield break;
+        if (speechText == null) { Busy = false; yield break; }
+        DrawOnTop();
 
-        // Guarda a altura máxima que o texto pode ocupar (o tamanho do RectTransform do TMP)
-        RectTransform textRect = speechText.GetComponent<RectTransform>();
+        // the text box's room; the font shrinks (down to 60%) before a line is split in pages
+        RectTransform textRect = speechText.rectTransform;
         float maxHeight = textRect.rect.height;
-
-        // Começa limpo
-        speechText.text = "";
         speechText.textWrappingMode = TextWrappingModes.Normal;
         speechText.overflowMode = TextOverflowModes.Overflow;
+        if (!speechText.enableAutoSizing) TextFit.Auto(speechText, 0.6f);
 
-        // Buffer: guarda o texto que está sendo mostrado na "página" atual
-        string currentPageText = "";
-
-        for (int i = 0; i < text.Length; i++)
+        foreach (string page in Pages(text, maxHeight))
         {
-            currentPageText += text[i];
-            speechText.text = currentPageText;
+            speechText.text = page;
+            speechText.maxVisibleCharacters = 0;
             speechText.ForceMeshUpdate();
-
-            // Checa se o texto renderizado ultrapassou a altura da caixa
-            float renderedHeight = speechText.preferredHeight;
-
-            if (renderedHeight > maxHeight)
+            int total = speechText.textInfo.characterCount;
+            for (int shown = 1; shown <= total; shown++)
             {
-                // O texto estourou! Remove a última letra que causou o estouro
-                currentPageText = currentPageText.Substring(0, currentPageText.Length - 1);
-                speechText.text = currentPageText;
-
-                // Pausa para o player ler o que está na tela
-                yield return new WaitForSeconds(pageFlipPause);
-
-                // Limpa a tela e recomeça a partir da letra que estourou
-                currentPageText = "" + text[i];
-                speechText.text = currentPageText;
+                speechText.maxVisibleCharacters = shown;
+                yield return new WaitForSeconds(typingSpeed);
             }
-
-            yield return new WaitForSeconds(typingSpeed);
+            speechText.maxVisibleCharacters = 99999;
+            if (page != _lastPage) yield return new WaitForSeconds(pageFlipPause);
         }
+        Busy = false;
+    }
+
+    string _lastPage;
+
+    // the text cut in pages that fit the box at the smallest font allowed (whole words)
+    List<string> Pages(string text, float maxHeight)
+    {
+        var pages = new List<string>();
+        speechText.text = text;
+        speechText.ForceMeshUpdate();
+        if (speechText.preferredHeight <= maxHeight + 0.5f || maxHeight <= 1f) { pages.Add(text); _lastPage = text; return pages; }
+        bool auto = speechText.enableAutoSizing; float size = speechText.fontSize;
+        speechText.enableAutoSizing = false; speechText.fontSize = speechText.fontSizeMin;   // measure at the smallest size
+        string[] words = text.Split(' ');
+        string cur = "";
+        foreach (string w in words)
+        {
+            string next = cur.Length == 0 ? w : cur + " " + w;
+            speechText.text = next; speechText.ForceMeshUpdate();
+            if (speechText.preferredHeight > maxHeight + 0.5f && cur.Length > 0) { pages.Add(cur); cur = w; }
+            else cur = next;
+        }
+        if (cur.Length > 0) pages.Add(cur);
+        speechText.enableAutoSizing = auto; speechText.fontSize = size;
+        _lastPage = pages.Count > 0 ? pages[pages.Count - 1] : text;
+        return pages;
     }
 
     public void HideSpeech()
     {
+        if (!_real) return;
         StopAllCoroutines();
+        Busy = false;
         if (myCanvas != null) myCanvas.enabled = false;
         if (bubbleContainer != null) bubbleContainer.SetActive(false);
     }

@@ -12,7 +12,7 @@ public static class AlertMark
     public static readonly Color Red = new Color(0.95f, 0.16f, 0.12f);
     const float Size = 10f;             // world TextMeshPro: 10 = about 1 unit tall (before the distance scale)
     const float HeightAbove = 0.45f;
-    const float ScreenScale = 0.09f;   // size grows with the camera distance: same size on screen
+    const float ScreenScale = 0.065f;  // size grows with the camera distance: same size on screen
 
     public static IEnumerator Routine(Transform target, float lifetime = 1.2f)
     {

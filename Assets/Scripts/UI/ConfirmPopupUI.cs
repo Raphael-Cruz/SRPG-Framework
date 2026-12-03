@@ -82,8 +82,9 @@ public class ConfirmPopupUI : MonoBehaviour
     void Update()
     {
         if (!_open || Time.frameCount == _openFrame) return;   // the press that opened it is not an answer
-        int h = GameInput.MenuHorizontal;
-        if (h != 0) { _selected = h < 0 ? 0 : 1; Paint(); UiSounds.UpDown(); }
+        int h = GameInput.MenuHorizontal, v = GameInput.MenuVertical;     // side by side or one above the other
+        int dir = h != 0 ? h : v;
+        if (dir != 0) { int to = dir < 0 ? 0 : 1; if (to != _selected) { _selected = to; Paint(); UiSounds.UpDown(); } }
         if (GameInput.TakeBack()) { Choose(false); return; }
         if (GameInput.TakeConfirm()) Choose(_selected == 0);
     }
@@ -104,6 +105,8 @@ public class ConfirmPopupUI : MonoBehaviour
             else bg.color = on ? selectedColor : idleColor;
         }
         if (label != null && art) label.color = on ? labelSelected : labelIdle;
+        var glow = bg != null ? bg.transform.Find("Glow") : null;           // the gold glow of the choice window
+        if (glow != null && glow.gameObject.activeSelf != on) glow.gameObject.SetActive(on);
     }
 
     void Choose(bool yes)

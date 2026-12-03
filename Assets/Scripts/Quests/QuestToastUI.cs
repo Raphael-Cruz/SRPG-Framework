@@ -49,6 +49,7 @@ public class QuestToastUI : MonoBehaviour
 
     void Bind()
     {
+        TextFit.All(gameObject);   // every text fits its box (long titles, translations)
         _group = GetComponent<CanvasGroup>();
         _panel = transform.Find("Panel") as RectTransform;
         _header = transform.Find("Panel/Header")?.GetComponent<TMP_Text>();

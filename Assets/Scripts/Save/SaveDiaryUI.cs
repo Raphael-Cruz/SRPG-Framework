@@ -96,6 +96,7 @@ public class SaveDiaryUI : MonoBehaviour
 
     void Bind()
     {
+        TextFit.All(gameObject);   // every text fits its box (long titles, translations)
         _group = GetComponent<CanvasGroup>();
         _header = Part<TMP_Text>("Panel/Header");
         _day = Part<TMP_Text>("Panel/DayBadge/Day");

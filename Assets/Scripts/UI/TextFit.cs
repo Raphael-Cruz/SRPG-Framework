@@ -19,4 +19,16 @@ public static class TextFit
         t.fontSizeMin = Mathf.Max(8f, Mathf.Round(size * minScale));
         return t;
     }
+
+    /// <summary>Every text under a window (row templates included) follows the rule: texts already auto-sized keep
+    /// their own min / max, the others get Auto (max = their designed size). Call it once when the window is bound.</summary>
+    public static void All(GameObject root, float minScale = 0.5f)
+    {
+        if (root == null) return;
+        foreach (TMP_Text t in root.GetComponentsInChildren<TMP_Text>(true))
+        {
+            if (!t.enableAutoSizing) Auto(t, minScale);
+            if (t.overflowMode == TextOverflowModes.Overflow) t.overflowMode = TextOverflowModes.Ellipsis;   // never out of its box
+        }
+    }
 }

@@ -186,6 +186,7 @@ public class ForgeUI : MonoBehaviour
         {
             if (_svc[i] == null) continue;
             var img = _svc[i].GetComponent<Image>(); if (img != null && rowActive != null) img.sprite = i == _svcSel ? rowActive : rowIdle;
+            Glow(_svc[i].transform, i == _svcSel);
             if (_svcLabel[i] != null) _svcLabel[i].color = i == _svcSel ? textOn : textOff;
         }
     }
@@ -259,6 +260,9 @@ public class ForgeUI : MonoBehaviour
         Paint();
     }
 
+    // the gold glow of a row (its child "Glow"), on the selected one only
+    static void Glow(Transform row, bool on) { var g = row.Find("Glow"); if (g != null && g.gameObject.activeSelf != on) g.gameObject.SetActive(on); }
+
     static void Set(GameObject row, string child, string text) { var t = row.transform.Find(child)?.GetComponent<TMP_Text>(); if (t != null) t.text = text; }
 
     BlacksmithService.Piece Current => _sel >= 0 && _sel < _pieces.Count ? _pieces[_sel] : null;
@@ -274,11 +278,12 @@ public class ForgeUI : MonoBehaviour
     void Paint()
     {
         if (!_inForge) return;
-        if (_gold != null) _gold.text = string.Format(TGold.Current, PlayerWallet.Money.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")));
+        if (_gold != null) _gold.text = PlayerWallet.Money.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));   // the coin is drawn next to it
         for (int i = 0; i < _pieceRows.Count; i++)
         {
             bool on = i == _sel;
             var img = _pieceRows[i].GetComponent<Image>(); if (img != null && rowActive != null) img.sprite = on ? rowActive : rowIdle;
+            Glow(_pieceRows[i].transform, on);
             var n = _pieceRows[i].transform.Find("Name")?.GetComponent<TMP_Text>(); if (n != null) n.color = on ? textOn : textOff;
         }
         KeepVisible(_pieceScroll, _pieceRows, _sel);
@@ -340,6 +345,7 @@ public class ForgeUI : MonoBehaviour
                 Set(row, "Name", u.name.Current + (p != null && string.Equals(p.item.upgradeId, u.id, System.StringComparison.OrdinalIgnoreCase) ? "  " + TFitted.Current : ""));
                 Set(row, "Effect", ForgeCatalog.Summary(u, pt) + (string.IsNullOrEmpty(u.flavor.Current) ? "" : "\n<i>" + u.flavor.Current + "</i>"));
                 var img = row.GetComponent<Image>(); if (img != null && rowActive != null) img.sprite = on ? rowActive : rowIdle;
+                Glow(row.transform, on);
                 var n = row.transform.Find("Name")?.GetComponent<TMP_Text>(); if (n != null) n.color = on ? textOn : textOff;
                 int k = i;
                 var b = row.GetComponent<Button>(); if (b != null) b.onClick.AddListener(() => { if (_focus == 1 && _upgSel == k) ConfirmJob(); else { _focus = 1; _upgSel = k; _flash = null; UiSounds.UpDown(); Paint(); } });

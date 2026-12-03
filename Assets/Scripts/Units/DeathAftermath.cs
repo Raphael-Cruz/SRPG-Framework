@@ -92,11 +92,15 @@ public static class DeathAftermath
         float run = axisFlat.magnitude;
         if (run < 0.5f) yield break;                                 // not lying (still standing / kneeling)
         if (!GroundY(h, out float gHead) || !GroundY(feet, out float gFeet) || !GroundY(pivot, out float gHips)) yield break;
+        // the ground found must be near the body (a ray that hit a rock, a crate or a roof above it is not the ground
+        // it lies on): otherwise the body stays as the animation left it
+        float bodyY = unit.transform.position.y;
+        if (Mathf.Abs(gHead - bodyY) > 0.9f || Mathf.Abs(gFeet - bodyY) > 0.9f || Mathf.Abs(gHips - bodyY) > 0.9f) yield break;
         float rise = gHead - gFeet;
-        float lift = Mathf.Clamp(gHips - unit.transform.position.y, -1f, 1f) + 0.06f;
+        float lift = Mathf.Clamp(gHips - bodyY, -0.4f, 0.6f) + 0.06f;
         if (Mathf.Abs(rise) < 0.15f && Mathf.Abs(lift - 0.06f) < 0.1f) yield break;   // flat enough
 
-        float angle = Mathf.Atan2(rise, run) * Mathf.Rad2Deg;
+        float angle = Mathf.Clamp(Mathf.Atan2(rise, run) * Mathf.Rad2Deg, -25f, 25f);   // a slope or steps, never a wall
         Vector3 axis = Vector3.Cross(Vector3.up, axisFlat.normalized);
         // the axis whose positive turn lifts the head when the ground rises toward it
         if ((Quaternion.AngleAxis(10f, axis) * (h - pivot)).y < (h - pivot).y) axis = -axis;

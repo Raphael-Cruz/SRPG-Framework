@@ -10,6 +10,12 @@ public class VisualSpawner : MonoBehaviour
         SpawnAllUnits();
     }
 
+    static bool InRoster(UnitData d)
+    {
+        foreach (UnitData u in GameDatabase.Party) if (u == d) return true;
+        return false;
+    }
+
     public void SpawnAllUnits()
     {
         // Procura todos os objetos na cena que têm o script SpawnPoint
@@ -25,6 +31,14 @@ public class VisualSpawner : MonoBehaviour
             if (point.unitToSpawn == null)
             {
                 Debug.LogWarning($"O SpawnPoint '{point.name}' não tem uma UnitData atribuída. Ignorando.", point.gameObject);
+                continue;
+            }
+
+            // a hero spot of a party character who is not in the party now (never joined - e.g. Einer never freed -,
+            // died for good, left) stays empty; hostages (captive) are placed anyway
+            if (point.isPlayer && !point.captive && InRoster(point.unitToSpawn) && !PartyJoin.InParty(point.unitToSpawn))
+            {
+                Debug.Log($"[Spawn] {point.unitToSpawn.name} is not in the party: '{point.name}' stays empty.", point.gameObject);
                 continue;
             }
 

@@ -12,14 +12,25 @@ public class DialogueBoxUI
     public TMP_Text nameText;
     public TMP_Text dialogueText;
     public Image portraitImage;
+    [System.NonSerialized] bool _fitted;
     
     [Tooltip("Arraste aqui a imagem (ex: triângulo piscando) que indica o fim da fala.")]
     public GameObject nextIcon;
 
     public void SetUpLine(DialogueLine line)
     {
-        if (nameText != null) nameText.text = line.GetSpeakerName();
-        if (dialogueText != null) dialogueText.text = ""; // Limpa para o efeito de digitação
+        if (nameText != null)
+        {
+            // golden rule: every name fits its plate, whatever the NPC or the language (one line, the font shrinks)
+            if (!_fitted) { TextFit.Auto(nameText, 0.35f); nameText.textWrappingMode = TextWrappingModes.NoWrap; nameText.overflowMode = TextOverflowModes.Ellipsis; }
+            nameText.text = line.GetSpeakerName();
+        }
+        if (dialogueText != null)
+        {
+            if (!_fitted) { TextFit.Auto(dialogueText, 0.5f); dialogueText.overflowMode = TextOverflowModes.Ellipsis; }
+            dialogueText.text = ""; // Limpa para o efeito de digitação
+        }
+        _fitted = true;
         if (nextIcon != null) nextIcon.SetActive(false); // Esconde o ícone no início
         
         if (portraitImage != null)
@@ -202,11 +213,14 @@ public class DialogueManager : MonoBehaviour
         }
 
         isTyping = true;
-        box.dialogueText.text = "";
-
-        foreach (char letter in fullText.ToCharArray())
+        // the whole line is set at once (so the box sizes the font for ALL of it) and revealed letter by letter
+        box.dialogueText.text = fullText;
+        box.dialogueText.maxVisibleCharacters = 0;
+        box.dialogueText.ForceMeshUpdate();
+        int total = box.dialogueText.textInfo.characterCount;
+        for (int shown = 1; shown <= total; shown++)
         {
-            box.dialogueText.text += letter;
+            box.dialogueText.maxVisibleCharacters = shown;
             yield return new WaitForSeconds(typingSpeed);
         }
 
@@ -219,6 +233,7 @@ public class DialogueManager : MonoBehaviour
         if (typingCoroutine != null) StopCoroutine(typingCoroutine);
         
         box.dialogueText.text = fullText;
+        box.dialogueText.maxVisibleCharacters = 99999;
         if (box.nextIcon != null) box.nextIcon.SetActive(true); // Mostra o triângulo indicativo
     }
 

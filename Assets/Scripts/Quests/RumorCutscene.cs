@@ -24,7 +24,13 @@ public class RumorCutscene : MonoBehaviour
         public float speed = 1.1f;
         [Tooltip("Disappears at the last point (enters a door).")]
         public bool vanishAtEnd = true;
+        [Tooltip("Stops this far (metres) before the last point - the ones who arrived first stand in front, the next " +
+                 "ones queue behind them. 0 = walks to the point.")]
+        public float stopBefore = 0f;
     }
+
+    [Tooltip("Someone who turns to face the walkers as they come (e.g. the priest at the church door). Turned back afterwards.")]
+    public Transform turnToWalkers;
 
     public Transform cameraPoint;
     [Range(15f, 80f)] public float fieldOfView = 40f;
@@ -91,6 +97,8 @@ public class RumorCutscene : MonoBehaviour
         // the walkers start
         var running = new List<Coroutine>();
         int left = 0;
+        _stopped = 0;
+        Quaternion turnerRot = turnToWalkers != null ? turnToWalkers.rotation : Quaternion.identity;
         foreach (Walker w in walkers)
         {
             if (w == null || w.body == null || w.path == null || w.path.childCount == 0) continue;
@@ -112,9 +120,10 @@ public class RumorCutscene : MonoBehaviour
         {
             t += Time.deltaTime;
             camGo.transform.position = c0 + camGo.transform.forward * Mathf.Min(cameraDrift, t * 0.06f);
+            TurnTowardWalkers();
             yield return null;
         }
-        for (float h = 0f; h < holdAtEnd; h += Time.deltaTime) { camGo.transform.position += camGo.transform.forward * 0.06f * Time.deltaTime; yield return null; }
+        for (float h = 0f; h < holdAtEnd; h += Time.deltaTime) { camGo.transform.position += camGo.transform.forward * 0.06f * Time.deltaTime; TurnTowardWalkers(); yield return null; }
 
         yield return SceneFader.Fade(1f, 0.9f, Color.black);
         if (music != null && mm != null)
@@ -132,6 +141,7 @@ public class RumorCutscene : MonoBehaviour
         RenderSettings.reflectionIntensity = refl;
         foreach (Walker w in walkers) if (w != null && w.body != null) w.body.SetActive(false);
         foreach (GameObject g in showDuring) if (g != null) g.SetActive(false);
+        if (turnToWalkers != null) turnToWalkers.rotation = turnerRot;
         foreach (GameObject g in wasOn) if (g != null) g.SetActive(true);
         yield return new WaitForSecondsRealtime(0.4f);
         yield return SceneFader.Fade(0f, 0.9f, Color.clear);
@@ -166,13 +176,21 @@ public class RumorCutscene : MonoBehaviour
             lift = w.path.GetChild(0).position.y - low;
             b.position += Vector3.up * lift;
         }
-        for (int i = 1; i < w.path.childCount; i++)
+        Vector3 end = w.path.GetChild(w.path.childCount - 1).position;
+        bool stopped = false;
+        for (int i = 1; i < w.path.childCount && !stopped; i++)
         {
             Vector3 target = w.path.GetChild(i).position + Vector3.up * lift;
             while (true)
             {
                 Vector3 d = target - b.position; d.y = 0f;
                 if (d.magnitude < 0.05f) break;
+                if (w.stopBefore > 0f)
+                {
+                    // stop short of the end: the first one arrived stands closest, the next ones a step behind
+                    Vector3 toEnd = end - b.position; toEnd.y = 0f;
+                    if (toEnd.magnitude <= w.stopBefore + _stopped * 0.9f) { stopped = true; break; }
+                }
                 Quaternion face = Quaternion.LookRotation(d.normalized);
                 b.rotation = Quaternion.RotateTowards(b.rotation, face, 240f * Time.deltaTime);
                 Vector3 step = d.normalized * Mathf.Min(d.magnitude, w.speed * Time.deltaTime);
@@ -182,7 +200,53 @@ public class RumorCutscene : MonoBehaviour
                 yield return null;
             }
         }
-        if (w.vanishAtEnd) w.body.SetActive(false);
+        if (stopped)
+        {
+            _stopped++;
+            StandStill(w.body);
+            // they face the end point (the door, the one waiting there)
+            Vector3 look = end - b.position; look.y = 0f;
+            for (float k = 0f; k < 0.6f && look.sqrMagnitude > 0.01f; k += Time.deltaTime)
+            {
+                b.rotation = Quaternion.RotateTowards(b.rotation, Quaternion.LookRotation(look.normalized), 240f * Time.deltaTime);
+                yield return null;
+            }
+        }
+        else if (w.vanishAtEnd) w.body.SetActive(false);
         done?.Invoke();
+    }
+
+    int _stopped;
+
+    // a walker who stopped stops walking: its idle if it has one, else the animation holds still
+    static void StandStill(GameObject body)
+    {
+        foreach (Animator a in body.GetComponentsInChildren<Animator>())
+        {
+            bool idled = false;
+            foreach (string st in new[] { "Idle", "Calm Idle", "Standing Idle", "idle" })
+            {
+                int h = Animator.StringToHash(st);
+                if (a.HasState(0, h)) { a.CrossFadeInFixedTime(h, 0.3f, 0); idled = true; break; }
+            }
+            if (!idled) a.speed = 0f;
+        }
+    }
+
+    // the one at the door looks at the nearest walker on its way
+    void TurnTowardWalkers()
+    {
+        if (turnToWalkers == null) return;
+        Transform best = null; float bestD = float.MaxValue;
+        foreach (Walker w in walkers)
+        {
+            if (w == null || w.body == null || !w.body.activeInHierarchy) continue;
+            float d = (w.body.transform.position - turnToWalkers.position).sqrMagnitude;
+            if (d < bestD) { bestD = d; best = w.body.transform; }
+        }
+        if (best == null || bestD > 30f * 30f) return;
+        Vector3 dir = best.position - turnToWalkers.position; dir.y = 0f;
+        if (dir.sqrMagnitude < 0.01f) return;
+        turnToWalkers.rotation = Quaternion.RotateTowards(turnToWalkers.rotation, Quaternion.LookRotation(dir.normalized), 90f * Time.deltaTime);
     }
 }

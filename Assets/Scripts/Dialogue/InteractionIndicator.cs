@@ -55,12 +55,13 @@ public class InteractionIndicator : MonoBehaviour
         Vector3 ls = transform.lossyScale;
         float k = 1f / Mathf.Max(0.0001f, Mathf.Max(ls.x, Mathf.Max(ls.y, ls.z)));
         _marker.localScale = Vector3.one * k * (_text != null ? 1f : size);
-        _baseY = TopOfModel() + heightAbove / Mathf.Max(0.0001f, transform.lossyScale.y);
-        _marker.localPosition = new Vector3(0f, _baseY, 0f);
+        _baseY = TopOfModel() + heightAbove;                 // world height above this object's pivot
+        _marker.position = transform.position + Vector3.up * _baseY;
         _marker.gameObject.SetActive(false);
     }
 
-    // top of the character's visible model (renderers), in this object's local height
+    // top of the character's visible model (renderers), in WORLD units above this object's pivot (a model imported
+    // lying down and rotated upright has its local "up" sideways: the world is the only safe direction)
     float TopOfModel()
     {
         bool any = false; Bounds b = default;
@@ -71,7 +72,7 @@ public class InteractionIndicator : MonoBehaviour
             if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
         }
         float worldTop = any ? b.max.y : transform.position.y + 2f;
-        return transform.InverseTransformPoint(new Vector3(transform.position.x, worldTop, transform.position.z)).y;
+        return worldTop - transform.position.y;
     }
 
     void LateUpdate()
@@ -87,8 +88,7 @@ public class InteractionIndicator : MonoBehaviour
         if (!show) return;
 
         // bob, and always face the camera
-        Vector3 local = new Vector3(0f, _baseY + Mathf.Sin(Time.time * bobSpeed) * bobHeight / Mathf.Max(0.0001f, transform.lossyScale.y), 0f);
-        _marker.localPosition = local;
+        _marker.position = transform.position + Vector3.up * (_baseY + Mathf.Sin(Time.time * bobSpeed) * bobHeight);
         Camera cam = Camera.main;
         if (cam != null) _marker.rotation = Quaternion.LookRotation(_marker.position - cam.transform.position, cam.transform.up);
         if (_text != null) { Color c = color; c.a *= _alpha; _text.color = c; }   // a custom prefab just turns on/off

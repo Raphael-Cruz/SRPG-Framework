@@ -49,6 +49,7 @@ public class LootWindowUI : MonoBehaviour
 
     void Bind()
     {
+        TextFit.All(gameObject);   // every text fits its box (long titles, translations)
         _group = GetComponent<CanvasGroup>();
         _title = transform.Find("Panel/Title")?.GetComponent<TMP_Text>();
         _rows = transform.Find("Panel/Rows") as RectTransform;

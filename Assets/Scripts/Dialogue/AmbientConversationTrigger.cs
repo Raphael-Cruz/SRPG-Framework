@@ -64,6 +64,42 @@ public class AmbientConversationTrigger : MonoBehaviour
         }
     }
 
+    // switched off mid-talk (the district changed, the NPC left): the talk ends cleanly and can play again later
+    private void OnDisable()
+    {
+        if (conversationCoroutine != null) { StopCoroutine(conversationCoroutine); conversationCoroutine = null; }
+        foreach (var bubble in activeBubbles) if (bubble != null) bubble.HideSpeech();
+        activeBubbles.Clear();
+        lastBubble = null;
+    }
+
+    // the speaker's bubble; the player (e.g. Ivar at a grave) gets one made from this NPC's own bubble
+    SpeechBubbleUI BubbleFor(DialogueLine line)
+    {
+        if (SpeechBubbleUI.Registry.TryGetValue(line.speakerID, out SpeechBubbleUI b) && b != null) return b;
+        PlayerController player = FindAnyObjectByType<PlayerController>();
+        if (player == null) return null;
+        bool isPlayer = line.isPlayer || (player.name.StartsWith(line.speakerID) || (player.GetComponentInChildren<Animator>() != null && player.GetComponentInChildren<Animator>().name.StartsWith(line.speakerID)));
+        if (!isPlayer) return null;
+        SpeechBubbleUI template = null;
+        foreach (SpeechBubbleUI s in GetComponentsInParent<SpeechBubbleUI>(true)) { template = s; break; }
+        if (template == null && transform.parent != null) template = transform.parent.GetComponentInChildren<SpeechBubbleUI>(true);
+        if (template == null) foreach (SpeechBubbleUI s in SpeechBubbleUI.Registry.Values) { template = s; break; }
+        if (template == null) return null;
+        GameObject copy = Instantiate(template.gameObject, player.transform);
+        copy.name = "PlayerBubble (" + line.speakerID + ")";
+        // the same size in the world as the NPC's bubble, whatever the player's own scale
+        Vector3 want = template.transform.lossyScale, ps = player.transform.lossyScale;
+        copy.transform.localScale = new Vector3(want.x / Mathf.Max(1e-6f, ps.x), want.y / Mathf.Max(1e-6f, ps.y), want.z / Mathf.Max(1e-6f, ps.z));
+        SpeechBubbleUI pb = copy.GetComponent<SpeechBubbleUI>();
+        pb.speakerID = line.speakerID;
+        SpeechBubbleUI.Registry[line.speakerID] = pb;
+        float h = 2.1f;
+        Collider c = player.GetComponent<Collider>(); if (c != null) h = c.bounds.max.y - player.transform.position.y + 0.35f;
+        pb.Follow(player.transform, h);
+        return pb;
+    }
+
     private void OnTriggerExit(Collider other)
     {
         if (!other.CompareTag("Player")) return;
@@ -92,7 +128,8 @@ public class AmbientConversationTrigger : MonoBehaviour
         {
             DialogueLine line = lines[i];
 
-            if (SpeechBubbleUI.Registry.TryGetValue(line.speakerID, out SpeechBubbleUI bubble))
+            SpeechBubbleUI bubble = BubbleFor(line);
+            if (bubble != null)
             {
                 // Se mudou de personagem, apaga o balão anterior
                 if (lastBubble != null && lastBubble != bubble)
@@ -108,10 +145,12 @@ public class AmbientConversationTrigger : MonoBehaviour
                 if (!activeBubbles.Contains(bubble)) activeBubbles.Add(bubble);
                 lastBubble = bubble;
 
-                // Espera o tempo de digitação + o displayTime configurado na fala (ou a voz inteira, se for mais longa)
-                float waitTime = (line.GetText().Length * bubble.typingSpeed) + line.displayTime;
-                waitTime = Mathf.Max(waitTime, DialogueVoice.Length(line) + 0.2f);
-                yield return new WaitForSeconds(waitTime);
+                // the whole line is typed (all its pages), then it stays 'displayTime' (or the whole voice, if longer)
+                float started = Time.time;
+                yield return null;
+                while (bubble != null && bubble.Busy && Time.time - started < 60f) yield return null;
+                float rest = Mathf.Max(line.displayTime, DialogueVoice.Length(line) + 0.2f - (Time.time - started));
+                if (rest > 0f) yield return new WaitForSeconds(rest);
                 DialogueAnimator.LineEnded(line.animations, line.speakerID);
 
                 // Pausa entre falas (se não for a última)
@@ -138,7 +177,14 @@ public class AmbientConversationTrigger : MonoBehaviour
                 activeBubbles.Remove(lastBubble);
             }
         }
-        // Se for uma única fala, o balão fica até o player sair do trigger (OnTriggerExit)
+        else if (lastBubble != null)
+        {
+            // a single line stays a moment longer, then goes (it never stays stuck if the player is taken elsewhere)
+            yield return new WaitForSeconds(2.5f);
+            lastBubble.HideSpeech();
+            activeBubbles.Remove(lastBubble);
+            lastBubble = null;
+        }
 
         conversationCoroutine = null;
     }

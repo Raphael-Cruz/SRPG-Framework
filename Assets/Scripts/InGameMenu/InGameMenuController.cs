@@ -289,6 +289,7 @@ namespace InGameMenu.UI
             if (_open || menuRoot == null) return;
             if (UIFocus.AnyOpen) return;                                                     // the shop is open
             if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return;
+            if (!MenuAllowed()) return;
 
             _open = true;
             menuRoot.SetActive(true);
@@ -322,6 +323,19 @@ namespace InGameMenu.UI
                 characterPanel.SlotClicked -= OnSlotClick; characterPanel.SlotClicked += OnSlotClick;
                 if (characterPanel.defaultItemIcon == null) characterPanel.defaultItemIcon = defaultItemIcon;
             }
+        }
+
+        /// <summary>The menu opens only while the player walks freely in an exploration district (the city's districts,
+        /// the War Room): not in a battle, a cutscene, a scene visit (the mayor's office), a black / loading screen.</summary>
+        public static bool MenuAllowed()
+        {
+            if (BattleManager.Instance != null) return false;                                  // a battle is loaded
+            if (SceneVisit.Busy || SceneFader.IsCovering || LoadingScreen.IsShowing) return false;
+            if (QuestCodexUI.IsOpen) return false;
+            ExplorationDistrict d = ExplorationDistrict.Current;
+            if (d == null || !d.isActiveAndEnabled) return false;                              // not in an exploration map
+            PlayerController player = Object.FindAnyObjectByType<PlayerController>();
+            return player != null && player.isActiveAndEnabled;                                // cutscenes freeze the player
         }
 
         public void Close()
@@ -651,7 +665,7 @@ namespace InGameMenu.UI
                     notes.Add(DamageWord.Current + " " + dMin0 + "~" + dMax0 + " → " + unit.WeaponDamageMin + "~" + unit.WeaponDamageMax);
                 if (unit.MinAttackRange != rMin0 || unit.MaxAttackRange != rMax0)
                     notes.Add(ReachWord.Current + " " + Reach(rMin0, rMax0) + " → " + Reach(unit.MinAttackRange, unit.MaxAttackRange));
-                options.Add(new ItemActionPopup.Option { label = EquipWord.Current, hint = HintEquip.Current, enabled = true, action = () =>
+                options.Add(new ItemActionPopup.Option { label = EquipWord.Current, hint = HintEquip.Current, enabled = PartyEquipment.CanEquip(unit, item), action = () =>
                     {
                         EndEquipPreview();
                         if (PartyEquipment.Equip(unit, item.name)) { RefreshAfterEquip(); if (itemDetails != null) itemDetails.Message(string.Format(EquippedMsg.Current, item.DisplayName)); }
@@ -662,7 +676,7 @@ namespace InGameMenu.UI
             options.Add(new ItemActionPopup.Option { label = TradeWord.Current, hint = HintTrade.Current, enabled = _rows.Count > 1, action = () => { EndEquipPreview(); StartTrade(item, unit); } });
             options.Add(new ItemActionPopup.Option { label = StoreWord.Current, hint = HintStore.Current, enabled = true, action = () => { EndEquipPreview(); Store(item, unit); } });
             options.Add(new ItemActionPopup.Option { label = CancelWord.Current, enabled = true, action = ClosePopup });
-            OpenPopup(anchor, item.DisplayName, string.Join("\n", notes), options);
+            OpenPopup(anchor, null, null, options);   // only the buttons (the character panel shows the stat change)
         }
 
         void EndEquipPreview()
@@ -679,7 +693,7 @@ namespace InGameMenu.UI
             DbItem worn = unit != null ? PartyEquipment.Get(unit, slot) : null;
             if (worn == null) return;
             RectTransform anchor = characterPanel != null && characterPanel.SlotRects.TryGetValue(slot, out RectTransform r) ? r : null;
-            OpenPopup(anchor, worn.DisplayName, "", new List<ItemActionPopup.Option>
+            OpenPopup(anchor, null, null, new List<ItemActionPopup.Option>
             {
                 new ItemActionPopup.Option { label = UnequipWord.Current, hint = string.Format(HintUnequip.Current, unit.UnitName), enabled = true, action = () =>
                     {

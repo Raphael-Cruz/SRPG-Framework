@@ -72,7 +72,7 @@ public class ShopUI : MonoBehaviour
     static readonly LocalizedText ItemWord = new LocalizedText("Item", "Item");
     static readonly LocalizedText CostWord = new LocalizedText("Cost", "Custo");
     static readonly LocalizedText StockWord = new LocalizedText("Stock", "Estoque");
-    static readonly LocalizedText PriceWord = new LocalizedText("Price:", "Preço:");
+    static readonly LocalizedText PriceWord = new LocalizedText("Price", "Preço");
     static readonly LocalizedText BuyWord = new LocalizedText("Buy", "Comprar");
     static readonly LocalizedText CancelWord = new LocalizedText("Cancel", "Cancelar");
     static readonly LocalizedText NoItems = new LocalizedText("Nothing for sale.", "Nada à venda.");
@@ -248,7 +248,7 @@ public class ShopUI : MonoBehaviour
             go.SetActive(true);
             var row = new Row
             {
-                entry = e, item = item, icon = e.icon != null ? e.icon : _shop.defaultIcon, stockLeft = e.stock, view = (RectTransform)go.transform,
+                entry = e, item = item, icon = e.icon != null ? e.icon : ItemIcons.Get(item, _shop.defaultIcon), stockLeft = e.stock, view = (RectTransform)go.transform,
                 price = e.priceOverride >= 0 ? e.priceOverride : item.price
             };
             _rows.Add(row);

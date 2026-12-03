@@ -163,7 +163,13 @@ public class PostVictoryScene : MonoBehaviour
         Vector3 dir = lookAt - pos; dir.y = 0f;
         Quaternion rot = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(dir.normalized) : Quaternion.identity;
         GameObject body;
-        if (u != null && u.IsAlive) body = u.gameObject;
+        if (u != null && u.IsAlive)
+        {
+            body = u.gameObject;
+            // the victory scene hid everyone outside its shot (e.g. a hostage freed this battle, still an Ally then)
+            foreach (Renderer r in body.GetComponentsInChildren<Renderer>(true))
+                if (r is SkinnedMeshRenderer || r is MeshRenderer) r.enabled = true;
+        }
         else
         {
             body = VictoryPoses.SpawnModel(d, pos, rot);                // knocked out in the battle: stands here anyway
@@ -239,6 +245,7 @@ public class PostVictoryScene : MonoBehaviour
             bool holdsBox = false;
             foreach (Transform k in keep) if (k.IsChildOf(c.transform)) { holdsBox = true; break; }
             if (!holdsBox) { c.enabled = false; continue; }
+            c.enabled = true;                         // (the victory screen switched every canvas off, the boxes' one too)
             foreach (Transform child in c.transform)
             {
                 bool needed = false;

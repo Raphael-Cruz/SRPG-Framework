@@ -27,8 +27,24 @@ public static class PartyJoin
     public static bool InParty(UnitData d)
     {
         if (d == null) return false;
+        if (IsLost(d)) return false;                       // died for good / left the party
         if (d.joinsLater) { CheckQuestJoin(d); return WorldMemory.Has(Key(d)); }
         return IsPlayerSide(d);
+    }
+
+    static string LostKey(UnitData d) => "party_lost:" + d.name;
+
+    /// <summary>The character is gone for good (a permanent death, left the story): no longer in the party, its hero
+    /// spawn points stay empty.</summary>
+    public static bool IsLost(UnitData d) => d != null && WorldMemory.Has(LostKey(d));
+
+    /// <summary>Marks a character as gone for good (see IsLost).</summary>
+    public static void Lose(UnitData d)
+    {
+        if (d == null || IsLost(d)) return;
+        WorldMemory.Set(LostKey(d));
+        Debug.Log("[PartyJoin] " + d.name + " is gone from the party for good.");
+        Changed?.Invoke();
     }
 
     public static bool IsPlayerSide(UnitData d)

@@ -87,6 +87,11 @@ public class CharacterClassData : ScriptableObject
 {
     [Header("Identidade da Classe")]
     public string ClassName;
+    [Header("Equipment allowed")]
+    [Tooltip("Weapon families this class can wield (item 'family', e.g. Longsword, Shortsword). Empty = any weapon.")]
+    public System.Collections.Generic.List<string> weaponFamilies = new System.Collections.Generic.List<string>();
+    [Tooltip("The class can carry a shield in the off hand.")]
+    public bool canUseShields = true;
     public ClassTier Tier = ClassTier.Base;
     public MoralityAlignment Alignment = MoralityAlignment.None;
     [TextArea(2, 5)] public string Description;

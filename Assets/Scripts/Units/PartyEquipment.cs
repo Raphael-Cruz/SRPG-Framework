@@ -125,12 +125,26 @@ public static class PartyEquipment
 
     static Dictionary<EquipSlot, string> View(UnitData unit) => unit == _previewUnit && _previewWorn != null ? _previewWorn : Of(unit);
 
+    /// <summary>The character's class allows this piece (weapon families, shields). Other slots: always.</summary>
+    public static bool CanEquip(UnitData unit, DbItem item)
+    {
+        if (unit == null || item == null || !TryGetSlot(item, out EquipSlot slot)) return false;
+        CharacterClassData cls = unit.CharacterClass;
+        if (cls == null) return true;
+        if (slot == EquipSlot.OffHand) return cls.canUseShields;
+        if (slot != EquipSlot.Weapon || cls.weaponFamilies == null || cls.weaponFamilies.Count == 0) return true;
+        DbItem b = item.Base;
+        string fam = !string.IsNullOrEmpty(b.family) ? b.family : b.name;
+        return cls.weaponFamilies.Exists(f => !string.IsNullOrEmpty(f) && (string.Equals(f, fam, StringComparison.OrdinalIgnoreCase) || string.Equals(f, b.name, StringComparison.OrdinalIgnoreCase)));
+    }
+
     /// <summary>Wears an item from the character's own bag. The item that was in that slot goes back to the bag.</summary>
     public static bool Equip(UnitData unit, string itemName)
     {
         if (unit == null) return false;
         DbItem item = ItemDatabase.Find(Db(unit), itemName);
         if (!TryGetSlot(item, out EquipSlot slot)) return false;
+        if (!CanEquip(unit, item)) return false;                            // not for this class
         EndPreview();
         string bag = PartyInventory.Key(unit);
         if (!PartyInventory.Remove(bag, item.name)) return false;
