@@ -81,6 +81,7 @@ namespace InGameMenu.UI
 
             Vector2Int d = ReadDirection(kb, pad);
             bool confirm = (kb != null && kb.eKey.wasPressedThisFrame) || (pad != null && pad.buttonSouth.wasPressedThisFrame);
+            if (SystemShown) { systemPanel.Tick(d, confirm); return; }      // the SYSTEM tab has the keys
             if (_popup != null && _popup.IsOpen)
             {
                 if (d.y != 0) _popup.Move(-d.y);
@@ -256,6 +257,11 @@ namespace InGameMenu.UI
 
         // ------------------------------------------------------------------ the description field (ItemDetailsUI)
 
+        [Header("SYSTEM tab")]
+        [Tooltip("The SYSTEM tab's panel (settings, main menu, quit). Empty = found under the menu.")]
+        public SystemPanelUI systemPanel;
+        bool SystemShown => systemPanel != null && systemPanel.gameObject.activeInHierarchy;
+
         [Header("Item details (description field in the inventory frame)")]
         [Tooltip("The description field. Empty = found under the menu.")]
         public ItemDetailsUI itemDetails;
@@ -296,6 +302,7 @@ namespace InGameMenu.UI
             if (inventoryGrid == null) inventoryGrid = menuRoot.GetComponentInChildren<InventoryGridUI>(true);
             if (characterPanel == null) characterPanel = menuRoot.GetComponentInChildren<CharacterPanelUI>(true);
             if (itemDetails == null) itemDetails = menuRoot.GetComponentInChildren<ItemDetailsUI>(true);
+            if (systemPanel == null) systemPanel = menuRoot.GetComponentInChildren<SystemPanelUI>(true);
             _trading = false;
             UIFocus.Push(this);
             if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= OnCancel; InputManager.Instance.CancelPressed += OnCancel; }
@@ -309,6 +316,8 @@ namespace InGameMenu.UI
             }
             _openFrame = Time.frameCount;
             RefreshHeader();
+            LocalizeTabs();
+            LocalizationManager.OnLanguageChanged -= OnLanguage; LocalizationManager.OnLanguageChanged += OnLanguage;
             PlayerWallet.OnChanged -= OnGold; PlayerWallet.OnChanged += OnGold;
             PartyJoin.Changed -= OnPartyChanged; PartyJoin.Changed += OnPartyChanged;
             RefreshSquad();
@@ -345,6 +354,7 @@ namespace InGameMenu.UI
             PartyInventory.Changed -= RefreshInventory;
             PlayerWallet.OnChanged -= OnGold;
             PartyJoin.Changed -= OnPartyChanged;
+            LocalizationManager.OnLanguageChanged -= OnLanguage;
             if (characterPanel != null) characterPanel.SlotClicked -= OnSlotClick;
             if (InputManager.Instance != null) InputManager.Instance.CancelPressed -= OnCancel;
             ClosePopup();
@@ -376,6 +386,31 @@ namespace InGameMenu.UI
             if (locationSubtitle == null && locationTitle != null)
                 foreach (var t in locationTitle.GetComponentsInChildren<TMPro.TMP_Text>(true)) if (t != locationTitle) { locationSubtitle = t; break; }
             if (goldText == null) goldText = menuRoot.transform.Find("TopBar/GoldLabel/Amount")?.GetComponent<TMPro.TMP_Text>();
+            // the place names fit their boxes on one line (long district names, translations)
+            foreach (var t in new[] { locationTitle, locationSubtitle })
+                if (t != null) { TextFit.Auto(t, 0.4f); t.textWrappingMode = TMPro.TextWrappingModes.NoWrap; t.overflowMode = TMPro.TextOverflowModes.Ellipsis; }
+        }
+
+        // the tab names in the current language
+        static readonly Dictionary<string, LocalizedText> TabNames = new Dictionary<string, LocalizedText>(System.StringComparer.OrdinalIgnoreCase)
+        {
+            { "CLASS", new LocalizedText("CLASS", "CLASSE") }, { "SQUAD", new LocalizedText("SQUAD", "GRUPO") },
+            { "INVENTORY", new LocalizedText("INVENTORY", "INVENTÁRIO") }, { "CODEX", new LocalizedText("CODEX", "CÓDICE") },
+            { "SYSTEM", new LocalizedText("SYSTEM", "SISTEMA") }, { "MAP", new LocalizedText("MAP", "MAPA") },
+        };
+
+        // the language was changed in the SYSTEM tab: the header and the tab names follow at once
+        void OnLanguage(GameLanguage l) { if (_open) { RefreshHeader(); LocalizeTabs(); } }
+
+        void LocalizeTabs()
+        {
+            if (manager == null) return;
+            foreach (var tab in manager.tabs)
+            {
+                if (tab == null || tab.tabButton == null || !TabNames.TryGetValue(tab.tabName.Trim(), out LocalizedText n)) continue;
+                var l = tab.tabButton.GetComponentInChildren<TMPro.TMP_Text>(true);
+                if (l != null) { l.text = n.Current; TextFit.Auto(l, 0.5f); l.textWrappingMode = TMPro.TextWrappingModes.NoWrap; }
+            }
         }
 
         // the district the player is in (ExplorationDistrict: Kirkestrand, the Industrial District, the War Room...)
@@ -632,6 +667,7 @@ namespace InGameMenu.UI
             if (QuestCodexUI.IsOpen || QuestCodexUI.JustClosed) return;       // Back belongs to the codex
             if (_popup != null && _popup.IsOpen) { ClosePopup(); return; }   // Cancel closes the popup first
             if (_trading) { UiSounds.Cancel(); EndTrade(); return; }
+            if (SystemShown && systemPanel.Back()) return;                  // options -> categories
             Close();
         }
 

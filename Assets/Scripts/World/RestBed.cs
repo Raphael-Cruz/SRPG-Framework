@@ -22,6 +22,27 @@ public class RestBed : MonoBehaviour
     static readonly LocalizedText Question = new LocalizedText("Rest until tomorrow?", "Descansar até amanhã?");
     static readonly LocalizedText YesText = new LocalizedText("Rest", "Descansar");
     static readonly LocalizedText NoText = new LocalizedText("Not now", "Agora não");
+    static readonly LocalizedText TNoRest = new LocalizedText("NO TIME TO REST", "SEM TEMPO PARA DESCANSAR");
+    static readonly LocalizedText TNoRestText = new LocalizedText("{0} cannot wait. Deploy from the War Room first.", "{0} não pode esperar. Parta do War Room primeiro.");
+
+    /// <summary>A MAIN quest the party can be deployed on right now: the day cannot be skipped until it is resolved
+    /// (side quests have their own deadlines - skipping them is the player's choice).</summary>
+    public static QuestData MainQuestWaiting()
+    {
+        foreach (QuestData q in QuestLog.All())
+            if (q != null && q.kind == QuestKind.Main && q.CanDeploy) return q;
+        return null;
+    }
+
+    // tells the player why the bed / the Rest button does nothing
+    static bool RestLocked()
+    {
+        QuestData q = MainQuestWaiting();
+        if (q == null) return false;
+        UiSounds.Cancel();
+        QuestLog.Notify(TNoRest.Current, string.Format(TNoRestText.Current, q.title.Current));
+        return true;
+    }
 
     bool _inside, _busy;
     InteractionIndicator _indicator;
@@ -56,6 +77,7 @@ public class RestBed : MonoBehaviour
     public void AskToSleep()
     {
         if (_busy || ConfirmPopupUI.IsOpen) return;
+        if (RestLocked()) return;                               // a main quest is waiting for the party
         ConfirmPopupUI.Ask(Question.Current, yes => { if (yes) Sleep(); }, YesText.Current, NoText.Current);
     }
 
@@ -63,6 +85,7 @@ public class RestBed : MonoBehaviour
     public void Sleep()
     {
         if (_busy) return;
+        if (RestLocked()) return;
         _busy = true;
         SceneFader.Run(SleepRoutine());   // the fader lives across scenes, the night is never cut in half
     }

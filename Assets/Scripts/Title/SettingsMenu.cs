@@ -371,47 +371,21 @@ namespace Title
 
         static LocalizedText T(string en, string pt) => new LocalizedText(en, pt);
 
+        // the options come from SettingsOptions (shared with the in-game menu's SYSTEM tab)
         void DefineTabs()
         {
             _tabs.Clear();
-            var gameplay = new Tab { name = T("GAMEPLAY", "JOGABILIDADE") };
-            gameplay.rows.Add(Header(T("DISPLAY", "EXIBIÇÃO")));
-            gameplay.rows.Add(Toggle(T("Subtitles", "Legendas"), T("Show subtitles during dialogue and cutscenes.", "Mostra legendas nos diálogos e cenas."), () => GameSettings.Subtitles, b => GameSettings.Subtitles = b));
-            gameplay.rows.Add(Toggle(T("Show Damage Numbers", "Mostrar Números de Dano"), T("Show the damage dealt above the units in battle.", "Mostra o dano causado acima das unidades em batalha."), () => GameSettings.ShowDamageNumbers, b => GameSettings.ShowDamageNumbers = b));
-            gameplay.rows.Add(Choice(T("Text Speed", "Velocidade do Texto"), T("How fast dialogue text appears.", "A velocidade com que o texto dos diálogos aparece."),
-                () => new[] { T("Slow", "Lenta").Current, T("Normal", "Normal").Current, T("Fast", "Rápida").Current }, () => GameSettings.TextSpeed, i => GameSettings.TextSpeed = i));
-
-            var audio = new Tab { name = T("AUDIO", "ÁUDIO") };
-            audio.rows.Add(Header(T("VOLUME", "VOLUME")));
-            audio.rows.Add(Slider(T("Master Volume", "Volume Geral"), T("Adjust the overall volume of the game.", "Ajusta o volume geral do jogo."), () => GameSettings.MasterVolume, f => GameSettings.MasterVolume = f));
-            audio.rows.Add(Slider(T("Music Volume", "Volume da Música"), T("Adjust the game's music volume.", "Ajusta o volume da música do jogo."), () => GameSettings.MusicVolume, f => GameSettings.MusicVolume = f));
-            audio.rows.Add(Slider(T("SFX Volume", "Volume dos Efeitos"), T("Adjust the volume of sound effects.", "Ajusta o volume dos efeitos sonoros."), () => GameSettings.SfxVolume, f => GameSettings.SfxVolume = f));
-            audio.rows.Add(Slider(T("Ambience Volume", "Volume do Ambiente"), T("Adjust the volume of ambient sounds.", "Ajusta o volume dos sons de ambiente."), () => GameSettings.AmbienceVolume, f => GameSettings.AmbienceVolume = f));
-            audio.rows.Add(Header(T("OPTIONS", "OPÇÕES")));
-            audio.rows.Add(Toggle(T("Mute on Focus Loss", "Silenciar Fora de Foco"), T("Mute the game when its window is not focused.", "Silencia o jogo quando a janela não está em foco."), () => GameSettings.MuteOnFocusLoss, b => GameSettings.MuteOnFocusLoss = b));
-            audio.rows.Add(Toggle(T("Subtitles", "Legendas"), T("Show subtitles during dialogue and cutscenes.", "Mostra legendas nos diálogos e cenas."), () => GameSettings.Subtitles, b => GameSettings.Subtitles = b));
-            audio.rows.Add(Toggle(T("Show Damage Numbers", "Mostrar Números de Dano"), T("Show the damage dealt above the units in battle.", "Mostra o dano causado acima das unidades em batalha."), () => GameSettings.ShowDamageNumbers, b => GameSettings.ShowDamageNumbers = b));
-
-            var video = new Tab { name = T("VIDEO", "VÍDEO") };
-            video.rows.Add(Header(T("DISPLAY", "TELA")));
-            video.rows.Add(Toggle(T("Fullscreen", "Tela Cheia"), T("Play in fullscreen or in a window.", "Joga em tela cheia ou em janela."), () => GameSettings.Fullscreen, b => GameSettings.Fullscreen = b));
-            video.rows.Add(Choice(T("Resolution", "Resolução"), T("Screen resolution.", "Resolução da tela."), Resolutions, CurrentResolution, SetResolution));
-            video.rows.Add(Toggle(T("V-Sync", "Sincronia Vertical"), T("Lock the frame rate to the monitor to avoid tearing.", "Trava a taxa de quadros no monitor para evitar cortes na imagem."), () => GameSettings.VSync, b => GameSettings.VSync = b));
-            video.rows.Add(Header(T("GRAPHICS", "GRÁFICOS")));
-            video.rows.Add(Choice(T("Quality", "Qualidade"), T("Overall graphics quality.", "Qualidade geral dos gráficos."), () => QualitySettings.names, QualitySettings.GetQualityLevel, i => QualitySettings.SetQualityLevel(i, true)));
-
-            var controls = new Tab { name = T("CONTROLS", "CONTROLES") };
-            controls.rows.Add(Header(T("BATTLE CAMERA", "CÂMERA DE BATALHA")));
-            controls.rows.Add(Slider(T("Camera Sensitivity", "Sensibilidade da Câmera"), T("How fast the battle camera turns and tilts.", "A velocidade com que a câmera da batalha gira e inclina."), () => GameSettings.CameraSensitivity, f => GameSettings.CameraSensitivity = f));
-            controls.rows.Add(Toggle(T("Invert Y Axis", "Inverter Eixo Y"), T("Invert the battle camera tilt (Up / Down).", "Inverte a inclinação da câmera da batalha (Cima / Baixo)."), () => GameSettings.InvertY, b => GameSettings.InvertY = b));
-
-
-            var lang = new Tab { name = T("LANGUAGE", "IDIOMA") };
-            lang.rows.Add(Header(T("LANGUAGE", "IDIOMA")));
-            lang.rows.Add(Choice(T("Language", "Idioma"), T("Language of the texts and subtitles.", "Idioma dos textos e legendas."),
-                () => new[] { "English", "Português" }, () => (int)LocalizationManager.CurrentLanguage, i => LocalizationManager.SetLanguage((GameLanguage)i)));
-
-            _tabs.AddRange(new[] { gameplay, audio, video, controls, lang });
+            foreach (SettingsOptions.Category c in SettingsOptions.All())
+            {
+                var tab = new Tab { name = c.name };
+                foreach (SettingsOptions.Option o in c.options)
+                    tab.rows.Add(new Row
+                    {
+                        kind = o.kind == SettingsOptions.Kind.Slider ? Kind.Slider : o.kind == SettingsOptions.Kind.Toggle ? Kind.Toggle : o.kind == SettingsOptions.Kind.Choice ? Kind.Choice : Kind.Header,
+                        label = o.label, desc = o.desc, getF = o.getF, setF = o.setF, getB = o.getB, setB = o.setB, getI = o.getI, setI = o.setI, options = o.options
+                    });
+                _tabs.Add(tab);
+            }
         }
 
         static Row Header(LocalizedText l) => new Row { kind = Kind.Header, label = l, desc = new LocalizedText("", "") };

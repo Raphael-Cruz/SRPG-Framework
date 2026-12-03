@@ -25,6 +25,22 @@ public static class GameSettings
     public static bool Fullscreen { get => Screen.fullScreen; set => Screen.fullScreen = value; }
     public static bool VSync { get => QualitySettings.vSyncCount > 0; set { QualitySettings.vSyncCount = value ? 1 : 0; SetB("VSync", value); } }
 
+    /// <summary>Graphics preset: 0 Low, 1 Medium, 2 High (each a Quality level with its own URP asset:
+    /// Fast / Good / Fantastic). Saved; the V-Sync choice is kept when it changes.</summary>
+    public static int Quality
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt(P + "Quality", 1), 0, 2);
+        set { PlayerPrefs.SetInt(P + "Quality", Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); ApplyQuality(); }
+    }
+    static readonly int[] QualityLevels = { 1, 3, 5 };
+
+    static void ApplyQuality()
+    {
+        int level = QualityLevels[Quality];
+        if (level < QualitySettings.names.Length && QualitySettings.GetQualityLevel() != level) QualitySettings.SetQualityLevel(level, true);
+        if (PlayerPrefs.HasKey(P + "VSync")) QualitySettings.vSyncCount = GetB("VSync", true) ? 1 : 0;   // the level's own value does not win
+    }
+
     static float Get(string k, float d) => PlayerPrefs.GetFloat(P + k, d);
     static void Set(string k, float v) { PlayerPrefs.SetFloat(P + k, Mathf.Clamp01(v)); PlayerPrefs.Save(); }
     static bool GetB(string k, bool d) => PlayerPrefs.GetInt(P + k, d ? 1 : 0) == 1;
@@ -34,7 +50,7 @@ public static class GameSettings
     {
         AudioListener.volume = 1f;                       // the master volume is the mixer's Master group now
         AudioManager.ApplyVolumes();
-        if (PlayerPrefs.HasKey(P + "VSync")) QualitySettings.vSyncCount = GetB("VSync", true) ? 1 : 0;
+        ApplyQuality();
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
