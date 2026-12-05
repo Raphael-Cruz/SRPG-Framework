@@ -145,8 +145,15 @@ public class SpeechBubbleUI : MonoBehaviour
         {
             if (g is TMP_Text t)
             {
-                Material fm = t.fontMaterial;                      // its own instance
-                if (fm.HasProperty("unity_GUIZTestMode")) fm.SetFloat("unity_GUIZTestMode", Always);
+                // the font's shader doesn't declare the depth-test switch: use the "Overlay" twin (ZTest Always),
+                // from a template material in Resources so the shader is in the build, with this font's own values
+                Material onTop = TextOnTopTemplate();
+                if (onTop != null)
+                {
+                    var tm = new Material(onTop) { name = t.fontSharedMaterial.name + " (on top)" };
+                    tm.CopyPropertiesFromMaterial(t.fontSharedMaterial);
+                    t.fontMaterial = tm;
+                }
                 continue;
             }
             var m = new Material(g.materialForRendering) { name = g.materialForRendering.name + " (on top)" };
@@ -154,6 +161,25 @@ public class SpeechBubbleUI : MonoBehaviour
             g.material = m;
         }
         if (myCanvas != null) { myCanvas.overrideSorting = true; myCanvas.sortingOrder = 500; }
+    }
+
+    static Material _textOnTop;
+    static Material TextOnTopTemplate()
+    {
+        if (_textOnTop == null) _textOnTop = Resources.Load<Material>("UI/Bubble/BubbleTextOnTop");
+        return _textOnTop;
+    }
+
+    // letters from a fallback font are drawn by extra sub-meshes with their own material: on top too
+    void SubMeshesOnTop()
+    {
+        if (speechText == null || TextOnTopTemplate() == null) return;
+        Shader overlay = TextOnTopTemplate().shader;
+        foreach (TMP_SubMeshUI sub in speechText.GetComponentsInChildren<TMP_SubMeshUI>(true))
+        {
+            Material m = sub.material;
+            if (m != null && m.shader != overlay) { m = new Material(m) { shader = overlay }; sub.material = m; }
+        }
     }
 
     private IEnumerator Routine_ShowSpeech(string text)
@@ -176,6 +202,7 @@ public class SpeechBubbleUI : MonoBehaviour
             speechText.text = page;
             speechText.maxVisibleCharacters = 0;
             speechText.ForceMeshUpdate();
+            SubMeshesOnTop();
             int total = speechText.textInfo.characterCount;
             for (int shown = 1; shown <= total; shown++)
             {
