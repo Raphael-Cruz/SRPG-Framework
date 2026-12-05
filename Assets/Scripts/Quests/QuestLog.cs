@@ -138,6 +138,7 @@ public static class QuestLog
         Message?.Invoke(HNewQuest.Current, q.title.Current);
         Changed?.Invoke(q);
         AnnounceStage(q, 0, false);
+        if (q.autoSaveOnStart) SaveSystem.AutoSaveSoon();
     }
 
     /// <summary>An objective of the CURRENT stage is done (ignored for other stages / quests not active).</summary>
@@ -151,15 +152,16 @@ public static class QuestLog
         if (obj == null || !p.done.Add(objectiveId)) return;
 
         int need = stage.required > 0 ? Mathf.Min(stage.required, stage.objectives.Count) : stage.objectives.Count;
-        if (p.done.Count < need)
+        bool over = string.IsNullOrEmpty(stage.endsWith) ? p.done.Count >= need : objectiveId == stage.endsWith;
+        // objectives are not announced (too much on screen): only a new quest and the end of one are; the codex
+        // and the minimap's blinking point show what to do next
+        if (!over)
         {
-            Message?.Invoke(HObjectiveDone.Current, obj.text.Current);
             Changed?.Invoke(q);
             return;
         }
 
         // the stage is over: the next one, or the end of the quest
-        Message?.Invoke(HObjectiveDone.Current, obj.text.Current);
         p.done.Clear();
         p.stage++;
         p.stageDay = GameCalendar.Day;
@@ -267,8 +269,13 @@ public static class QuestLog
     /// <summary>A message for the player that is not about one quest (e.g. "you were away for 2 days").</summary>
     public static void Notify(string header, string text) => Message?.Invoke(header, text);
 
+    /// <summary>OFF: "new objective" messages are not shown (only new / completed / failed / expired quests).</summary>
+    static readonly bool AnnounceObjectives = false;
+
     static void AnnounceStage(QuestData q, int stageIndex, bool isNew)
     {
+        // new objectives are not announced any more (see Complete): kept as the one place to bring it back
+        if (!AnnounceObjectives) return;
         QuestStage s = q.StageAt(stageIndex);
         if (s == null) return;
         foreach (QuestObjective o in s.objectives)

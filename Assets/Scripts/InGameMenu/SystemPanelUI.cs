@@ -32,8 +32,9 @@ namespace InGameMenu.UI
         static readonly LocalizedText TQuitDesc = new LocalizedText("Close the game and return to the desktop. Progress since your last save is lost.", "Fecha o jogo e volta para a área de trabalho. O progresso desde o último salvamento é perdido.");
         static readonly LocalizedText TAskMainMenu = new LocalizedText("Return to the main menu?\nProgress since your last save will be lost.", "Voltar ao menu principal?\nO progresso desde o último salvamento será perdido.");
         static readonly LocalizedText TAskQuit = new LocalizedText("Quit to the desktop?\nProgress since your last save will be lost.", "Sair para a área de trabalho?\nO progresso desde o último salvamento será perdido.");
-        static readonly LocalizedText TCategoryDesc = new LocalizedText("Choose an option with W/S, then E to change it.", "Escolha uma opção com W/S e aperte E para alterá-la.");
+        static readonly LocalizedText TCategoryDesc = new LocalizedText("Choose an option with {UP_DOWN}, then {CONFIRM} to change it.", "Escolha uma opção com {UP_DOWN} e aperte {CONFIRM} para alterá-la.");
         static readonly LocalizedText THint = new LocalizedText("[W/S] Choose   [A/D] Change   [E] Select   [Q] Back", "[W/S] Escolher   [A/D] Alterar   [E] Selecionar   [Q] Voltar");
+        static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose / Change   [A] Select   [B] Back", "[D-Pad] Escolher / Alterar   [A] Selecionar   [B] Voltar");
         static readonly LocalizedText TOn = new LocalizedText("On", "Sim");
         static readonly LocalizedText TOff = new LocalizedText("Off", "Não");
         const string TitleScene = "PressStartScene";
@@ -78,7 +79,7 @@ namespace InGameMenu.UI
         {
             if (_leftTitle != null) _leftTitle.text = TSystem.Current;
             if (_rightTitle != null) _rightTitle.text = TAbout.Current;
-            if (_hint != null) _hint.text = THint.Current;
+            InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THint, THintPad));   // keyboard or controller, live
         }
 
         void OnEnable() { Show(); }
@@ -229,7 +230,7 @@ namespace InGameMenu.UI
             if (_inOptions && _opt >= 0 && _opt < _opts.Count) return _opts[_opt].desc.Current;
             if (IsMainMenu(_cat)) return TMainMenuDesc.Current;
             if (IsQuit(_cat)) return TQuitDesc.Current;
-            return TCategoryDesc.Current;
+            return InputGlyphs.Resolve(TCategoryDesc.Current);
         }
 
         void KeepVisible()

@@ -9,10 +9,14 @@ using UnityEngine.UI;
 /// COMPLETE"...) and the text under it. Listens to QuestLog.Message. The look is the prefab
 /// Resources/UI/Quests/QuestToast (made by BuildHierarchy; edit it freely - parts are found by name:
 /// Panel, Panel/Header, Panel/Text).
+/// Kept off the player's way: a message that is already on screen or waiting is never added again (pressing the bed
+/// five times shows ONE "no time to rest", kept up a little longer), and while others wait each one stays shorter.
 /// </summary>
 public class QuestToastUI : MonoBehaviour
 {
     public float showSeconds = 2.8f, fadeSeconds = 0.35f;
+    [Tooltip("How long each message stays while more are waiting behind it.")]
+    public float busySeconds = 1.6f;
     [Tooltip("Played with each message (empty = the UI confirm sound).")]
     public AudioClip sound;
     [Range(0f, 1f)] public float soundVolume = 1f;
@@ -23,6 +27,8 @@ public class QuestToastUI : MonoBehaviour
     TMP_Text _header, _text;
     RectTransform _panel;
     bool _running;
+    (string header, string text) _current;
+    bool _showing, _again;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -43,7 +49,10 @@ public class QuestToastUI : MonoBehaviour
             if (prefab == null) _inst.BuildHierarchy(null);
             _inst.Bind();
         }
-        _inst._queue.Enqueue((header, text));
+        var msg = (header, text);
+        if (_inst._showing && _inst._current == msg) { _inst._again = true; return; }   // the same one again: it just stays up
+        foreach (var waiting in _inst._queue) if (waiting == msg) return;                // already waiting its turn
+        _inst._queue.Enqueue(msg);
         if (!_inst._running) _inst.StartCoroutine(_inst.Run());
     }
 
@@ -65,11 +74,17 @@ public class QuestToastUI : MonoBehaviour
             // not under a black screen / loading (e.g. a quest failing during the night): wait until it is seen
             while (SceneFader.IsCovering || LoadingScreen.IsShowing) yield return null;
             var (h, t) = _queue.Dequeue();
+            _current = (h, t); _showing = true; _again = false;
             if (_header != null) _header.text = h;
             if (_text != null) _text.text = t;
             if (sound != null) UiSounds.PlayClip(sound, soundVolume); else UiSounds.Confirm();
             yield return Fade(0f, 1f);
-            for (float w = 0f; w < showSeconds; w += Time.unscaledDeltaTime) yield return null;
+            for (float w = 0f; w < (_queue.Count > 0 ? busySeconds : showSeconds); w += Time.unscaledDeltaTime)
+            {
+                if (_again) { _again = false; w = 0f; }      // asked again while up: the time starts over, nothing new
+                yield return null;
+            }
+            _showing = false;                                 // going away: the same message asked now comes back after
             yield return Fade(1f, 0f);
         }
         _running = false;

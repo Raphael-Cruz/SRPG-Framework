@@ -31,6 +31,8 @@ public class SceneDoor : MonoBehaviour
     [Header("Destino")]
     [Tooltip("Cena para carregar (precisa estar no Build Profile). Vazio = continua nesta cena.")]
     [SerializeField] private string targetScene = "";
+    /// <summary>The scene this door leads to (empty = a spot in this same scene). Read by the minimap.</summary>
+    public string TargetScene => targetScene;
     [Tooltip("Single = troca a cena inteira. Additive = abre a cena por cima desta.")]
     [SerializeField] private LoadSceneMode loadMode = LoadSceneMode.Single;
     [Tooltip("Nome do objeto vazio na cena de destino onde o personagem aparece. Vazio = posicao da propria cena.")]

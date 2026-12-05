@@ -12,7 +12,7 @@ public static class BattleStats
     {
         public Unit unit;                 // null once it fell and was removed
         public UnitData data;
-        public int damageDealt, hits, kills, exp;
+        public int damageDealt, hits, kills, exp, healed, heals;
         /// <summary>Fell in the battle: knocked out (Rookie / a battle where nobody dies: back after it) or dead (Veteran).</summary>
         public bool knockedOut, died;
     }
@@ -31,6 +31,10 @@ public static class BattleStats
     //    farming weaker ones pays almost nothing)
     //  Same level: hit 10, hit + kill 40. A unit that lands ~3 blows and 1 kill gets ~60 (+20 as MVP): about one level
     //  every two battles for the front line, a bit slower for the others.
+    //  - a healer (Einer) is not a fighter: each heal SKILL on an ally pays 1 EXP per 2 HP it really restored, between
+    //    2 and 30 (healing someone at full HP pays nothing; items pay nothing - anyone can drink a potion).
+    //    A ~20 HP heal = 10 EXP, like a blow.
+    public const float ExpPerHealedHP = 0.5f; public const int ExpMinHeal = 2, ExpMaxHeal = 30;
     public const int ExpPerHit = 10, ExpPerKill = 30, ExpHitPerLevelGap = 3, ExpKillPerLevelGap = 8;
     public const int ExpMinHit = 1, ExpMaxHit = 30, ExpMinKill = 5, ExpMaxKill = 100;
 
@@ -87,10 +91,20 @@ public static class BattleStats
         }
     }
 
+    /// <summary>A heal skill restored 'restored' HP to an ally (CurrentHP after - before): the healer earns EXP for it.</summary>
+    public static void RecordHeal(Unit healer, Unit target, int restored)
+    {
+        if (healer == null || target == null || restored <= 0 || healer.Team == UnitTeam.Enemy || target.Team == UnitTeam.Enemy) return;
+        Entry e = For(healer);
+        e.healed += restored;
+        e.heals++;
+        e.exp += Mathf.Clamp(Mathf.RoundToInt(restored * ExpPerHealedHP), ExpMinHeal, ExpMaxHeal);
+    }
+
     /// <summary>A party member fell: knocked out (it only withdrew) or dead for good.</summary>
     public static void RecordFall(Unit unit, bool withdrew)
     {
-        if (unit == null || unit.Team != UnitTeam.Player) return;
+        if (unit == null || !GameDifficulty.IsPartyCharacter(unit)) return;
         Entry e = For(unit);
         if (withdrew) e.knockedOut = true; else e.died = true;
     }

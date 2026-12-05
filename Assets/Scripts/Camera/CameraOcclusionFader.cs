@@ -14,9 +14,14 @@ public class CameraOcclusionFader : MonoBehaviour
     [Tooltip("Liga/desliga o efeito.")]
     [SerializeField] private bool fade = true;
 
+    [Tooltip("ON = what is in the way switches off at once (its shadow stays). OFF (default) = URP Lit materials fade " +
+             "smoothly down to Faded Alpha; they keep writing depth while faded, so a building never shows its own " +
+             "inside faces (it does not look deformed).")]
+    [SerializeField] private bool hideCompletely = false;
+
     [Tooltip("Transparencia dos objetos que ficam na frente (0 = invisivel, 1 = normal).")]
     [Range(0f, 1f)]
-    [SerializeField] private float fadedAlpha = 0.2f;
+    [SerializeField] private float fadedAlpha = 0.08f;
 
     [Tooltip("Velocidade da transicao (maior = mais rapido).")]
     [SerializeField] private float fadeSpeed = 5f;
@@ -179,7 +184,7 @@ public class CameraOcclusionFader : MonoBehaviour
             originalShadows = r.shadowCastingMode
         };
 
-        bool canFade = f.originals.Length > 0;
+        bool canFade = !hideCompletely && f.originals.Length > 0;
         foreach (Material m in f.originals)
             if (m == null || !m.HasProperty(SurfaceId) || !m.HasProperty(BaseColorId)) { canFade = false; break; }
 
@@ -244,7 +249,9 @@ public class CameraOcclusionFader : MonoBehaviour
         m.SetOverrideTag("RenderType", "Transparent");
         m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
         m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-        m.SetInt("_ZWrite", 0);
+        // depth stays on: only the nearest faces of the building are drawn (see-through without its inside faces and
+        // back walls showing through - that made faded buildings look deformed); what stands behind is already drawn
+        m.SetInt("_ZWrite", 1);
         m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
         m.DisableKeyword("_ALPHATEST_ON");
         m.renderQueue = (int)RenderQueue.Transparent;

@@ -65,7 +65,7 @@ public class QuestCodexUI : MonoBehaviour
     static readonly LocalizedText TLastDay = new LocalizedText("Last day!", "Último dia!");
     static readonly LocalizedText TObjectives = new LocalizedText("OBJECTIVES", "OBJETIVOS");
     static readonly LocalizedText TRewards = new LocalizedText("REWARDS", "RECOMPENSAS");
-    static readonly LocalizedText THintPad = new LocalizedText("[W/S] Choose   [LB/RB] Tabs   [B] Back", "[W/S] Escolher   [LB/RB] Abas   [B] Voltar");
+    static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose   [LB/RB] Tabs   [B] Back", "[D-Pad] Escolher   [LB/RB] Abas   [B] Voltar");
     static readonly LocalizedText THintKeys = new LocalizedText("[W/S] Choose   [Z/C] Tabs   [Q] Back", "[W/S] Escolher   [Z/C] Abas   [Q] Voltar");
     static readonly LocalizedText TClose = new LocalizedText("CLOSE", "FECHAR");
     static readonly LocalizedText TDoneTab = new LocalizedText("FINISHED", "ENCERRADAS");
@@ -103,7 +103,7 @@ public class QuestCodexUI : MonoBehaviour
     bool MemTab => _tab == MemoriesTab;
     List<QuestData> _quests = new List<QuestData>();
     int _tab, _selected, _openFrame;
-    bool _open, _padHint, _allowDeploy, _menuMode;
+    bool _open, _allowDeploy, _menuMode;
     System.Action<int> _onMenuTab;
     System.Action _onBack;
     Focus _focus = Focus.List;
@@ -139,7 +139,7 @@ public class QuestCodexUI : MonoBehaviour
         Open(title, false);
         if (_inst == null) return;
         _inst._menuMode = true; _inst._onMenuTab = onMenuTab; _inst._onBack = onBack;
-        if (_inst._hint != null) _inst._hint.text = _inst._padHint ? THintMenuPad.Current : THintMenuKeys.Current;
+        InputGlyphs.Bind(_inst._hint, () => InputGlyphs.Pick(THintMenuKeys, THintMenuPad));   // keyboard or controller, live
     }
 
     public static void Close() { if (_inst != null) _inst.Hide(); }
@@ -212,8 +212,7 @@ public class QuestCodexUI : MonoBehaviour
         UIFocus.Push(this);
         if (_header != null) _header.text = title;
         if (_day != null) _day.text = GameCalendar.Label(GameCalendar.Day);
-        _padHint = Gamepad.current != null && Gamepad.current.lastUpdateTime > (Keyboard.current != null ? Keyboard.current.lastUpdateTime : 0);
-        if (_hint != null) _hint.text = _padHint ? THintPad.Current : THintKeys.Current;
+        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         if (_closeLabel != null) _closeLabel.text = TClose.Current;
         if (_deployLabel != null) _deployLabel.text = TDeploy.Current;
         if (_deployButton != null) _deployButton.gameObject.SetActive(_allowDeploy);
@@ -356,6 +355,8 @@ public class QuestCodexUI : MonoBehaviour
     {
         QuestData q = SelectedQuest;
         if (!CanDeploySelected) { UiSounds.Cancel(); return; }
+        if (DemoLock.Locks(q)) { ConfirmPopupUI.Tell(DemoLock.TrainMessage.Current); return; }   // demo: no train yet
+        if (RestBed.TripLocked(q)) return;                      // a main quest needs the party today: no days away
         ConfirmPopupUI.Ask(string.Format(TDeployAsk.Current, q.title.Current, q.daysAway == 1 ? TOneDay.Current : string.Format(TDays.Current, Mathf.Max(0, q.daysAway))), yes =>
         {
             if (!yes) return;

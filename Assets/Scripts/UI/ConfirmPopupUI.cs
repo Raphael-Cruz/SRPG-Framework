@@ -49,6 +49,40 @@ public class ConfirmPopupUI : MonoBehaviour
         _inst.Open(question, answer, yes, no);
     }
 
+    static readonly LocalizedText DefOk = new LocalizedText("OK", "OK");
+
+    /// <summary>Changes the open question's text (e.g. a countdown "... 9 s").</summary>
+    public static void SetText(string question) { if (IsOpen && _inst._question != null) _inst._question.text = question; }
+
+    /// <summary>Closes the open question as if the player chose yes / no (e.g. a time limit ran out).</summary>
+    public static void Dismiss(bool yes) { if (IsOpen) _inst.Choose(yes); }
+
+    /// <summary>A message with a single OK button (e.g. "Quest not available yet"). 'done' runs when it closes.</summary>
+    public static void Tell(string message, Action done = null, string ok = null)
+    {
+        Ask(message, _ => done?.Invoke(), string.IsNullOrEmpty(ok) ? DefOk.Current : ok, null);
+        _inst.SetSingle(true);
+    }
+
+    bool _single;
+    Vector2 _yesPos; bool _hasYesPos;
+
+    // one button: No hidden and Yes centred under the text (put back for the next question)
+    void SetSingle(bool on)
+    {
+        _single = on;
+        var y = _yesBg != null ? _yesBg.rectTransform : null;
+        if (y != null && !_hasYesPos) { _yesPos = y.anchoredPosition; _hasYesPos = true; }
+        if (_noBg != null) _noBg.gameObject.SetActive(!on);
+        else if (_noLabel != null) _noLabel.gameObject.SetActive(!on);
+        if (y != null && _noBg != null)
+        {
+            var n = _noBg.rectTransform;
+            y.anchoredPosition = on ? new Vector2((_yesPos.x + n.anchoredPosition.x) * 0.5f, _yesPos.y) : _yesPos;
+        }
+        _selected = 0; Paint();
+    }
+
     void Bind()
     {
         _group = GetComponent<CanvasGroup>();
@@ -67,6 +101,7 @@ public class ConfirmPopupUI : MonoBehaviour
     void Open(string question, Action<bool> answer, string yes, string no)
     {
         if (_open) Choose(false);
+        if (_single) SetSingle(false);
         _answer = answer;
         if (_question != null) _question.text = question;
         if (_yesLabel != null) _yesLabel.text = string.IsNullOrEmpty(yes) ? DefYes.Current : yes;
@@ -84,8 +119,8 @@ public class ConfirmPopupUI : MonoBehaviour
         if (!_open || Time.frameCount == _openFrame) return;   // the press that opened it is not an answer
         int h = GameInput.MenuHorizontal, v = GameInput.MenuVertical;     // side by side or one above the other
         int dir = h != 0 ? h : v;
-        if (dir != 0) { int to = dir < 0 ? 0 : 1; if (to != _selected) { _selected = to; Paint(); UiSounds.UpDown(); } }
-        if (GameInput.TakeBack()) { Choose(false); return; }
+        if (dir != 0 && !_single) { int to = dir < 0 ? 0 : 1; if (to != _selected) { _selected = to; Paint(); UiSounds.UpDown(); } }
+        if (GameInput.TakeBack()) { Choose(_single); return; }
         if (GameInput.TakeConfirm()) Choose(_selected == 0);
     }
 
@@ -105,9 +140,13 @@ public class ConfirmPopupUI : MonoBehaviour
             else bg.color = on ? selectedColor : idleColor;
         }
         if (label != null && art) label.color = on ? labelSelected : labelIdle;
-        var glow = bg != null ? bg.transform.Find("Glow") : null;           // the gold glow of the choice window
-        if (glow != null && glow.gameObject.activeSelf != on) glow.gameObject.SetActive(on);
+        // the gold glow of the choice window is switched off for now (it did not look good); turn ShowGlow on to bring it back
+        var glow = bg != null ? bg.transform.Find("Glow") : null;
+        bool lit = on && ShowGlow;
+        if (glow != null && glow.gameObject.activeSelf != lit) glow.gameObject.SetActive(lit);
     }
+
+    const bool ShowGlow = false;
 
     void Choose(bool yes)
     {

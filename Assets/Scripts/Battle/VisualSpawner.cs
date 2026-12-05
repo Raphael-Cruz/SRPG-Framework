@@ -16,6 +16,9 @@ public class VisualSpawner : MonoBehaviour
         return false;
     }
 
+    // a character who fights alongside the party but is not a member and never joins (not Player side, not joinsLater)
+    static bool IsGuest(UnitData d) => !d.joinsLater && !PartyJoin.IsPlayerSide(d) && !PartyJoin.IsLost(d);
+
     public void SpawnAllUnits()
     {
         // Procura todos os objetos na cena que têm o script SpawnPoint
@@ -36,7 +39,8 @@ public class VisualSpawner : MonoBehaviour
 
             // a hero spot of a party character who is not in the party now (never joined - e.g. Einer never freed -,
             // died for good, left) stays empty; hostages (captive) are placed anyway
-            if (point.isPlayer && !point.captive && InRoster(point.unitToSpawn) && !PartyJoin.InParty(point.unitToSpawn))
+            // A guest (e.g. Mads_Intro: an Ally who never joins) is never "in the party" and always fights where placed.
+            if (point.isPlayer && !point.captive && InRoster(point.unitToSpawn) && !IsGuest(point.unitToSpawn) && !PartyJoin.InParty(point.unitToSpawn))
             {
                 Debug.Log($"[Spawn] {point.unitToSpawn.name} is not in the party: '{point.name}' stays empty.", point.gameObject);
                 continue;

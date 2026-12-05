@@ -34,13 +34,68 @@ public class RestBed : MonoBehaviour
         return null;
     }
 
+    static readonly LocalizedText TWaiting = new LocalizedText("Someone is waiting for you. ({0})", "Alguém está esperando por você. ({0})");
+
+    static readonly LocalizedText TPressing = new LocalizedText("{0} needs you today. Days cannot pass until you deal with it.", "{0} precisa de você hoje. Os dias não podem passar até você resolver isso.");
+    static readonly LocalizedText TNoTrip = new LocalizedText("NO TIME FOR THIS", "SEM TEMPO PARA ISSO");
+
+    /// <summary>A MAIN quest whose stage has run its 'Rest Lock After Days' (e.g. A Day Off: Mads is waiting after
+    /// two days): no more resting until that stage ends.</summary>
+    public static QuestData MainQuestExpecting()
+    {
+        foreach (QuestData q in QuestLog.All())
+        {
+            if (q == null || q.kind != QuestKind.Main || !QuestLog.IsActive(q)) continue;
+            QuestStage st = q.StageAt(QuestLog.StageOf(q));
+            if (st != null && st.restLockAfterDays > 0 && QuestLog.DaysInStage(q) >= st.restLockAfterDays) return q;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The MAIN quest that keeps the days from passing right now - by the bed AND by any deployed side quest (a trip
+    /// takes days too) - and why; null = days may pass. A running main quest's stage is "today's business" (talk to
+    /// the mayor, go to the pass...): no day passes until it moves on. The only stages where time may pass are the
+    /// ones with 'Rest Lock After Days' (A Day Off), and only until that many days. A quest the demo locks (DemoLock)
+    /// stops blocking once it waits at its locked departure: the player cannot go on with it.
+    /// </summary>
+    public static QuestData DayBlocker(out string why)
+    {
+        why = null;
+        foreach (QuestData q in QuestLog.All())
+        {
+            if (q == null || q.kind != QuestKind.Main || !QuestLog.IsActive(q) || (DemoLock.Locks(q) && q.CanDeploy)) continue;   // the demo stops it at its departure: never stuck
+            QuestStage st = q.StageAt(QuestLog.StageOf(q));
+            if (st == null) continue;
+            if (st.restLockAfterDays > 0)
+            {
+                if (QuestLog.DaysInStage(q) < st.restLockAfterDays) continue;   // a stage where days may pass
+                why = !string.IsNullOrEmpty(st.restLockText.en) ? st.restLockText.Current : string.Format(TWaiting.Current, q.title.Current);
+                return q;
+            }
+            why = q.CanDeploy ? string.Format(TNoRestText.Current, q.title.Current) : string.Format(TPressing.Current, q.title.Current);
+            return q;
+        }
+        return null;
+    }
+
     // tells the player why the bed / the Rest button does nothing
     static bool RestLocked()
     {
-        QuestData q = MainQuestWaiting();
-        if (q == null) return false;
+        if (DayBlocker(out string why) == null) return false;
         UiSounds.Cancel();
-        QuestLog.Notify(TNoRest.Current, string.Format(TNoRestText.Current, q.title.Current));
+        QuestLog.Notify(TNoRest.Current, why);
+        return true;
+    }
+
+    /// <summary>A deployed side quest takes days away: it cannot leave while a main quest needs the party. Shows why
+    /// (a one-button popup) and returns true. Trips of 0 days and main quests themselves are never stopped.</summary>
+    public static bool TripLocked(QuestData trip)
+    {
+        if (trip == null || trip.kind == QuestKind.Main || trip.daysAway <= 0) return false;
+        if (DayBlocker(out string why) == null) return false;
+        UiSounds.Cancel();
+        ConfirmPopupUI.Tell(TNoTrip.Current + "\n" + why);
         return true;
     }
 

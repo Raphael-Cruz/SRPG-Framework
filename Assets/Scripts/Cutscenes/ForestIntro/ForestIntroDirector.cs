@@ -834,7 +834,9 @@ namespace ForestIntro
             {
                 // dialogue animations find the characters by these IDs (both models of a person share it)
                 string n = t.name;
-                string id = n.StartsWith("Bandit_") ? n.Split(' ')[0] : n.Split('_', ' ')[0];
+                // a bandit is known by its "Bandit_..." part wherever it is in the name (e.g. Commom_Bandit_Leader)
+                int bi = n.IndexOf("Bandit_", System.StringComparison.Ordinal);
+                string id = bi >= 0 ? n.Substring(bi).Split(' ')[0] : n.Split('_', ' ')[0];
                 t.gameObject.AddComponent<DialogueActor>().actorID = id;
                 if (t.gameObject.activeInHierarchy) { var da = t.GetComponent<DialogueActor>(); da.enabled = false; da.enabled = true; }
             }
@@ -978,8 +980,8 @@ namespace ForestIntro
             {
                 if (b.actor == null) continue;
                 Transform spot = b.stopPoint != null ? b.stopPoint : b.actor;
-                if (b.actor.name.StartsWith(want)) return spot;
-                if (b.actor.name.StartsWith("Bandit_Leader")) fallback = spot;
+                if (b.actor.name.Contains(want)) return spot;                 // also with a prefix (Commom_Bandit_Leader)
+                if (b.actor.name.Contains("Bandit_Leader")) fallback = spot;
             }
             return fallback;
         }

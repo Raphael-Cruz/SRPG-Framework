@@ -19,6 +19,8 @@ public static class SaveSystem
 {
     public const int SlotCount = 12;
     public const int Version = 1;
+    /// <summary>The slot the game saves itself into (the last one, slot 12; marked AUTO in the diary).</summary>
+    public const int AutoSlot = SlotCount - 1;
     const string CityScene = "Kirkestrand";
     const string RoomScene = "WarRoom";
     const string ArrivalPoint = "DiarySpawn";
@@ -33,6 +35,10 @@ public static class SaveSystem
         public string savedAt;            // local date and time, for the slot list
         public long savedTicks;           // for "most recent"
         public float playSeconds;
+        public bool auto;                 // written by the game itself (AutoSave), not from the diary
+        // where the player stood (autosaves: the War Room may not be open yet - e.g. the first arrival in the city,
+        // by the gate); empty district = the War Room's diary, as for the diary's own saves
+        public string district; public Vector3 position; public float facing;
         public int day;
         public string chapterEn, chapterPt;  // the main quest in progress (slot list)
         public string leaderName; public int leaderLevel;
@@ -76,11 +82,34 @@ public static class SaveSystem
 
     // ------------------------------------------------------------------ save
 
-    public static bool Save(int slot)
+    static readonly LocalizedText HAutoSaved = new LocalizedText("GAME SAVED", "JOGO SALVO");
+    static readonly LocalizedText TAutoSaved = new LocalizedText("Autosave - slot {0}.", "Salvamento automático - slot {0}.");
+
+    /// <summary>The game saves itself into the AUTO slot (12) as soon as nothing is going on (no dialogue, no loading
+    /// screen, no fade) - e.g. when the party first arrives in Kirkestrand (QuestData.autoSaveOnStart).</summary>
+    public static void AutoSaveSoon() => GameManager.Ensure().StartCoroutine(AutoSaveRoutine());
+
+    static IEnumerator AutoSaveRoutine()
+    {
+        yield return null;
+        for (float t = 0f; t < 120f; t += Time.unscaledDeltaTime)
+        {
+            bool busy = Loading || LoadingScreen.IsShowing || SceneFader.IsCovering ||
+                        (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive);
+            if (!busy) break;
+            yield return null;
+        }
+        if (Save(AutoSlot, true)) QuestLog.Notify(HAutoSaved.Current, string.Format(TAutoSaved.Current, AutoSlot + 1));
+    }
+
+    public static bool Save(int slot) => Save(slot, false);
+
+    public static bool Save(int slot, bool auto)
     {
         if (slot < 0 || slot >= SlotCount) return false;
         var d = new Data
         {
+            auto = auto,
             savedAt = DateTime.Now.ToString("dd/MM/yyyy  HH:mm"),
             savedTicks = DateTime.Now.Ticks,
             playSeconds = PlayTime.Seconds,
@@ -90,6 +119,7 @@ public static class SaveSystem
             gold = PlayerWallet.Money, goldSet = PlayerWallet.Initialized,
             equipment = PartyEquipment.Export(),
         };
+        if (auto) KeepPlace(d);
         d.inventory = PartyInventory.Snapshot();   // every character's bag (Entry.owner)
         foreach (var e in PartyStorage.Items) d.chest.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
         foreach (UnitData u in GameDatabase.Party) if (u != null) d.units.Add(new UnitSave { unit = u.name, level = u.Level, exp = u.Exp });
@@ -121,6 +151,19 @@ public static class SaveSystem
         Debug.Log("[SaveSystem] Saved slot " + (slot + 1) + " (" + FileOf(slot) + ")");
         SlotChanged?.Invoke(slot);
         return true;
+    }
+
+    // an autosave remembers the player's district and spot (he comes back there, not to the War Room)
+    static void KeepPlace(Data d)
+    {
+        PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+        if (player == null) return;
+        ExplorationDistrict here = ExplorationDistrict.Of(player.gameObject.scene);
+        if (here == null) here = ExplorationDistrict.Current;
+        if (here == null) return;
+        d.district = here.gameObject.scene.name;
+        d.position = player.transform.position;
+        d.facing = player.transform.eulerAngles.y;
     }
 
     public static bool Delete(int slot)
@@ -163,6 +206,7 @@ public static class SaveSystem
 
         Apply(d);
         MusicManager.HoldSceneTracks = true;   // no city track first: the War Room's plays once the player is there (Arrive)
+        _arriving = d;
         LoadingScreen.BeforeReveal = Arrive;
         LoadingScreen.Load(CityScene);
         while (Loading) yield return null;
@@ -185,14 +229,20 @@ public static class SaveSystem
         PlayTime.Seconds = d.playSeconds;
     }
 
-    // behind the loading screen: the player goes to the War Room, at the diary
+    static Data _arriving;
+
+    // behind the loading screen: the player goes to the War Room, at the diary (an autosave: back to the spot it was
+    // made at - e.g. by the city gate, before the War Room is open)
     static IEnumerator Arrive()
     {
+        Data d = _arriving; _arriving = null;
+        bool atSpot = d != null && !string.IsNullOrEmpty(d.district);
+        string target = atSpot ? d.district : RoomScene;
         float waited = 0f;
         ExplorationDistrict room = null;
         while (waited < 10f)
         {
-            room = ExplorationDistrict.Of(RoomScene);
+            room = ExplorationDistrict.Of(target);
             if (room != null && ExplorationDistrict.Current != null && GameObject.FindWithTag("Player") != null) break;
             waited += Time.unscaledDeltaTime;
             yield return null;
@@ -200,7 +250,24 @@ public static class SaveSystem
         yield return null; yield return null;   // every district has run its Start (the room has switched itself off)
         if (room != null)
         {
-            room.Enter();
+            if (!atSpot || ExplorationDistrict.Current != room) room.Enter();
+            if (atSpot)
+            {
+                PlayerController p = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
+                if (p != null)
+                {
+                    Quaternion rot = Quaternion.Euler(0f, d.facing, 0f);
+                    Rigidbody prb = p.GetComponent<Rigidbody>();
+                    if (prb != null) { prb.linearVelocity = Vector3.zero; prb.position = d.position; prb.rotation = rot; }
+                    p.transform.SetPositionAndRotation(d.position, rot);
+                    p.SetLastDirection(rot * Vector3.forward);
+                }
+                yield return null;
+                MusicManager.HoldSceneTracks = false;
+                MusicManager.Get().PlayActiveSceneTrack();
+                Loading = false;
+                yield break;
+            }
             Transform spot = room.FindInScene(ArrivalPoint);
             if (spot == null) spot = room.FindInScene("SpawnPoint");
             PlayerController player = UnityEngine.Object.FindAnyObjectByType<PlayerController>();
@@ -212,7 +279,7 @@ public static class SaveSystem
                 player.SetLastDirection(spot.forward);
             }
         }
-        else Debug.LogWarning("[SaveSystem] The War Room was not found after loading: the player stays at the city's start.");
+        else Debug.LogWarning("[SaveSystem] '" + target + "' was not found after loading: the player stays at the city's start.");
         yield return null;
         MusicManager.HoldSceneTracks = false;
         MusicManager.Get().PlayActiveSceneTrack();

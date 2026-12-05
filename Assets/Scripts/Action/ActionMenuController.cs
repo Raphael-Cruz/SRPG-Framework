@@ -4,6 +4,11 @@ public class ActionMenuController : MonoBehaviour
 {
     public static ActionMenuController Instance { get; private set; }
 
+    /// <summary>Frame of the last pick in this menu. The same click / confirm must not also land on the battlefield
+    /// (the menu hides at once, so the press fell through to the unit under it and reopened the menu: Move did nothing).</summary>
+    public static int LastPickFrame = -10;
+    public static bool PickedJustNow => Time.frameCount - LastPickFrame <= 1;
+
     [SerializeField] private ActionMenuUI menuUI;
 
     private Unit currentUnit;
@@ -102,30 +107,35 @@ public class ActionMenuController : MonoBehaviour
     public void SelectMove()
     {
         if (currentUnit == null) return;
+        LastPickFrame = Time.frameCount;
         UnitActionController.Instance.StartMoveFromMenu();
     }
 
     public void SelectAttack()
     {
         if (currentUnit == null) return;
+        LastPickFrame = Time.frameCount;
         UnitActionController.Instance.StartAttack();
     }
 
     public void SelectSkill()
     {
         if (currentUnit == null) return;
+        LastPickFrame = Time.frameCount;
         UnitActionController.Instance.OpenSkills();
     }
 
     public void SelectItem()
     {
         if (currentUnit == null) return;
+        LastPickFrame = Time.frameCount;
         UnitActionController.Instance.OpenItems();
     }
 
     public void SelectWait()
     {
         if (currentUnit == null) return;
+        LastPickFrame = Time.frameCount;
         UnitActionController.Instance.FinishTurn();
     }
 }

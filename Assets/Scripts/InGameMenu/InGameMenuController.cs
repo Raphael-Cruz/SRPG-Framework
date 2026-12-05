@@ -579,7 +579,7 @@ namespace InGameMenu.UI
         static readonly LocalizedText HintStore = new LocalizedText("Send it to the War Room chest", "Enviar ao baú do War Room");
         static readonly LocalizedText HintUnequip = new LocalizedText("Back to {0}'s bag", "Volta para a bolsa de {0}");
         static readonly LocalizedText TradeTo = new LocalizedText("Give it to: {0}", "Dar para: {0}");
-        static readonly LocalizedText TradeHow = new LocalizedText("W/S choose who, E give, Q cancel", "W/S escolher, E dar, Q cancelar");
+        static readonly LocalizedText TradeHow = new LocalizedText("{UP_DOWN} choose who, {CONFIRM} give, {BACK} cancel", "{UP_DOWN} escolher, {CONFIRM} dar, {BACK} cancelar");
         static readonly LocalizedText TradeSelf = new LocalizedText("(choose another character)", "(escolha outro personagem)");
         static readonly LocalizedText Traded = new LocalizedText("{0} given to {1}.", "{0} entregue a {1}.");
         static readonly LocalizedText TradeFull = new LocalizedText("{0}'s bag is full.", "A bolsa de {0} está cheia.");
@@ -772,7 +772,7 @@ namespace InGameMenu.UI
             for (int k = 0; k < _rows.Count; k++) _rows[k].SetSelected(k == _tradeIndex);
             UnitData to = _tradeIndex < _rowUnits.Count ? _rowUnits[_tradeIndex] : null;
             string who = to == null ? "" : to == _tradeFrom ? TradeSelf.Current : to.UnitName;
-            if (itemDetails != null) { itemDetails.Show(_tradeItem, false, string.Format(TradeTo.Current, who)); itemDetails.Prompt(TradeHow.Current); }
+            if (itemDetails != null) { itemDetails.Show(_tradeItem, false, string.Format(TradeTo.Current, who)); itemDetails.Prompt(InputGlyphs.Resolve(TradeHow.Current)); }
         }
 
         void TradeInput(Vector2Int d, bool confirm)

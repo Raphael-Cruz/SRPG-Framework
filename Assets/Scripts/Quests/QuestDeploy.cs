@@ -20,6 +20,8 @@ public static class QuestDeploy
             return false;
         }
         // a trip to a place the party walks around in (Jernborough...): back by its train, see ExpeditionTrip
+        if (DemoLock.Locks(q)) { ConfirmPopupUI.Tell(DemoLock.TrainMessage.Current); return false; }   // demo build: the train is closed
+        if (RestBed.TripLocked(q)) return false;   // a main quest needs the party today: no side trip of days
         if (q.IsTravel) return ExpeditionTrip.Go(q);
         foreach (string id in q.deployObjectives) if (!string.IsNullOrEmpty(id)) QuestLog.Complete(q, id);
         QuestLog.Deployed = q;

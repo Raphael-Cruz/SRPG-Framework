@@ -223,8 +223,7 @@ public class ForgeUI : MonoBehaviour
         if (_costTitle != null) _costTitle.text = TCost.Current;
         if (_confirmLabel != null) _confirmLabel.text = TConfirm.Current;
         if (_backLabel != null) _backLabel.text = TBack.Current;
-        bool pad = Gamepad.current != null && Gamepad.current.lastUpdateTime > (Keyboard.current != null ? Keyboard.current.lastUpdateTime : 0);
-        if (_hint != null) _hint.text = pad ? THintPad.Current : THintKeys.Current;
+        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         _sel = 0; _tab = 0; _focus = 0; _upgSel = 0; _flash = null;
         RebuildPieces(null);
     }

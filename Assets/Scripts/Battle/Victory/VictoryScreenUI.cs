@@ -1275,11 +1275,14 @@ public class VictoryScreenUI : MonoBehaviour
     {
         var levels = new int[_cards.Count];
         for (int i = 0; i < _cards.Count; i++) if (first + i < units.Count) levels[i] = units[first + i].levelBefore;
-        float s = Speed(expFillSeconds);
+        // nobody on this page gains EXP (e.g. a character who fell): no counting, no ticking sound
+        bool anyGain = false;
+        for (int i = 0; i < _cards.Count; i++) if (first + i < units.Count && units[first + i].gained > 0) anyGain = true;
+        float s = anyGain ? Speed(expFillSeconds) : 0f;
         float tick = 0f;
         for (float t = 0f; t <= s; t += Time.unscaledDeltaTime)
         {
-            float k = Mathf.Clamp01(t / s);
+            float k = s > 0f ? Mathf.Clamp01(t / s) : 1f;
             for (int i = 0; i < _cards.Count; i++)
             {
                 if (first + i >= units.Count) continue;
@@ -1293,7 +1296,7 @@ public class VictoryScreenUI : MonoBehaviour
                 if (lvl > levels[i]) { levels[i] = lvl; StartCoroutine(LevelUp(c, u, lvl)); }
             }
             tick += Time.unscaledDeltaTime;
-            if (tick > 0.09f && k < 1f) { tick = 0f; UiSounds.UpDown(); }
+            if (anyGain && tick > 0.09f && k < 1f) { tick = 0f; UiSounds.UpDown(); }
             if (k >= 1f) break;
             yield return null;
         }

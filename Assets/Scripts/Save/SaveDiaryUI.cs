@@ -47,6 +47,7 @@ public class SaveDiaryUI : MonoBehaviour
     static readonly LocalizedText TLoad = new LocalizedText("LOAD", "CARREGAR");
     static readonly LocalizedText TClose = new LocalizedText("CLOSE", "FECHAR");
     static readonly LocalizedText TEmpty = new LocalizedText("- Empty -", "- Vazio -");
+    static readonly LocalizedText TAuto = new LocalizedText("AUTO", "AUTO");
     static readonly LocalizedText TNoChapter = new LocalizedText("Kirkestrand", "Kirkestrand");
     static readonly LocalizedText TInfo = new LocalizedText("{0}  ·  {1} Lv {2}  ·  {3}", "{0}  ·  {1} Nv {2}  ·  {3}");
     static readonly LocalizedText TAskOverwrite = new LocalizedText("Overwrite slot {0}?", "Sobrescrever o espaço {0}?");
@@ -133,8 +134,7 @@ public class SaveDiaryUI : MonoBehaviour
         UIFocus.Push(this);
         if (_header != null) _header.text = THeader.Current;
         if (_day != null) { _day.text = GameCalendar.Label(GameCalendar.Day); _day.transform.parent.gameObject.SetActive(allowSave); }
-        bool pad = Gamepad.current != null && Gamepad.current.lastUpdateTime > (Keyboard.current != null ? Keyboard.current.lastUpdateTime : 0);
-        if (_hint != null) _hint.text = pad ? THintPad.Current : THintKeys.Current;
+        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         if (_closeLabel != null) _closeLabel.text = TClose.Current;
         var ls = Part<TMP_Text>("Panel/Tabs/Save/Label"); if (ls != null) ls.text = TSave.Current;
         var ll = Part<TMP_Text>("Panel/Tabs/Load/Label"); if (ll != null) ll.text = TLoad.Current;
@@ -256,7 +256,7 @@ public class SaveDiaryUI : MonoBehaviour
                 string chapter = LocalizationManager.CurrentLanguage == GameLanguage.Portuguese ? d.chapterPt : d.chapterEn;
                 Set(s, "Title", string.IsNullOrEmpty(chapter) ? TNoChapter.Current : chapter);
                 Set(s, "Info", string.Format(TInfo.Current, GameCalendar.Label(d.day), d.leaderName, d.leaderLevel, PlayTime.Format(d.playSeconds)));
-                Set(s, "Date", d.savedAt);
+                Set(s, "Date", d.auto ? TAuto.Current + "  " + d.savedAt : d.savedAt);
                 var art = s.Find("Picture/Art")?.GetComponent<Image>();
                 if (art != null) { art.sprite = slotPicture; art.enabled = slotPicture != null; }
             }

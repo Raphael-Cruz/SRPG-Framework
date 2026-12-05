@@ -31,6 +31,9 @@ public class QuestData : ScriptableObject
     public QuestCondition availableAlsoWhen = new QuestCondition();
     [Tooltip("ON: the codex lists it while it is only available (not taken yet), so the player sees the deadline coming.")]
     public bool listedWhenAvailable = false;
+    [Tooltip("The game saves itself (AUTO slot) when this quest starts - e.g. A Day of Rest: the party has just " +
+             "arrived in Kirkestrand after the intro battle.")]
+    public bool autoSaveOnStart = false;
     [Tooltip("Days it can still be done, counted from the day it became available (or was started): available on day 10 " +
              "with 5 days = it can still be done on day 15, it EXPIRES on day 16. 0 = no limit. MAIN quests never expire.")]
     [Min(0)] public int timeLimitDays = 0;
@@ -93,6 +96,14 @@ public class QuestStage
     public List<QuestObjective> objectives = new List<QuestObjective>();
     [Tooltip("How many objectives must be done to finish the stage (0 = all of them).")]
     [Min(0)] public int required = 0;
+    [Tooltip("Optional: the stage ends ONLY when this objective is done; the others are optional extras that never end it " +
+             "(e.g. A Day Off: 'wait_mads' ends it, exploring and side quests do not). Empty = use Required.")]
+    public string endsWith = "";
+    [Tooltip("Main quests: after this many days in the stage the party cannot rest any more until the stage ends " +
+             "(e.g. A Day Off: 2 = Mads is waiting). 0 = never locked.")]
+    [Min(0)] public int restLockAfterDays = 0;
+    [Tooltip("Why resting is locked (shown to the player). Empty = a generic line.")]
+    public LocalizedText restLockText;
 }
 
 [Serializable]

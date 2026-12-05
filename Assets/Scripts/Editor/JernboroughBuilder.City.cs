@@ -69,7 +69,7 @@ public static partial class JernboroughBuilder
         if (dayOff != null && dayOff.followUp == null)
         {
             dayOff.followUp = _quest;                                     // Mads' call ends it: the mission starts
-            if (dayOff.stages.Count > 0) dayOff.stages[0].required = 1;   // "wait for Mads" is enough (exploring is optional)
+            if (dayOff.stages.Count > 0) dayOff.stages[0].endsWith = "wait_mads";   // only Mads' call ends it (exploring / side quests are optional)
             EditorUtility.SetDirty(dayOff);
         }
         AssetDatabase.SaveAssets();

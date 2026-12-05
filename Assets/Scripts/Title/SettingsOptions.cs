@@ -41,6 +41,7 @@ public static class SettingsOptions
         gameplay.options.Add(Header(T("DISPLAY", "EXIBIÇÃO")));
         gameplay.options.Add(Toggle(T("Subtitles", "Legendas"), T("Show subtitles during dialogue and cutscenes.", "Mostra legendas nos diálogos e cenas."), () => GameSettings.Subtitles, b => GameSettings.Subtitles = b));
         gameplay.options.Add(Toggle(T("Show Damage Numbers", "Mostrar Números de Dano"), T("Show the damage dealt above the units in battle.", "Mostra o dano causado acima das unidades em batalha."), () => GameSettings.ShowDamageNumbers, b => GameSettings.ShowDamageNumbers = b));
+        gameplay.options.Add(Toggle(T("Minimap", "Minimapa"), T("Show the map of the place in the top corner while exploring, with where to go next.", "Mostra o mapa do lugar no canto superior durante a exploração, com o próximo destino."), () => GameSettings.Minimap, b => GameSettings.Minimap = b));
         gameplay.options.Add(Choice(T("Text Speed", "Velocidade do Texto"), T("How fast dialogue text appears.", "A velocidade com que o texto dos diálogos aparece."),
             () => new[] { T("Slow", "Lenta").Current, T("Normal", "Normal").Current, T("Fast", "Rápida").Current }, () => GameSettings.TextSpeed, i => GameSettings.TextSpeed = i));
 
@@ -58,7 +59,8 @@ public static class SettingsOptions
         var video = new Category { name = T("VIDEO", "VÍDEO") };
         video.options.Add(Header(T("DISPLAY", "TELA")));
         video.options.Add(Toggle(T("Fullscreen", "Tela Cheia"), T("Play in fullscreen or in a window.", "Joga em tela cheia ou em janela."), () => GameSettings.Fullscreen, b => GameSettings.Fullscreen = b));
-        video.options.Add(Choice(T("Resolution", "Resolução"), T("Screen resolution.", "Resolução da tela."), Resolutions, CurrentResolution, SetResolution));
+        video.options.Add(Choice(T("Resolution", "Resolução"), T("Screen resolution. Stop on one to try it; keep it or it goes back by itself.", "Resolução da tela. Pare numa para testar; mantenha ou ela volta sozinha."),
+            ResolutionSettings.Names, ResolutionSettings.Current, ResolutionSettings.Choose));
         video.options.Add(Toggle(T("V-Sync", "Sincronia Vertical"), T("Lock the frame rate to the monitor to avoid tearing.", "Trava a taxa de quadros no monitor para evitar cortes na imagem."), () => GameSettings.VSync, b => GameSettings.VSync = b));
         video.options.Add(Header(T("GRAPHICS", "GRÁFICOS")));
         video.options.Add(Choice(T("Quality", "Qualidade"), T("Graphics preset: Low for older computers (lighter shadows, lower resolution), High for the full look.", "Predefinição gráfica: Baixa para computadores mais fracos (sombras mais leves, resolução menor), Alta para o visual completo."),

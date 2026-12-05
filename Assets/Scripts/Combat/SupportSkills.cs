@@ -78,7 +78,9 @@ public static class SupportSkills
         var prefab = Resources.Load<GameObject>(HealVfx);
         if (prefab != null) UnityEngine.Object.Destroy(UnityEngine.Object.Instantiate(prefab, target.transform.position + Vector3.up * 0.02f, Quaternion.identity), 3f);
         MiniHPBarsUI.ShowFor(target);
+        int hpBefore = target.CurrentHP;
         target.Heal(amount);
+        BattleStats.RecordHeal(caster, target, target.CurrentHP - hpBefore);   // the healer's EXP
         Debug.Log($"[SupportSkills] {caster.name} - {a.GetDisplayName()} -> {target.name} +{amount} HP");
 
         if (v != null) yield return v.WaitForTriggeredAnimation(4f);

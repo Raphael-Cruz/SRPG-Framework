@@ -156,6 +156,11 @@ public class TipsUI : MonoBehaviour
 
     void OnDestroy() { if (IsOpen) IsOpen = false; }
 
+    // keyboard <-> controller while the tip is open: its buttons are written again
+    void OnEnable() { InputGlyphs.Changed += OnDeviceChanged; }
+    void OnDisable() { InputGlyphs.Changed -= OnDeviceChanged; }
+    void OnDeviceChanged() { if (_tip != null && _tip.pages.Count > 0) ShowPage(_page); }
+
     IEnumerator Turn(int to)
     {
         UiSounds.UpDown();
@@ -188,16 +193,16 @@ public class TipsUI : MonoBehaviour
         if (_title != null) _title.text = p.title.Current;
         string cat = _tip.category.Current;
         if (_header != null) _header.text = n > 1 ? $"{cat} ({_page + 1}/{n})" : cat;
-        if (_body != null) _body.text = p.Body;
+        if (_body != null) _body.text = InputGlyphs.Resolve(p.Body);   // {CONFIRM}, {CANCEL}... -> the player's buttons
 
         for (int d = 0; d < _dots.Count; d++) if (_dots[d] != null) _dots[d].color = d == _page ? _s.dotOn : _s.dotOff;
 
         if (_hints != null)
         {
             bool last = _page == n - 1;
-            string go = $"<color=#E8C27A>E / A</color>  {(last ? CloseWord.Current : ContinueWord.Current)}";
+            string go = $"<color=#E8C27A>{InputGlyphs.Name("CONFIRM")}</color>  {(last ? CloseWord.Current : ContinueWord.Current)}";
             _hints.text = n > 1
-                ? $"<color=#E8C27A>1 / LB</color>  {PrevWord.Current}      <color=#E8C27A>2 / RB</color>  {NextWord.Current}\n{go}"
+                ? $"<color=#E8C27A>{InputGlyphs.Name("PREV")}</color>  {PrevWord.Current}      <color=#E8C27A>{InputGlyphs.Name("NEXT")}</color>  {NextWord.Current}\n{go}"
                 : go;
         }
     }

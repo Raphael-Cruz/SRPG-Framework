@@ -130,6 +130,7 @@ namespace Title
         void Update()
         {
             if (!IsOpen || _group == null || _group.alpha < 0.5f) return;
+            if (ConfirmPopupUI.IsOpen) return;   // e.g. "Keep this resolution?" has the keys
             // keyboard and controller through GameInput (D-pad / stick, A = select, B = back)
             int v = GameInput.MenuVertical;
             int h = GameInput.MenuHorizontal;
@@ -415,8 +416,9 @@ namespace Title
             if (_title == null) return;
             _title.text = T("SETTINGS", "CONFIGURAÇÕES").Current;
             _back.text = T("BACK", "VOLTAR").Current;
-            _hintSelect.text = "<b>[E]</b>  " + T("Select", "Selecionar").Current;
-            _hintBack.text = "<b>[Q]</b>  " + T("Back", "Voltar").Current;
+            // keyboard or controller (kept up to date while the menu exists)
+            InputGlyphs.Bind(_hintSelect, () => "<b>[" + InputGlyphs.Name("CONFIRM") + "]</b>  " + T("Select", "Selecionar").Current);
+            InputGlyphs.Bind(_hintBack, () => "<b>[" + InputGlyphs.Name("BACK") + "]</b>  " + T("Back", "Voltar").Current);
             foreach (var tab in _tabs)
             {
                 tab.text.text = tab.name.Current;

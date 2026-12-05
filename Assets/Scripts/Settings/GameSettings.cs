@@ -17,6 +17,8 @@ public static class GameSettings
     public static bool MuteOnFocusLoss { get => GetB("MuteFocus", false); set => SetB("MuteFocus", value); }
     public static bool Subtitles { get => GetB("Subtitles", true); set => SetB("Subtitles", value); }
     public static bool ShowDamageNumbers { get => GetB("DamageNumbers", true); set => SetB("DamageNumbers", value); }
+    /// <summary>The exploration minimap (MinimapUI) in the top corner.</summary>
+    public static bool Minimap { get => GetB("Minimap", true); set => SetB("Minimap", value); }
     /// <summary>0 slow, 1 normal, 2 fast.</summary>
     public static int TextSpeed { get => PlayerPrefs.GetInt(P + "TextSpeed", 1); set { PlayerPrefs.SetInt(P + "TextSpeed", value); PlayerPrefs.Save(); } }
     public static float CameraSensitivity { get => Get("CamSens", 0.5f); set => Set("CamSens", value); }

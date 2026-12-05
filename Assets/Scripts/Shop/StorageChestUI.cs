@@ -121,8 +121,7 @@ public class StorageChestUI : MonoBehaviour
         UIFocus.Push(this);
         if (_header != null) _header.text = THeader.Current;
         if (_closeLabel != null) _closeLabel.text = TClose.Current;
-        bool pad = Gamepad.current != null && Gamepad.current.lastUpdateTime > (Keyboard.current != null ? Keyboard.current.lastUpdateTime : 0);
-        if (_hint != null) _hint.text = pad ? THintPad.Current : THintKeys.Current;
+        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         _who = 0;
         if (_sides[1].title != null) _sides[1].title.text = TChest.Current;
         _side = 0; _sel = 0;

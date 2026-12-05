@@ -72,7 +72,8 @@ public class CutsceneTrigger : MonoBehaviour
     public float endFadeOutSeconds = 0.35f;
     public float endFadeInSeconds = 0.8f;
     [Tooltip("The music that was playing before the cutscene comes back.")] public bool restoreMusic = true;
-    [Tooltip("ON: the cutscene plays only once; OFF: it can be triggered again.")] public bool playOnlyOnce = true;
+    [Tooltip("ON: the cutscene plays only once - remembered in the save file (WorldMemory), so loading a save made after it " +
+             "does not play it again; OFF: it can be triggered again.")] public bool playOnlyOnce = true;
 
     [Header("Events")]
     public UnityEvent onFinished;
@@ -94,15 +95,36 @@ public class CutsceneTrigger : MonoBehaviour
         else if (!col.isTrigger) { col.isTrigger = true; Debug.Log("[Cutscene] The Collider was made a Trigger.", this); }
     }
 
+    // the world remembers that it was seen (saved with the game)
+    string SeenKey => WorldMemory.KeyOf(this, "seen");
+
     void OnTriggerEnter(Collider other)
     {
         if (_started) return;
+        if (playOnlyOnce && WorldMemory.Has(SeenKey)) return;   // seen before this save was loaded
         var b = other.GetComponentInParent<PlayerController>();
         if (b == null) return;
         _started = true;
+        _pending = true;
         _player = b;
-        StartCoroutine(Run());
+        StartCoroutine(StartWhenSure());
     }
+
+    // The player can land inside the trigger the moment a district comes back (a door, a loaded save), before the
+    // quest objects of that frame are sorted out (QuestPresence switches this cutscene off once the quest is past it,
+    // in LateUpdate). Wait until the end of the frame: if it was switched off meanwhile, this coroutine just dies.
+    IEnumerator StartWhenSure()
+    {
+        yield return new WaitForEndOfFrame();
+        _pending = false;
+        if (!isActiveAndEnabled) { _started = false; yield break; }
+        if (playOnlyOnce) WorldMemory.Set(SeenKey);
+        yield return Run();
+    }
+
+    // switched off before it could start: it may start again when it comes back
+    bool _pending;
+    void OnDisable() { if (_pending) { _pending = false; _started = false; } }
 
     // ------------------------------------------------------------------ the cutscene
 

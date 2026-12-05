@@ -44,6 +44,11 @@ public class RumorCutscene : MonoBehaviour
     public List<GameObject> hideDuring = new List<GameObject>();
     [Tooltip("Seconds the scene lasts after the last walker vanished.")]
     public float holdAtEnd = 1.5f;
+    [Tooltip("ON: the screen goes black while the walkers are still walking, just before the first one stops " +
+             "(nobody is seen standing still in front of the door).")]
+    public bool fadeBeforeStop = true;
+    [Tooltip("Seconds of walking left for the first walker when the fade to black begins.")]
+    public float fadeLeadSeconds = 1.2f;
     [Tooltip("Optional music while it plays; the city's music comes back afterwards from the moment it was left.")]
     public AudioClip music;
     [Range(0f, 1f)] public float musicVolume = 0.5f;
@@ -98,6 +103,7 @@ public class RumorCutscene : MonoBehaviour
         var running = new List<Coroutine>();
         int left = 0;
         _stopped = 0;
+        _aboutToStop = false;
         Quaternion turnerRot = turnToWalkers != null ? turnToWalkers.rotation : Quaternion.identity;
         foreach (Walker w in walkers)
         {
@@ -116,14 +122,14 @@ public class RumorCutscene : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.3f);
         yield return SceneFader.Fade(0f, 1.0f, Color.clear);
         float t = 0f;
-        while (left > 0 && t < 40f)
+        while (left > 0 && t < 40f && !_aboutToStop)
         {
             t += Time.deltaTime;
             camGo.transform.position = c0 + camGo.transform.forward * Mathf.Min(cameraDrift, t * 0.06f);
             TurnTowardWalkers();
             yield return null;
         }
-        for (float h = 0f; h < holdAtEnd; h += Time.deltaTime) { camGo.transform.position += camGo.transform.forward * 0.06f * Time.deltaTime; TurnTowardWalkers(); yield return null; }
+        for (float h = 0f; h < holdAtEnd && !_aboutToStop; h += Time.deltaTime) { camGo.transform.position += camGo.transform.forward * 0.06f * Time.deltaTime; TurnTowardWalkers(); yield return null; }
 
         yield return SceneFader.Fade(1f, 0.9f, Color.black);
         if (music != null && mm != null)
@@ -189,7 +195,9 @@ public class RumorCutscene : MonoBehaviour
                 {
                     // stop short of the end: the first one arrived stands closest, the next ones a step behind
                     Vector3 toEnd = end - b.position; toEnd.y = 0f;
-                    if (toEnd.magnitude <= w.stopBefore + _stopped * 0.9f) { stopped = true; break; }
+                    float stopAt = w.stopBefore + _stopped * 0.9f;
+                    if (fadeBeforeStop && toEnd.magnitude <= stopAt + w.speed * fadeLeadSeconds) _aboutToStop = true;
+                    if (toEnd.magnitude <= stopAt) { stopped = true; break; }
                 }
                 Quaternion face = Quaternion.LookRotation(d.normalized);
                 b.rotation = Quaternion.RotateTowards(b.rotation, face, 240f * Time.deltaTime);
@@ -217,6 +225,7 @@ public class RumorCutscene : MonoBehaviour
     }
 
     int _stopped;
+    bool _aboutToStop;
 
     // a walker who stopped stops walking: its idle if it has one, else the animation holds still
     static void StandStill(GameObject body)

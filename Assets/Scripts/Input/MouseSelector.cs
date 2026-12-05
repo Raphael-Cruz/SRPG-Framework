@@ -364,6 +364,7 @@ public class MouseSelector : MonoBehaviour
     private void HandleClick(GridTile tile, bool byKey)
     {
         if (BattleMenuUI.IsOpen) return;
+        if (ActionMenuController.PickedJustNow) return;   // that press picked an action in the side menu
         if (NotPlayersTurn()) return;
         // an attack is playing: nothing can be selected, moved or confirmed until it ends
         if (UnitActionController.Instance != null && UnitActionController.Instance.State == UnitActionState.Acting) return;

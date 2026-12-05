@@ -63,11 +63,13 @@ namespace Title
         public LocalizedText settingsLabel = new LocalizedText("SETTINGS", "CONFIGURAÇÕES");
         [Tooltip("Shown above CONTINUE only when a battle was quick-saved (Battle menu > Quick-Save).")]
         public LocalizedText quickResumeLabel = new LocalizedText("QUICK-RESUME", "RETOMADA RÁPIDA");
+        public LocalizedText quitLabel = new LocalizedText("QUIT GAME", "SAIR DO JOGO");
 
-        // the menu's labels by index: 0 CONTINUE, 1 NEW GAME, 2 SETTINGS, 3 QUICK-RESUME (only with a quick-save; drawn on top)
-        LocalizedText[] MenuLabels() => QuickSave.Exists
-            ? new[] { continueLabel, newGameLabel, settingsLabel, quickResumeLabel }
-            : new[] { continueLabel, newGameLabel, settingsLabel };
+        // the menu's labels by index: 0 CONTINUE, 1 NEW GAME, 2 SETTINGS, 3 QUICK-RESUME (only with a quick-save; drawn
+        // on top - hidden otherwise), 4 QUIT GAME (at the bottom)
+        LocalizedText[] MenuLabels() => new[] { continueLabel, newGameLabel, settingsLabel, quickResumeLabel, quitLabel };
+        // the items from top to bottom on screen (the order the up/down keys walk)
+        static readonly int[] ScreenOrder = { 3, 0, 1, 2, 4 };
         [Tooltip("Continue / Settings are shown but cannot be chosen yet.")]
         public bool continueEnabled = false, settingsEnabled = false;
         [Range(1f, 1.3f)] public float selectedScale = 1.1f;
@@ -168,8 +170,8 @@ namespace Title
         // keyboard and controller through GameInput: E / Enter / Space, A, and Start on the PRESS START prompt
         static bool Confirm() => GameInput.TakeConfirm() || GameInput.MenuDown;
 
-        // order on screen: (3 QUICK-RESUME,) 0 CONTINUE, 1 NEW GAME, 2 SETTINGS
-        bool Enabled(int i) => i == 1 || (i == 0 && (continueEnabled || SaveSystem.AnyExists)) || (i == 2 && (settingsEnabled || settings != null)) || (i == 3 && QuickSave.Exists);
+        // order on screen: (3 QUICK-RESUME,) 0 CONTINUE, 1 NEW GAME, 2 SETTINGS, 4 QUIT GAME
+        bool Enabled(int i) => i == 1 || i == 4 || (i == 0 && (continueEnabled || SaveSystem.AnyExists)) || (i == 2 && (settingsEnabled || settings != null)) || (i == 3 && QuickSave.Exists);
 
         /// <summary>Back (Q / Esc / B) on the menu: the options fade out and PRESS START comes back.</summary>
         IEnumerator BackToPressStart()
@@ -195,7 +197,7 @@ namespace Title
             }
             yield return FadeGroup(_pressGroup, _pressGroup.alpha, 0f, 0.35f);
             _pressGroup.gameObject.SetActive(false);
-            _sel = _items.Count > 3 && QuickSave.Exists ? 3 : 1;
+            _sel = QuickSave.Exists ? 3 : 1;
             _menuGroup.gameObject.SetActive(true);
             RefreshMenu(true);
             yield return FadeGroup(_menuGroup, 0f, 1f, 0.45f);
@@ -207,8 +209,13 @@ namespace Title
             int dir = GameInput.MenuVertical;
             if (dir != 0)
             {
-                int n = _sel;
-                for (int i = 0; i < _items.Count; i++) { n = (n + dir + _items.Count) % _items.Count; if (Enabled(n)) break; }
+                int at = System.Array.IndexOf(ScreenOrder, _sel), n = _sel;
+                for (int i = 0; i < ScreenOrder.Length; i++)
+                {
+                    at = (at + dir + ScreenOrder.Length) % ScreenOrder.Length;
+                    n = ScreenOrder[at];
+                    if (n < _items.Count && Enabled(n)) break;
+                }
                 if (n != _sel) { _sel = n; UiSounds.UpDown(); }      // the game's up/down sound (Resources/Audio/UiSounds)
             }
             RefreshMenu(false);
@@ -219,6 +226,7 @@ namespace Title
                 else if (_sel == 0) { PlayUi(confirmSound); SaveDiaryUI.Open(false); }   // CONTINUE: the diary, load only
                 else if (_sel == 3) StartCoroutine(Leave(QuickSave.Resume));
                 else if (_sel == 2 && settings != null) { PlayUi(confirmSound); StartCoroutine(OpenSettings()); }
+                else if (_sel == 4) StartCoroutine(Leave(QuitGame));
             }
         }
 
@@ -269,7 +277,7 @@ namespace Title
         IEnumerator Leave(System.Action go = null)
         {
             _leaving = true;
-            var clip = newGameSound != null ? newGameSound : confirmSound;
+            var clip = newGameSound != null && go != (System.Action)QuitGame ? newGameSound : confirmSound;   // quitting: the plain confirm
             if (clip != null)
             {
                 // on its own object that survives the scene change, so the sound plays to the end over the intro
@@ -380,7 +388,7 @@ namespace Title
                 go.transform.SetParent(mrt, false);
                 var rt = (RectTransform)go.transform;
                 rt.sizeDelta = new Vector2(800f, 70f);
-                rt.anchoredPosition = new Vector2(0f, i == 3 ? 160f : 80f - i * 80f);   // QUICK-RESUME above CONTINUE
+                rt.anchoredPosition = new Vector2(0f, i == 3 ? 160f : i == 4 ? -160f : 80f - i * 80f);   // QUICK-RESUME above CONTINUE, QUIT at the bottom
                 var t = go.AddComponent<TextMeshProUGUI>();
                 if (font != null) t.font = font;
                 t.fontSize = 44; t.alignment = TextAlignmentOptions.Center; t.characterSpacing = 16f;
@@ -388,6 +396,9 @@ namespace Title
                 t.outlineWidth = 0.12f; t.outlineColor = new Color32(0, 0, 0, 180);
                 t.text = labels[i].Current; TextFit.Auto(t);
                 _items.Add(t);
+                // switched off only AFTER the text is set up: a text added to a switched-off object is not ready yet
+                // (no material) and setting its outline threw - the title screen froze when there was no quick-save
+                if (i == 3 && !QuickSave.Exists) go.SetActive(false);                // no quick-save: no QUICK-RESUME
             }
             _menuGroup.alpha = 0f;
             _menuGroup.gameObject.SetActive(false);
@@ -397,6 +408,16 @@ namespace Title
             Stretch(fade.rectTransform, Vector2.zero, Vector2.one);
             fade.raycastTarget = false;
             _black = fade;
+        }
+
+        // QUIT GAME: after the fade to black (Leave), the game closes (in the Editor: play mode stops)
+        static void QuitGame()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         void OnEnable() { LocalizationManager.OnLanguageChanged += Relocalize; }

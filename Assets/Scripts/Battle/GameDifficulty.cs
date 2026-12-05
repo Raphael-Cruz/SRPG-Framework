@@ -35,11 +35,22 @@ public static class GameDifficulty
     /// a playable character on Rookie, unless the battle says otherwise (BattleManager.playerDefeat).</summary>
     public static bool DefeatIsWithdraw(Unit unit)
     {
-        if (unit == null || unit.Team != UnitTeam.Player) return false;
+        if (unit == null || !IsPartyCharacter(unit)) return false;
         var bm = BattleManager.Instance;
         PlayerDefeatRule rule = bm != null ? bm.playerDefeat : PlayerDefeatRule.FollowDifficulty;
         if (rule == PlayerDefeatRule.AlwaysKnockOut) return true;
         if (rule == PlayerDefeatRule.AlwaysDie) return false;
         return Current == DifficultyLevel.Rookie;
+    }
+
+    /// <summary>A playable character: the player's units, and a party character fighting as an AI ally before he
+    /// joins (Einer in BattleMap2). Plain allied soldiers are not.</summary>
+    public static bool IsPartyCharacter(Unit unit)
+    {
+        if (unit == null) return false;
+        if (unit.Team == UnitTeam.Player) return true;
+        if (unit.Team != UnitTeam.Ally || unit.Data == null) return false;
+        foreach (UnitData d in GameDatabase.Party) if (d == unit.Data) return true;
+        return false;
     }
 }

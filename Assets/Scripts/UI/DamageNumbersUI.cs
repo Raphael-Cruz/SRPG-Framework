@@ -146,6 +146,7 @@ public class DamageNumbersUI : MonoBehaviour
 
         for (float t = 0f; t < lifetime; t += Time.unscaledDeltaTime)
         {
+            if (go == null) yield break;   // removed with its scene (the battle ended under it)
             float k = t / lifetime;
             float rise = 1f - Mathf.Pow(1f - k, 3f); // fast at first, slows down
 
@@ -167,7 +168,7 @@ public class DamageNumbersUI : MonoBehaviour
             yield return null;
         }
 
-        Destroy(go);
+        if (go != null) Destroy(go);
     }
 
     private static Vector3 TopOf(Transform t)
