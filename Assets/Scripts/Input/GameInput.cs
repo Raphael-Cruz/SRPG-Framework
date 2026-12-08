@@ -10,6 +10,7 @@ using UnityEngine.InputSystem;
 ///   Menu      Tab, I                     | Start / Options
 ///   Skip      Esc                        | Start / Options (cutscenes)
 ///   Navigate  W A S D, arrows            | D-pad, left stick   (press, then repeat while held)
+///   Info      Shift (held)               | LT / L2 (held)       (battle: unit plates with HP bars)
 ///
 /// Every screen should read input through here, so the controller works everywhere the keyboard does.
 /// </summary>
@@ -49,6 +50,10 @@ public static class GameInput
         if (_confirmTaken == Time.frameCount || !ConfirmDown) return false;
         _confirmTaken = Time.frameCount; return true;
     }
+
+    /// <summary>Held: Shift (either) or the left trigger (LT / L2). In battle: shows the unit plates (HP bars).</summary>
+    public static bool InfoHeld =>
+        (Kb != null && (Kb.leftShiftKey.isPressed || Kb.rightShiftKey.isPressed)) || (Pad != null && Pad.leftTrigger.ReadValue() > 0.4f);
 
     public static bool MenuDown =>
         (Kb != null && (Kb.tabKey.wasPressedThisFrame || Kb.iKey.wasPressedThisFrame)) || (Pad != null && Pad.startButton.wasPressedThisFrame);

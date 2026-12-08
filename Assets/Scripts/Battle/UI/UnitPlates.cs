@@ -4,8 +4,11 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Small plates over every unit on a battle map: the class's weapon glyph (bow for archers, axe for warriors...) and
-/// a thin HP bar in the team's colour. Kept quiet: half see-through, fully shown for the unit taking its turn, the
-/// one under the cursor and anyone whose HP just changed. Hidden during dialogues, tips, black screens.
+/// a thin HP bar in the team's colour. Shown ONLY while the player holds Shift / LT (GameInput.InfoHeld; a short delay
+/// before they show and before they go), and only while the battle is being fought: never in the preparation, the
+/// victory / defeat (victory screen, after-battle talks, the grave scene), scripted battle scenes, dialogues, tips,
+/// black screens. While shown: half see-through, fully shown for the unit taking its turn, the one under the cursor
+/// and anyone whose HP just changed.
 /// Look = prefab Resources/UI/Battle/UnitPlate (one plate: diamond Frame = ClassGlyphs/IconFrame, the glyph over it, a
 /// slanted bar from its right corner; parts found by name: Icon, Bar/Trail, Bar/Fill).
 /// Glyphs = Resources/UI/ClassGlyphs/&lt;WeaponType&gt;.png (a class's own 'Plate Glyph' wins when set).
@@ -19,6 +22,12 @@ public class UnitPlates : MonoBehaviour
     public float headroom = 0.35f;                 // metres above the model's top
     public float idleAlpha = 0.7f;
     public float flashSeconds = 2.5f;              // fully visible this long after an HP change
+    public float showDelay = 0.12f;                // Shift / LT held this long before the plates show
+    public float hideDelay = 0.2f;                 // and they stay this long after it is let go
+
+    bool _held;
+    float _heldFor, _releasedFor;
+    BattleScenarioDirector[] _directors = new BattleScenarioDirector[0];
 
     static readonly Color PlayerColor = new Color32(0x4F, 0xB3, 0xE8, 0xFF);
     static readonly Color AllyColor = new Color32(0x6C, 0xC8, 0x5A, 0xFF);
@@ -63,18 +72,28 @@ public class UnitPlates : MonoBehaviour
         return s;
     }
 
-    static bool Hidden()
+    bool Hidden()
     {
         if (!Enabled || BattleManager.Instance == null) return true;
+        if (BattleManager.Instance.State != BattleState.Fighting || VictoryScreenUI.IsShowing) return true;   // only while fighting
+        foreach (var d in _directors) if (d != null && d.IsPlaying) return true;                             // a scripted battle scene
         if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return true;
         return TipsUI.IsOpen || SceneFader.IsCovering || LoadingScreen.IsShowing;
     }
 
+    // Shift / LT, with a short delay both ways
+    bool Held()
+    {
+        if (GameInput.InfoHeld) { _heldFor += Time.unscaledDeltaTime; _releasedFor = 0f; if (_heldFor >= showDelay) _held = true; }
+        else { _releasedFor += Time.unscaledDeltaTime; _heldFor = 0f; if (_releasedFor >= hideDelay) _held = false; }
+        return _held;
+    }
+
     void LateUpdate()
     {
-        bool hidden = Hidden();
-        if (BattleManager.Instance == null) { if (_plates.Count > 0) Clear(); return; }
-        if (Time.unscaledTime >= _nextScan) { _nextScan = Time.unscaledTime + 0.5f; Scan(); }
+        if (BattleManager.Instance == null) { if (_plates.Count > 0) Clear(); _held = false; return; }
+        if (Time.unscaledTime >= _nextScan) { _nextScan = Time.unscaledTime + 0.5f; Scan(); _directors = FindObjectsByType<BattleScenarioDirector>(FindObjectsInactive.Exclude); }
+        bool hidden = !Held() | Hidden();
 
         Camera cam = Camera.main;
         Unit current = TurnManager.Instance != null ? TurnManager.Instance.CurrentUnit : null;
