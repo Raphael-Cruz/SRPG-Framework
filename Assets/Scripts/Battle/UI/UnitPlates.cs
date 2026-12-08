@@ -51,6 +51,7 @@ public class UnitPlates : MonoBehaviour
 
     Sprite Glyph(Unit u)
     {
+        if (u.Data != null && u.Data.PlateGlyph != null) return u.Data.PlateGlyph;   // the unit's own icon wins
         CharacterClassData cls = u.Data != null ? u.Data.CharacterClass : null;
         if (cls == null) return null;
         if (cls.PlateGlyph != null) return cls.PlateGlyph;

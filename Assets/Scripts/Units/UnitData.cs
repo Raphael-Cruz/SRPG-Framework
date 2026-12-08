@@ -42,6 +42,9 @@ public class UnitData : ScriptableObject
     [Header("Classe e Nível (STIGMATA System)")]
     [Tooltip("Classe ativa da unidade (Archer, Rogue, Squire, Warrior, etc.).")]
     public CharacterClassData CharacterClass;
+    [Tooltip("Optional: this unit's own icon on its battle plate (e.g. a bandit holding a mace in an axe class). " +
+             "Empty = the class's Plate Glyph, or its weapon's glyph.")]
+    public Sprite PlateGlyph;
 
     [Tooltip("Nível atual da unidade. Determina quais valores da classe são consumidos.")]
     [Range(1, 50)]
