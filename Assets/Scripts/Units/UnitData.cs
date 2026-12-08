@@ -45,6 +45,8 @@ public class UnitData : ScriptableObject
     [Tooltip("Optional: this unit's own icon on its battle plate (e.g. a bandit holding a mace in an axe class). " +
              "Empty = the class's Plate Glyph, or its weapon's glyph.")]
     public Sprite PlateGlyph;
+    [Tooltip("Finishing moves this character plays as a mini cutscene when it executes a kneeling enemy (Finishing Blow). Empty = a normal attack.")]
+    public FinisherData[] Finishers;
     [Tooltip("Optional: the face in the comic panel when this unit lands a critical hit (e.g. Ivar_Angry). Empty = no panel.")]
     public Sprite CritPortrait;
     [Tooltip("Mirror the crit portrait (it should look to the right).")]

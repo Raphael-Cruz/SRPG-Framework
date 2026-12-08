@@ -64,6 +64,14 @@ public static class FinishingBlow
         if (!_usedThisTurn.Contains(attacker) && ExecuteMode != attacker) _pending.Add(attacker);
     }
 
+    /// <summary>FinisherCutscene: the kneel lets go (the cutscene's clips take the body over).</summary>
+    public static void ReleaseKneel(Unit u)
+    {
+        if (u == null || !_kneeling.TryGetValue(u, out var k)) return;
+        _kneeling.Remove(u);
+        if (k != null) k.Release(true);
+    }
+
     static void StandUp(Unit u)
     {
         if (!_kneeling.TryGetValue(u, out var k)) return;
