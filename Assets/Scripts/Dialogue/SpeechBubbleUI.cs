@@ -182,6 +182,15 @@ public class SpeechBubbleUI : MonoBehaviour
         }
     }
 
+    [Tooltip("Lines of text the bubble holds; a longer speech is shown in pages (split at the end of a sentence when it can).")]
+    [Min(1)] public int maxLines = 2;
+    [Tooltip("The font may shrink down to this part of its size before the speech is split in pages (keeps it readable).")]
+    [Range(0.5f, 1f)] public float readableScale = 0.8f;
+    [Tooltip("Reading time per letter of a page before the next page shows (plus Page Flip Pause).")]
+    public float readSecondsPerLetter = 0.035f;
+
+    float _baseSize = -1f;
+
     private IEnumerator Routine_ShowSpeech(string text)
     {
         Busy = true;
@@ -190,15 +199,18 @@ public class SpeechBubbleUI : MonoBehaviour
         if (speechText == null) { Busy = false; yield break; }
         DrawOnTop();
 
-        // the text box's room; the font shrinks (down to 60%) before a line is split in pages
-        RectTransform textRect = speechText.rectTransform;
-        float maxHeight = textRect.rect.height;
+        // the text wraps in its box and never leaves the bubble: at most 'Max Lines' lines per page, the font a bit
+        // smaller when that keeps a page whole, never below a readable size
+        if (_baseSize < 0f) _baseSize = speechText.enableAutoSizing ? speechText.fontSizeMax : speechText.fontSize;
+        speechText.enableAutoSizing = false;
         speechText.textWrappingMode = TextWrappingModes.Normal;
         speechText.overflowMode = TextOverflowModes.Overflow;
-        if (!speechText.enableAutoSizing) TextFit.Auto(speechText, 0.6f);
 
-        foreach (string page in Pages(text, maxHeight))
+        List<string> pages = Pages(text);
+        for (int p = 0; p < pages.Count; p++)
         {
+            string page = pages[p];
+            speechText.fontSize = SizeFor(page);
             speechText.text = page;
             speechText.maxVisibleCharacters = 0;
             speechText.ForceMeshUpdate();
@@ -210,34 +222,57 @@ public class SpeechBubbleUI : MonoBehaviour
                 yield return new WaitForSeconds(typingSpeed);
             }
             speechText.maxVisibleCharacters = 99999;
-            if (page != _lastPage) yield return new WaitForSeconds(pageFlipPause);
+            // time to read it before the next page (the last one stays as long as the speaker's line says)
+            if (p < pages.Count - 1) yield return new WaitForSeconds(pageFlipPause + page.Length * readSecondsPerLetter);
         }
         Busy = false;
     }
 
-    string _lastPage;
+    bool Fits(string s, float size)
+    {
+        speechText.fontSize = size;
+        speechText.text = s;
+        speechText.ForceMeshUpdate();
+        return speechText.textInfo.lineCount <= maxLines;
+    }
 
-    // the text cut in pages that fit the box at the smallest font allowed (whole words)
-    List<string> Pages(string text, float maxHeight)
+    // the biggest size (from the box's own down to the readable one) that keeps the page in Max Lines
+    float SizeFor(string page)
+    {
+        float min = _baseSize * readableScale;
+        for (float size = _baseSize; size > min; size -= 0.5f)
+            if (Fits(page, size)) return size;
+        return min;
+    }
+
+    // the speech cut in pages that fit Max Lines at the readable size: whole sentences when they fit, else whole words
+    List<string> Pages(string text)
     {
         var pages = new List<string>();
-        speechText.text = text;
-        speechText.ForceMeshUpdate();
-        if (speechText.preferredHeight <= maxHeight + 0.5f || maxHeight <= 1f) { pages.Add(text); _lastPage = text; return pages; }
-        bool auto = speechText.enableAutoSizing; float size = speechText.fontSize;
-        speechText.enableAutoSizing = false; speechText.fontSize = speechText.fontSizeMin;   // measure at the smallest size
-        string[] words = text.Split(' ');
+        float min = _baseSize * readableScale;
+        if (string.IsNullOrEmpty(text) || Fits(text, min)) { pages.Add(text ?? ""); return pages; }
+
+        var sentences = new List<string>();
+        var m = System.Text.RegularExpressions.Regex.Matches(text, @"[^.!?…]+(?:[.!?…]+[""']?|$)\s*");
+        foreach (System.Text.RegularExpressions.Match x in m) if (x.Value.Trim().Length > 0) sentences.Add(x.Value.Trim());
+        if (sentences.Count == 0) sentences.Add(text);
+
         string cur = "";
-        foreach (string w in words)
+        foreach (string sentence in sentences)
         {
-            string next = cur.Length == 0 ? w : cur + " " + w;
-            speechText.text = next; speechText.ForceMeshUpdate();
-            if (speechText.preferredHeight > maxHeight + 0.5f && cur.Length > 0) { pages.Add(cur); cur = w; }
-            else cur = next;
+            string next = cur.Length == 0 ? sentence : cur + " " + sentence;
+            if (Fits(next, min)) { cur = next; continue; }
+            if (cur.Length > 0) { pages.Add(cur); cur = ""; }
+            if (Fits(sentence, min)) { cur = sentence; continue; }
+            // a sentence too long for one page: split by words
+            foreach (string w in sentence.Split(' '))
+            {
+                string n2 = cur.Length == 0 ? w : cur + " " + w;
+                if (!Fits(n2, min) && cur.Length > 0) { pages.Add(cur); cur = w; }
+                else cur = n2;
+            }
         }
         if (cur.Length > 0) pages.Add(cur);
-        speechText.enableAutoSizing = auto; speechText.fontSize = size;
-        _lastPage = pages.Count > 0 ? pages[pages.Count - 1] : text;
         return pages;
     }
 
