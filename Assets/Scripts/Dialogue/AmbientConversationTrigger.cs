@@ -27,9 +27,28 @@ public class AmbientConversationTrigger : MonoBehaviour
         if (WorldMemory.Has(WorldMemory.KeyOf(this, "played"))) firstTimeCompleted = true;
     }
 
+    /// <summary>Silenced by the Rumor Mill (this NPC has its own dialogue, or its partner speaks for both).</summary>
+    [System.NonSerialized] public bool muted;
+
+    /// <summary>Rumor Mill: what this NPC says now. A talk in progress stops when it changes.</summary>
+    public void SetConversation(DialogueSequence data, bool loop, bool mute)
+    {
+        if (data != conversationData || mute != muted) StopTalk();
+        conversationData = data; loopMainConversation = loop; muted = mute;
+    }
+
+    void StopTalk()
+    {
+        if (conversationCoroutine != null) { StopCoroutine(conversationCoroutine); conversationCoroutine = null; }
+        foreach (var bubble in activeBubbles) if (bubble != null) bubble.HideSpeech();
+        activeBubbles.Clear();
+        lastBubble = null;
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         if (!other.CompareTag("Player")) return;
+        if (muted || !isActiveAndEnabled) return;
         if (conversationCoroutine != null) return;
         if (conversationData == null) return;
 

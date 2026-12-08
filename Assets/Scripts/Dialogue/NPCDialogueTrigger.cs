@@ -27,6 +27,18 @@ public class NPCDialogueTrigger : MonoBehaviour
     private QuestDialogue questDialogue;
     private QuestDialogue.Entry questEntry;
 
+    /// <summary>This NPC has its own talk right now (its dialogue, or a quest line): the Rumor Mill leaves it alone.</summary>
+    public bool HasTalk
+    {
+        get
+        {
+            if (!isActiveAndEnabled) return false;
+            if (dialogueData != null) return true;
+            if (questDialogue == null) { questDialogue = GetComponent<QuestDialogue>(); if (questDialogue == null) questDialogue = GetComponentInParent<QuestDialogue>(); }
+            return questDialogue != null && questDialogue.HasSomething;
+        }
+    }
+
     private void Start()
     {
         // already talked to in this game session (even if the scene was loaded again)
