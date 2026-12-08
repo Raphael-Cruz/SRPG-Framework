@@ -81,13 +81,18 @@ public class FinisherData : ScriptableObject
     public GameObject trailEffect;
     [Tooltip("Seconds into the attacker's clip when the trail starts.")]
     public float trailTime = 0.5f;
-    [Tooltip("Rotation of the trail relative to the attacker's facing (the CFXR trails are vertical: X -90 lays one flat).")]
+    [Tooltip("Rotation of the trail relative to the attacker's facing. The CFXR 360 trails are vertical and sweep clockwise "
+           + "from the top: X 90 lays one flat sweeping clockwise seen from above (Y = where it starts, degrees from the "
+           + "front); Y -90 stands it in the forward plane sweeping over the top to the front (Z = where it starts).")]
     public Vector3 trailRotation = new Vector3(-90f, 0f, 0f);
     [Tooltip("Height (m) above the attacker's feet.")]
     public float trailHeight = 1f;
     [Range(0.1f, 4f)] public float trailScale = 1.6f;
     [Tooltip("Playback speed of the trail (1 = as made).")]
     [Range(0.2f, 3f)] public float trailSpeed = 1f;
+    [Tooltip("Seconds after it starts when the trail fades out (the swing's arc is over), 0 = it plays to the end. "
+           + "The CFXR 360 trails draw a whole circle: a shorter swing cuts it here.")]
+    public float trailCut = 0f;
 
     [Header("Blood (empty prefab = no blood)")]
     public GameObject bloodPrefab;

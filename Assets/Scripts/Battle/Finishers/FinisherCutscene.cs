@@ -734,12 +734,36 @@ public static class FinisherCutscene
         var go = SkillPresentation.PlayVfx(f.trailEffect, at(), Quaternion.LookRotation(fwd) * Quaternion.Euler(f.trailRotation), f.trailScale);
         if (go == null) return;
         foreach (var ps in go.GetComponentsInChildren<ParticleSystem>()) { var m = ps.main; m.simulationSpeed *= f.trailSpeed; }
-        if (CombatSystem.Instance != null) CombatSystem.Instance.StartCoroutine(Follow(go.transform, at));
+        if (CombatSystem.Instance != null) CombatSystem.Instance.StartCoroutine(Follow(go, at, f.trailCut));
     }
 
-    static IEnumerator Follow(Transform t, Func<Vector3> at)
+    // rides along; after 'cut' seconds (game time, like the clip) the trail fades out over a few frames
+    static IEnumerator Follow(GameObject go, Func<Vector3> at, float cut)
     {
-        while (t != null) { t.position = at(); yield return null; }
+        const float fade = 0.07f;
+        var systems = go.GetComponentsInChildren<ParticleSystem>();
+        var buf = new ParticleSystem.Particle[8];
+        for (float e = 0f; go != null; e += Time.deltaTime)
+        {
+            go.transform.position = at();
+            if (cut > 0f && e >= cut)
+            {
+                float k = 1f - Mathf.Clamp01((e - cut) / fade);
+                foreach (var ps in systems)
+                {
+                    if (ps == null) continue;
+                    int n = ps.GetParticles(buf);
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (k <= 0f) { buf[i].remainingLifetime = 0f; continue; }
+                        Color32 c = buf[i].startColor; c.a = (byte)(c.a * k); buf[i].startColor = c;
+                    }
+                    ps.SetParticles(buf, n);
+                }
+                if (k <= 0f) { UnityEngine.Object.Destroy(go); yield break; }
+            }
+            yield return null;
+        }
     }
 
     /// <summary>The weapon's impact on the victim at the killing blow (facing the attacker).</summary>
