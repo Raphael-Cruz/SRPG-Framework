@@ -39,8 +39,12 @@ public class FinisherData : ScriptableObject
     public float teleportVanishTime = 0.45f;
     [Tooltip("Seconds the attacker stays unseen before it appears behind the victim.")]
     public float teleportGap = 0.2f;
-    [Tooltip("Effect where the attacker vanishes and where it appears.")]
+    [Tooltip("Effect where the attacker vanishes (at its feet; looping effects are stopped after Vanish Effect Seconds).")]
+    public GameObject vanishEffect;
+    public float vanishEffectSeconds = 0.8f;
+    [Tooltip("Flash where the attacker appears.")]
     public GameObject teleportFlash;
+    [Range(0.1f, 2f)] public float teleportFlashScale = 0.65f;
     public AudioClip teleportSound;
 
     [Header("Spacing (from the analysis of the two clips)")]

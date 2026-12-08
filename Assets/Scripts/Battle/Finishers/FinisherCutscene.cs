@@ -185,7 +185,7 @@ public static class FinisherCutscene
                 if (!vanished && e >= vanishAt)
                 {
                     vanished = true;
-                    Flash(f.teleportFlash, attacker.transform.position + Vector3.up * 1f);
+                    Vanish(f, attacker.transform.position);
                     Play2D(f.teleportSound, f.volume);
                     Show(attacker, false);
                 }
@@ -194,7 +194,7 @@ public static class FinisherCutscene
                     appeared = true;
                     attacker.transform.SetPositionAndRotation(S, faceA);
                     A.Blend(1f);
-                    Flash(f.teleportFlash, S + Vector3.up * 1f);
+                    Flash(f, S + Vector3.up * 1f);
                     Show(attacker, true);
                 }
                 victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, Mathf.SmoothStep(0f, 1f, (e - vanishAt * 0.5f) / 0.5f));
@@ -215,7 +215,7 @@ public static class FinisherCutscene
             yield return null;
         }
         attacker.transform.SetPositionAndRotation(S, faceA);
-        if (tele && !appeared) { Flash(f.teleportFlash, S + Vector3.up * 1f); Show(attacker, true); }
+        if (tele && !appeared) { Flash(f, S + Vector3.up * 1f); Show(attacker, true); }
         victim.transform.rotation = faceV;
         A.Blend(1f); A.Weight(1f); Vi.Weight(1f);
         if (cam != null) { cam.transform.SetPositionAndRotation(shot, shotRot); cam.fieldOfView = f.shotFov; }
@@ -326,7 +326,7 @@ public static class FinisherCutscene
                 if (!vanished && e >= tVanish)
                 {
                     vanished = true;
-                    Flash(f.teleportFlash, attacker.transform.position + Vector3.up * 1f);
+                    Vanish(f, attacker.transform.position);
                     Play2D(f.teleportSound, f.volume);
                     Show(attacker, false);
                 }
@@ -335,7 +335,7 @@ public static class FinisherCutscene
                     appeared = true;
                     attacker.transform.SetPositionAndRotation(P, attackerRot0);
                     A.Weight(0f);                                                   // back in its own idle
-                    Flash(f.teleportFlash, P + Vector3.up * 1f);
+                    Flash(f, P + Vector3.up * 1f);
                     Show(attacker, true);
                 }
             }
@@ -377,11 +377,31 @@ public static class FinisherCutscene
         else { foreach (var r in _hiddenAttacker) if (r != null) r.forceRenderingOff = false; _hiddenAttacker.Clear(); }
     }
 
-    static void Flash(GameObject prefab, Vector3 at)
+    /// <summary>The flash where the attacker appears.</summary>
+    static void Flash(FinisherData f, Vector3 at)
     {
-        if (prefab == null) return;
-        var go = UnityEngine.Object.Instantiate(prefab, at, Quaternion.identity);
+        if (f.teleportFlash == null) return;
+        var go = UnityEngine.Object.Instantiate(f.teleportFlash, at, Quaternion.identity);
+        go.transform.localScale = Vector3.one * f.teleportFlashScale;
+        foreach (var l in go.GetComponentsInChildren<Light>()) l.range *= f.teleportFlashScale;
         UnityEngine.Object.Destroy(go, 3f);
+    }
+
+    /// <summary>The effect where the attacker vanishes (at its feet); a looping one stops emitting after a while.</summary>
+    static void Vanish(FinisherData f, Vector3 feet)
+    {
+        if (f.vanishEffect == null) return;
+        var go = UnityEngine.Object.Instantiate(f.vanishEffect, feet, Quaternion.identity);
+        if (CombatSystem.Instance != null) CombatSystem.Instance.StartCoroutine(StopAfter(go, f.vanishEffectSeconds));
+        else UnityEngine.Object.Destroy(go, f.vanishEffectSeconds + 2f);
+    }
+
+    static IEnumerator StopAfter(GameObject go, float seconds)
+    {
+        yield return new WaitForSecondsRealtime(seconds);
+        if (go == null) yield break;
+        foreach (var ps in go.GetComponentsInChildren<ParticleSystem>()) ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        UnityEngine.Object.Destroy(go, 2.5f);
     }
 
     /// <summary>Which side of the victim the attacker appears on (unit vector from the victim): straight behind it as
