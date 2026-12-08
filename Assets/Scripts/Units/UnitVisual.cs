@@ -534,6 +534,8 @@ public class UnitVisual : MonoBehaviour
     // effects are turned off so they don't break the scene's composition.
     private bool effectsSuppressed;
 
+    public bool EffectsSuppressed => effectsSuppressed;
+
     public void SetEffectsSuppressed(bool value)
     {
         effectsSuppressed = value;

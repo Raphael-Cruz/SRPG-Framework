@@ -76,6 +76,19 @@ public class FinisherData : ScriptableObject
     [Tooltip("Height (m) on the victim where the effect plays.")]
     public float hitEffectHeight = 1.1f;
 
+    [Header("Weapon trail (empty = none)")]
+    [Tooltip("A swing trail (e.g. CFXR4 Sword Trail 360 Spiral) that plays with the attacker's swing and follows its hips.")]
+    public GameObject trailEffect;
+    [Tooltip("Seconds into the attacker's clip when the trail starts.")]
+    public float trailTime = 0.5f;
+    [Tooltip("Rotation of the trail relative to the attacker's facing (the CFXR trails are vertical: X -90 lays one flat).")]
+    public Vector3 trailRotation = new Vector3(-90f, 0f, 0f);
+    [Tooltip("Height (m) above the attacker's feet.")]
+    public float trailHeight = 1f;
+    [Range(0.1f, 4f)] public float trailScale = 1.6f;
+    [Tooltip("Playback speed of the trail (1 = as made).")]
+    [Range(0.2f, 3f)] public float trailSpeed = 1f;
+
     [Header("Blood (empty prefab = no blood)")]
     public GameObject bloodPrefab;
     [Tooltip("Where the blood comes out of the victim.")]
@@ -113,6 +126,10 @@ public class FinisherData : ScriptableObject
     public float killPushIn = 0.55f;
     [Tooltip("Screen flash at the killing blow (alpha = strength).")]
     public Color killFlash = new Color(0.8f, 0.04f, 0.04f, 0.22f);
+    [Tooltip("At the killing blow the exposure jumps this many stops (0 = none) and comes back.")]
+    [Range(0f, 4f)] public float killExposure = 0f;
+    [Tooltip("Seconds the exposure takes to come back.")]
+    public float killExposureSeconds = 0.4f;
     [Range(0f, 1f)] public float killVignette = 0.75f;
 
     [Header("Timing")]

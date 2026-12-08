@@ -150,6 +150,11 @@ public static class FinisherCutscene
         var hiddenCanvases = HideBattleUI();
         var hiddenMarks = HideMarkers(attacker, victim);
         Cinema cinema = Cinema.Open();
+        // no selection glow on the attacker, no target highlight on the victim: it is a cutscene now
+        UnitVisual visA = attacker.GetComponentInChildren<UnitVisual>(), visV = victim.GetComponentInChildren<UnitVisual>();
+        bool supA = visA != null && visA.EffectsSuppressed, supV = visV != null && visV.EffectsSuppressed;
+        if (visA != null) visA.SetEffectsSuppressed(true);
+        if (visV != null) visV.SetEffectsSuppressed(true);
         var ghosts = new Dictionary<Unit, UnitGhost>();
         Play2D(f.whooshSound, f.volume);
 
@@ -229,7 +234,7 @@ public static class FinisherCutscene
         // ---- 3. the move
         A.StartMain(); Vi?.StartMain();
         Vector3 hipsStart = Hips(A.anim);
-        bool contact = false, killed = false, down = false, killSounded = false;
+        bool contact = false, killed = false, down = false, killSounded = false, trailed = false;
         float length = f.attackerClip.length;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
@@ -246,6 +251,11 @@ public static class FinisherCutscene
                 shake = 0.22f; shakeAmp = 0.06f;
                 yield return HitStop(f.contactHitStop);
             }
+            if (!trailed && f.trailEffect != null && t >= f.trailTime)
+            {
+                trailed = true;
+                Trail(f, A.anim, fwd);
+            }
             if (!killSounded && t >= f.killTime - f.killSoundLead)
             {
                 killSounded = true;
@@ -258,6 +268,7 @@ public static class FinisherCutscene
                 SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam);
                 HitEffect(f, victim, attacker);
                 cinema.Flash(f.killFlash);
+                cinema.Exposure(cam, f.killExposure, f.killExposureSeconds);
                 cinema.Vignette(f.killVignette);
                 shake = f.killHitStop > 0f ? 0.3f : 0.18f; shakeAmp = f.killShake;
                 yield return HitStop(f.killHitStop);
@@ -379,6 +390,8 @@ public static class FinisherCutscene
 
         foreach (var g in ghosts.Values) if (g != null) g.FadeIn(0.45f);
         cinema.Close();
+        if (visA != null) visA.SetEffectsSuppressed(supA);
+        if (visV != null) visV.SetEffectsSuppressed(supV);
         ShowBattleUI(hiddenCanvases);
         foreach (var r in hiddenMarks) if (r != null) r.enabled = true;
         Playing = false;
@@ -711,6 +724,24 @@ public static class FinisherCutscene
         Time.timeScale = before;
     }
 
+    /// <summary>The swing trail: oriented on the attacker's facing, it rides along with its hips while it plays.</summary>
+    static void Trail(FinisherData f, Animator a, Vector3 fwd)
+    {
+        if (a == null) return;
+        Transform hips = a.GetBoneTransform(HumanBodyBones.Hips);
+        Vector3 feet = a.transform.position;
+        Func<Vector3> at = () => { Vector3 h = hips != null ? hips.position : feet; return new Vector3(h.x, feet.y + f.trailHeight, h.z); };
+        var go = SkillPresentation.PlayVfx(f.trailEffect, at(), Quaternion.LookRotation(fwd) * Quaternion.Euler(f.trailRotation), f.trailScale);
+        if (go == null) return;
+        foreach (var ps in go.GetComponentsInChildren<ParticleSystem>()) { var m = ps.main; m.simulationSpeed *= f.trailSpeed; }
+        if (CombatSystem.Instance != null) CombatSystem.Instance.StartCoroutine(Follow(go.transform, at));
+    }
+
+    static IEnumerator Follow(Transform t, Func<Vector3> at)
+    {
+        while (t != null) { t.position = at(); yield return null; }
+    }
+
     /// <summary>The weapon's impact on the victim at the killing blow (facing the attacker).</summary>
     static void HitEffect(FinisherData f, Unit victim, Unit attacker)
     {
@@ -845,6 +876,45 @@ public static class FinisherCutscene
                 yield return null;
             }
             if (img != null) img.color = Color.clear;
+        }
+
+        /// <summary>A burst of light on the screen: the camera's exposure jumps 'stops' up and comes back over 'seconds'.</summary>
+        public void Exposure(Camera cam, float stops, float seconds)
+        {
+            if (stops <= 0f || cam == null || CombatSystem.Instance == null) return;
+            CombatSystem.Instance.StartCoroutine(ExposureRoutine(cam, stops, Mathf.Max(0.05f, seconds)));
+        }
+
+        // the battle camera may render without post-processing: it is turned on for the burst only, and then it sees
+        // nothing but this volume (on its own layer), so the scene's look does not change
+        const int ExposureLayer = 2;   // Ignore Raycast: the volume has no collider
+
+        static IEnumerator ExposureRoutine(Camera cam, float stops, float seconds)
+        {
+            var data = cam.GetComponent<UniversalAdditionalCameraData>();
+            bool post0 = data != null && data.renderPostProcessing;
+            LayerMask mask0 = data != null ? data.volumeLayerMask : (LayerMask)0;
+            if (data != null)
+            {
+                data.volumeLayerMask = post0 ? (mask0 | (1 << ExposureLayer)) : (LayerMask)(1 << ExposureLayer);
+                data.renderPostProcessing = true;
+            }
+            var go = new GameObject("FinisherExposure") { layer = ExposureLayer };
+            var vol = go.AddComponent<Volume>();
+            vol.isGlobal = true; vol.priority = 1000f; vol.weight = 0f;
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var ca = profile.Add<ColorAdjustments>(true);
+            ca.postExposure.Override(stops);
+            vol.sharedProfile = profile;
+            const float rise = 0.05f;
+            for (float t = 0f; t < rise + seconds && vol != null; t += Time.unscaledDeltaTime)
+            {
+                vol.weight = t < rise ? t / rise : 1f - Mathf.SmoothStep(0f, 1f, (t - rise) / seconds);
+                yield return null;
+            }
+            if (data != null) { data.renderPostProcessing = post0; data.volumeLayerMask = mask0; }
+            if (go != null) UnityEngine.Object.Destroy(go);
+            UnityEngine.Object.Destroy(profile);
         }
 
         public void Close() { if (_go != null) UnityEngine.Object.Destroy(_go); }
