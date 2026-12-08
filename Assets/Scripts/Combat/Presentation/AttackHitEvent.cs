@@ -171,7 +171,9 @@ public class AttackHitEvent : MonoBehaviour
             backstepRoutine = StartCoroutine(BackstepRoutine(profile, awayDirection.normalized, intensity));
         }
 
-        if (profile.flashDuration > 0f && profile.flashIntensity > 0f)
+        if (profile.exposureFlashStops > 0f)
+            CameraExposureFlash.Play(profile.exposureFlashStops * intensity, profile.exposureFlashSeconds);   // instead of the glow
+        else if (profile.flashDuration > 0f && profile.flashIntensity > 0f)
         {
             if (flashRoutine != null) StopCoroutine(flashRoutine);
             flashRoutine = StartCoroutine(FlashRoutine(profile.flashColor, profile.flashIntensity * intensity, profile.flashDuration));

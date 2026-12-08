@@ -39,7 +39,13 @@ public class ImpactProfile : ScriptableObject
     [Tooltip("Seconds to return to the original spot.")]
     public float returnTime = 0.2f;
 
-    [Header("Hit Flash (defender glows)")]
+    [Header("Camera Exposure Flash (the whole picture flashes at the hit)")]
+    [Tooltip("Exposure stops at the peak (x Crit Multiplier on a crit). 0 = no exposure flash: the defender glows instead (Hit Flash below).")]
+    [Range(0f, 3f)] public float exposureFlashStops = 0.9f;
+    [Tooltip("Real seconds the exposure takes to come back.")]
+    public float exposureFlashSeconds = 0.18f;
+
+    [Header("Hit Flash (defender glows) - only when Exposure Flash Stops is 0")]
     public Color flashColor = new Color(1f, 0.9f, 0.6f);
     public float flashIntensity = 2.5f;
     public float flashDuration = 0.18f;

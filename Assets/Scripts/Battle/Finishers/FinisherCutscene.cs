@@ -878,44 +878,8 @@ public static class FinisherCutscene
             if (img != null) img.color = Color.clear;
         }
 
-        /// <summary>A burst of light on the screen: the camera's exposure jumps 'stops' up and comes back over 'seconds'.</summary>
-        public void Exposure(Camera cam, float stops, float seconds)
-        {
-            if (stops <= 0f || cam == null || CombatSystem.Instance == null) return;
-            CombatSystem.Instance.StartCoroutine(ExposureRoutine(cam, stops, Mathf.Max(0.05f, seconds)));
-        }
-
-        // the battle camera may render without post-processing: it is turned on for the burst only, and then it sees
-        // nothing but this volume (on its own layer), so the scene's look does not change
-        const int ExposureLayer = 2;   // Ignore Raycast: the volume has no collider
-
-        static IEnumerator ExposureRoutine(Camera cam, float stops, float seconds)
-        {
-            var data = cam.GetComponent<UniversalAdditionalCameraData>();
-            bool post0 = data != null && data.renderPostProcessing;
-            LayerMask mask0 = data != null ? data.volumeLayerMask : (LayerMask)0;
-            if (data != null)
-            {
-                data.volumeLayerMask = post0 ? (mask0 | (1 << ExposureLayer)) : (LayerMask)(1 << ExposureLayer);
-                data.renderPostProcessing = true;
-            }
-            var go = new GameObject("FinisherExposure") { layer = ExposureLayer };
-            var vol = go.AddComponent<Volume>();
-            vol.isGlobal = true; vol.priority = 1000f; vol.weight = 0f;
-            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            var ca = profile.Add<ColorAdjustments>(true);
-            ca.postExposure.Override(stops);
-            vol.sharedProfile = profile;
-            const float rise = 0.03f;
-            for (float t = 0f; t < rise + seconds && vol != null; t += Time.unscaledDeltaTime)
-            {
-                vol.weight = t < rise ? t / rise : 1f - Mathf.SmoothStep(0f, 1f, (t - rise) / seconds);
-                yield return null;
-            }
-            if (data != null) { data.renderPostProcessing = post0; data.volumeLayerMask = mask0; }
-            if (go != null) UnityEngine.Object.Destroy(go);
-            UnityEngine.Object.Destroy(profile);
-        }
+        /// <summary>A camera exposure flash: the exposure jumps 'stops' up and comes back over 'seconds'.</summary>
+        public void Exposure(Camera cam, float stops, float seconds) => CameraExposureFlash.Play(stops, seconds, cam);
 
         public void Close() { if (_go != null) UnityEngine.Object.Destroy(_go); }
     }
