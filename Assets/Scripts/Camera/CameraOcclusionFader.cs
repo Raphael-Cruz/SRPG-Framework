@@ -5,7 +5,12 @@ using UnityEngine.Rendering;
 // Makes objects that stand between the camera and the player fade out, and come back when they move out of the
 // way. Added to the camera automatically by ThirdPersonOrbitCamBasic (only works in side view / camera zones).
 //
-// - Objects need a COLLIDER to be noticed (the check is a sphere cast from the camera to the player).
+// - Only TALL things fade: at least 'Height Multiple' times the player's own height (4x Ivar = a building, a big
+//   tree). Fences, crates, carts, walls, lamp posts never fade.
+// - Only when the player is COMPLETELY behind them: thin rays go from the camera to several points of his body
+//   (feet, middle, head, left, right) and every one must be blocked by a tall thing. Touching or walking along a
+//   wall does nothing. Once faded, a thing stays faded while it still covers part of him (no flicker at the edge).
+// - Objects need a COLLIDER to be noticed.
 // - Materials of the URP Lit shader fade smoothly (they are copied while faded and restored afterwards).
 //   Any other shader can't be faded, so the object stops drawing (its shadow stays) while it is in the way.
 // - Big things (the ground, the terrain, anything larger than "Max Object Size") are never touched.
@@ -26,9 +31,6 @@ public class CameraOcclusionFader : MonoBehaviour
     [Tooltip("Velocidade da transicao (maior = mais rapido).")]
     [SerializeField] private float fadeSpeed = 5f;
 
-    [Tooltip("Espessura da linha entre a camera e o personagem. Maior = pega objetos um pouco ao lado tambem.")]
-    [SerializeField] private float probeRadius = 0.4f;
-
     [Tooltip("Altura (a partir dos pes) do ponto do personagem que a camera precisa enxergar.")]
     [SerializeField] private float targetHeight = 1.2f;
 
@@ -38,10 +40,16 @@ public class CameraOcclusionFader : MonoBehaviour
     [Tooltip("Objetos maiores que isso (em unidades) nunca ficam transparentes: evita sumir com o chao e o cenario inteiro.")]
     [SerializeField] private float maxObjectSize = 25f;
 
-    [Tooltip("So some o que passa da cabeca do personagem: o topo do objeto tem que ficar acima da altura do jogador " +
-             "(medida do proprio modelo dele, ex. Ivar) + esta margem. Cercas, caixas e muros baixos nunca somem.")]
-    [SerializeField] private bool onlyTallerThanPlayer = true;
-    [SerializeField] private float heightMargin = 0.05f;
+    [Tooltip("So somem objetos com pelo menos esta quantidade de vezes a altura do jogador (medida do proprio modelo, " +
+             "ex. Ivar). 4 = predios e arvores grandes; cercas, caixas, muros e postes nunca somem.")]
+    [SerializeField] private float heightMultiple = 4f;
+
+    [Tooltip("ON = so some quando o jogador esta COMPLETAMENTE atras do objeto (todos os pontos do corpo dele tapados). " +
+             "OFF = basta tapar o meio do corpo.")]
+    [SerializeField] private bool requireFullCover = true;
+
+    [Tooltip("Meia largura do corpo do jogador (metros) para os raios dos lados.")]
+    [SerializeField] private float bodyHalfWidth = 0.3f;
 
     private class FadedObject
     {
@@ -132,45 +140,76 @@ public class CameraOcclusionFader : MonoBehaviour
 
     // ------------------------------------------------------------------
 
+    private readonly List<Renderer> rendererBuffer = new List<Renderer>();
+    private readonly HashSet<Renderer> hitThisFrame = new HashSet<Renderer>();
+    private readonly List<Vector3> samples = new List<Vector3>();
+
     private void FindObstructions()
     {
         Vector3 from = transform.position;
-        Vector3 to = cam.player.position + Vector3.up * targetHeight;
-        Vector3 direction = to - from;
-        float distance = direction.magnitude;
-        if (distance < 0.1f) return;
+        Vector3 feet = cam.player.position;
+        float h = PlayerHeight();
+        Vector3 side = transform.right; side.y = 0f; side = side.sqrMagnitude > 0.001f ? side.normalized * bodyHalfWidth : Vector3.zero;
 
-        // Stop a little before the player so he doesn't hit himself.
-        RaycastHit[] hits = Physics.SphereCastAll(from, probeRadius, direction / distance, Mathf.Max(0f, distance - probeRadius),
-                                                  affectedLayers, QueryTriggerInteraction.Ignore);
-
-        foreach (RaycastHit hit in hits)
+        samples.Clear();
+        samples.Add(feet + Vector3.up * targetHeight);                     // the middle (always)
+        if (requireFullCover)
         {
-            Collider c = hit.collider;
-            if (c == null || c is TerrainCollider) continue;
-            if (c.GetComponentInParent<PlayerController>() != null) continue; // the player
-
-            Collect(c);
+            samples.Add(feet + Vector3.up * 0.25f);                        // feet
+            samples.Add(feet + Vector3.up * (h - 0.1f));                   // head
+            samples.Add(feet + Vector3.up * targetHeight + side);          // left / right
+            samples.Add(feet + Vector3.up * targetHeight - side);
         }
+
+        hitThisFrame.Clear();
+        int covered = 0;
+        foreach (Vector3 to in samples)
+        {
+            Vector3 dir = to - from;
+            float dist = dir.magnitude;
+            if (dist < 0.1f) return;
+            RaycastHit[] hits = Physics.RaycastAll(from, dir / dist, dist - 0.05f, affectedLayers, QueryTriggerInteraction.Ignore);
+            bool blocked = false;
+            foreach (RaycastHit hit in hits)
+            {
+                Collider c = hit.collider;
+                if (c == null || c is TerrainCollider) continue;
+                if (c.GetComponentInParent<PlayerController>() != null) continue; // the player
+                if (Collect(c, h)) blocked = true;
+            }
+            if (blocked) covered++;
+        }
+
+        // fade only when every point of the player is hidden; what already fades stays while it covers any of him
+        bool fullyHidden = covered == samples.Count;
+        foreach (Renderer r in hitThisFrame)
+            if (fullyHidden || faded.ContainsKey(r)) obstructing.Add(r);
     }
 
     // The renderers that belong to a collider: its own object and children, else its parent's (a tree whose
-    // trunk collider is a sibling of the foliage).
-    private void Collect(Collider c)
+    // trunk collider is a sibling of the foliage). Only tall things count (Height Multiple x the player).
+    private bool Collect(Collider c, float playerHeight)
     {
         Renderer[] renderers = c.GetComponentsInChildren<Renderer>();
-
         if (renderers.Length == 0 && c.transform.parent != null)
             renderers = c.transform.parent.GetComponentsInChildren<Renderer>();
 
+        rendererBuffer.Clear();
+        bool any = false; Bounds b = default;
         foreach (Renderer r in renderers)
         {
             if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
             if (r.bounds.size.magnitude > maxObjectSize) continue; // ground, terrain, whole scenery
-            if (onlyTallerThanPlayer && r.bounds.max.y < cam.player.position.y + PlayerHeight() + heightMargin) continue; // lower than the player's head
-
-            obstructing.Add(r);
+            rendererBuffer.Add(r);
+            if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
         }
+        if (!any) return false;
+        // the object as a whole (all its pieces, or its collider if taller) must be Height Multiple x the player
+        float height = Mathf.Max(b.size.y, c.bounds.size.y);
+        if (height < playerHeight * heightMultiple) return false;
+
+        foreach (Renderer r in rendererBuffer) hitThisFrame.Add(r);
+        return true;
     }
 
     private FadedObject Begin(Renderer r)
