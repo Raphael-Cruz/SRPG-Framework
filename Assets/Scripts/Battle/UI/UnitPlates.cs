@@ -26,7 +26,7 @@ public class UnitPlates : MonoBehaviour
     class Plate
     {
         public Unit unit; public RectTransform rt; public CanvasGroup group; public Image icon, fill, trail;
-        public Renderer[] renderers; public float shown = -1f, trailValue = 1f, lastHp = -1f, flashUntil;
+        public Renderer[] renderers; public Color iconColor = Color.white; public float shown = -1f, trailValue = 1f, lastHp = -1f, flashUntil;
     }
 
     readonly Dictionary<Unit, Plate> _plates = new Dictionary<Unit, Plate>();
@@ -100,7 +100,10 @@ public class UnitPlates : MonoBehaviour
                 screen = cam.WorldToScreenPoint(top);
                 visible = screen.z > 0f;
             }
-            float target = !visible ? 0f : (u == current || Time.unscaledTime < p.flashUntil || Hovered(u)) ? 1f : idleAlpha;
+            bool kneeling = FinishingBlow.IsKneeling(u);
+            float target = !visible ? 0f : (u == current || kneeling || Time.unscaledTime < p.flashUntil || Hovered(u)) ? 1f : idleAlpha;
+            if (p.icon != null)   // a kneeling enemy (Finishing Blow): the glyph pulses red - execute it
+                p.icon.color = kneeling ? Color.Lerp(new Color(1f, 0.35f, 0.25f), Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f)) : p.iconColor;
             p.group.alpha = Mathf.MoveTowards(p.group.alpha, target, Time.unscaledDeltaTime * 4f);
             if (visible && RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, screen, null, out Vector2 local))
                 p.rt.anchoredPosition = local;
@@ -146,7 +149,7 @@ public class UnitPlates : MonoBehaviour
             };
             p.group.alpha = 0f; p.group.blocksRaycasts = false; p.group.interactable = false;
             Sprite g = Glyph(u);
-            if (p.icon != null) { p.icon.sprite = g; p.icon.enabled = g != null; }
+            if (p.icon != null) { p.icon.sprite = g; p.icon.enabled = g != null; p.iconColor = p.icon.color; }
             _plates[u] = p;
         }
     }

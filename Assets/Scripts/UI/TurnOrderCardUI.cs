@@ -21,6 +21,9 @@ public class TurnOrderCardUI : MonoBehaviour
 
     public Unit BoundUnit { get; private set; }
 
+    Color _portraitColor = Color.white;
+    bool _colorKept;
+
     /// <summary>
     /// Configura o cartão com a unidade informada. Se unit for null, o cartão se oculta.
     /// </summary>
@@ -59,6 +62,10 @@ public class TurnOrderCardUI : MonoBehaviour
 
             portraitImage.sprite = spriteToUse;
             portraitImage.enabled = (spriteToUse != null);
+
+            // Fog of Intent: an enemy that has not acted this round is a dark silhouette
+            if (!_colorKept) { _portraitColor = portraitImage.color; _colorKept = true; }
+            portraitImage.color = BattleFog.Hides(unit) ? new Color(0.07f, 0.07f, 0.09f, _portraitColor.a) : _portraitColor;
         }
 
         if (canvasGroup != null)

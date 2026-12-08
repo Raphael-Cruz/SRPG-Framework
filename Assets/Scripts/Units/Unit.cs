@@ -127,6 +127,7 @@ public class Unit : MonoBehaviour
     {
         reason = null;
         if (ability == null || ability.SkillType != AbilityType.Active) return false;
+        if (FinishingBlow.LocksSkills(this)) { reason = FinishingBlow.ReasonExecute.Current; return false; }
         if (ability.RequiresShield && (data == null || !data.HasShield)) { reason = ReasonShield.Current; return false; }
         if (ability.IsSelfBuff)
         {
@@ -434,6 +435,14 @@ public class Unit : MonoBehaviour
     {
         hasMoved = true;
         RefreshVisualState();
+    }
+
+    /// <summary>EXPERIMENT Finishing Blow: the action comes back once (it can only be the Execute).</summary>
+    public void GrantBonusAction()
+    {
+        hasActed = false;
+        RefreshVisualState();
+        OnTurnStateChanged?.Invoke(this);
     }
 
     public void ActionUsed()

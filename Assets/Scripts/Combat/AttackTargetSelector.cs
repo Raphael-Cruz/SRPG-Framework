@@ -43,6 +43,8 @@ public class AttackTargetSelector : MonoBehaviour
                 continue;
 
 
+            if (!AlliesMode && FinishingBlow.BlocksTarget(attacker, target)) continue;   // Execute: kneeling enemies only
+
             validTargets.Add(target);
         }
 

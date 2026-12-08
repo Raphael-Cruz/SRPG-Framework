@@ -185,6 +185,8 @@ public class TurnManager : MonoBehaviour
 
         unit.ResetTurn();
         unit.SetActiveTurn(true);
+        BattleFog.Reveal(unit);
+        FinishingBlow.OnTurnStarted(unit);
 
         OnUnitTurnStarted?.Invoke(unit);
         BattleVoices.OnTurnStarted(unit, roundNumber);   // round 1: the unit's battle-start line
@@ -222,6 +224,7 @@ public class TurnManager : MonoBehaviour
         unit.FinishTurn();
 
         unit.SetActiveTurn(false);
+        FinishingBlow.OnTurnEnded(unit);
 
         OnUnitTurnEnded?.Invoke(unit);
 

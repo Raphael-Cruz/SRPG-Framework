@@ -67,6 +67,7 @@ public class HoverMovementPreview : MonoBehaviour
         Unit unit = tile.Occupant;
         if (unit == null || unit.CurrentTile == null) return;
         if (unit.IsExhaustedLook) return;                 // finished its turn: no move / attack preview
+        if (BattleFog.Hides(unit)) return;                // Fog of Intent: its reach is unknown
 
         hoveredUnit = unit;
         bool enemy = unit.Team == UnitTeam.Enemy;          // enemies: green move / purple attack

@@ -74,6 +74,7 @@ public class CombatSystem : MonoBehaviour
         bool isCrit, isMiss;
 
         int damage = CalculateDamage(attacker, target, out isCrit, out isMiss, isSecondary ? null : ability);
+        if (!isSecondary && FinishingBlow.TryExecute(attacker, target, ref damage, ref isCrit, ref isMiss)) ability = null;   // EXPERIMENT: the Execute
 
         // A skill: the attacker pays AP/SP (and starts the cooldown) and the damage is scaled by the skill.
         if (ability != null && !isSecondary)

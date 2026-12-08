@@ -357,6 +357,8 @@ public void OpenItems()
         return;
     }
 
+    if (FinishingBlow.LocksSkills(selectedUnit)) { UiSounds.Cancel(); return; }   // the bonus action is the Execute only
+
     if (!selectedUnit.CanAct)
     {
         Debug.Log("Unit already acted.");
@@ -465,6 +467,7 @@ private void HandleAttackConfirmed(Unit unit)
     // only the unit whose turn it still is (a late callback must never end someone else's turn)
     if (unit == null || TurnManager.Instance == null || TurnManager.Instance.CurrentUnit != unit) return;
     selectedUnit = unit;
+    FinishingBlow.GrantIfPending(unit);   // EXPERIMENT: knocked an enemy to its knees - one Execute action back
     CheckRemainingActions(unit);
 }
 

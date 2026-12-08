@@ -112,8 +112,13 @@ public class InitiativeOrderSystem : MonoBehaviour
         // Whole PHASES: every Player unit first, then every Ally, then every Enemy.
         // Inside a phase the strategy decides (initiative / Speed by default).
         var order = new List<Unit>();
+        BattleFog.NewRound();
         foreach (UnitTeam team in PhaseOrder)
-            order.AddRange(strategy.Sort(aliveUnits.Where(u => u.Team == team).ToList()));
+        {
+            List<Unit> phase = strategy.Sort(aliveUnits.Where(u => u.Team == team).ToList());
+            if (team == UnitTeam.Enemy) BattleFog.ShuffleIfFoggy(phase);   // Fog of Intent: nobody knows who strikes next
+            order.AddRange(phase);
+        }
         order.AddRange(strategy.Sort(aliveUnits.Where(u => System.Array.IndexOf(PhaseOrder, u.Team) < 0).ToList()));
         return order;
     }
