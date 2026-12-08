@@ -34,9 +34,6 @@ public class RestBed : MonoBehaviour
         return null;
     }
 
-    /// <summary>From this in-game day on, a 'Rest Lock After Days' stage (A Day Off) always locks the bed.</summary>
-    public const int RestLockFromDay = 3;
-
     static readonly LocalizedText TWaiting = new LocalizedText("Someone is waiting for you. ({0})", "Alguém está esperando por você. ({0})");
 
     static readonly LocalizedText TPressing = new LocalizedText("{0} needs you today. Days cannot pass until you deal with it.", "{0} precisa de você hoje. Os dias não podem passar até você resolver isso.");
@@ -50,9 +47,18 @@ public class RestBed : MonoBehaviour
         {
             if (q == null || q.kind != QuestKind.Main || !QuestLog.IsActive(q)) continue;
             QuestStage st = q.StageAt(QuestLog.StageOf(q));
-            if (st != null && st.restLockAfterDays > 0 && (QuestLog.DaysInStage(q) >= st.restLockAfterDays || GameCalendar.Day >= RestLockFromDay)) return q;
+            if (st != null && st.restLockAfterDays > 0 && QuestLog.DaysInStage(q) >= st.restLockAfterDays) return q;
         }
-        return null;
+        return InterludeExpecting();
+    }
+
+    /// <summary>No main quest running, and the interlude of the one completed last has run its 'Interlude Rest Lock
+    /// After Days' (A Day of Rest: two days later Mads waits to start The Mountain Raiders): no more resting.</summary>
+    public static QuestData InterludeExpecting()
+    {
+        QuestData q = QuestLog.InterludeOf();
+        if (q == null || q.interludeRestLockAfterDays <= 0) return null;
+        return QuestLog.DaysInStage(q) >= q.interludeRestLockAfterDays ? q : null;
     }
 
     /// <summary>
@@ -72,14 +78,20 @@ public class RestBed : MonoBehaviour
             if (st == null) continue;
             if (st.restLockAfterDays > 0)
             {
-                // a stage where days may pass - but never past day 'RestLockFromDay' (brute-force: the stage-day count
-                // alone let the party sleep on; from day 3 the bed stays locked until this stage ends)
-                if (QuestLog.DaysInStage(q) < st.restLockAfterDays && GameCalendar.Day < RestLockFromDay) continue;
+                if (QuestLog.DaysInStage(q) < st.restLockAfterDays) continue;   // a stage where days may pass (A Day Off)
                 why = !string.IsNullOrEmpty(st.restLockText.en) ? st.restLockText.Current : string.Format(TWaiting.Current, q.title.Current);
                 return q;
             }
             why = q.CanDeploy ? string.Format(TNoRestText.Current, q.title.Current) : string.Format(TPressing.Current, q.title.Current);
             return q;
+        }
+        // between main quests (the interlude): days pass only until someone waits for the party
+        QuestData waiting = InterludeExpecting();
+        if (waiting != null)
+        {
+            why = !string.IsNullOrEmpty(waiting.interludeRestLockText.en) ? waiting.interludeRestLockText.Current
+                : string.Format(TWaiting.Current, QuestLog.InterludeTitle(waiting));
+            return waiting;
         }
         return null;
     }

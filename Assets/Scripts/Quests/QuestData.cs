@@ -80,6 +80,11 @@ public class QuestData : ScriptableObject
     public LocalizedText interludeDescription;
     [Tooltip("What the player reads as the objectives meanwhile.")]
     public List<LocalizedText> interludeObjectives = new List<LocalizedText>();
+    [Tooltip("After this many days of the interlude the party cannot rest any more until the next main quest starts " +
+             "(e.g. A Day of Rest: 2 = Mads waits at his spot to start The Mountain Raiders). 0 = never locked.")]
+    [Min(0)] public int interludeRestLockAfterDays = 0;
+    [Tooltip("Why resting is locked during the interlude (shown to the player). Empty = a generic line.")]
+    public LocalizedText interludeRestLockText;
 
     [Header("Rewards (when the last stage is done)")]
     public int rewardGold;
