@@ -370,6 +370,7 @@ namespace Title
             _press.characterSpacing = 22f;
             _press.text = pressStart.Current;
             Ornament(prt, -1); Ornament(prt, +1);
+            PlaceOrnaments();
             _pressGroup.gameObject.SetActive(false);
 
             // menu: NEW GAME / CONTINUE / SETTINGS, vertical, with a soft glow behind the selected one
@@ -424,7 +425,7 @@ namespace Title
         void OnDisable() { LocalizationManager.OnLanguageChanged -= Relocalize; }
         void Relocalize(GameLanguage _)
         {
-            if (_press != null) _press.text = pressStart.Current;
+            if (_press != null) { _press.text = pressStart.Current; PlaceOrnaments(); }
             LocalizedText[] labels = MenuLabels();
             for (int i = 0; i < _items.Count && i < labels.Length; i++) _items[i].text = labels[i].Current;
         }
@@ -442,6 +443,20 @@ namespace Title
                 }
             tex.Apply();
             return tex;
+        }
+
+        readonly System.Collections.Generic.List<(RectTransform line, RectTransform dia, int side)> _ornaments = new System.Collections.Generic.List<(RectTransform, RectTransform, int)>();
+
+        /// <summary>The ornaments sit just outside the text, whatever its length (PRESSIONE START is longer).</summary>
+        void PlaceOrnaments()
+        {
+            if (_press == null) return;
+            float half = Mathf.Max(220f, _press.GetPreferredValues(_press.text).x * 0.5f) + 42f;
+            foreach (var o in _ornaments)
+            {
+                o.dia.anchoredPosition = new Vector2(o.side * half, 0f);
+                o.line.anchoredPosition = new Vector2(o.side * (half + 8f), 0f);
+            }
         }
 
         void Ornament(RectTransform parent, int side)
@@ -465,6 +480,7 @@ namespace Title
             drt.sizeDelta = new Vector2(11f, 11f);
             drt.localRotation = Quaternion.Euler(0, 0, 45f);
             dia.color = ornamentColor; dia.raycastTarget = false;
+            _ornaments.Add((rt, drt, side));
         }
 
         TMP_Text Text(string name, Transform parent, float size, Color color)
