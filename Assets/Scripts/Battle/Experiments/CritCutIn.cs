@@ -68,6 +68,10 @@ public static class CritCutIn
 
         float hold = Mathf.Max(0.2f, BattleExperiments.Get().cutInHold);
 
+        // the banner's sound and the attacker's Critical line (it no longer plays on the hit)
+        UiSounds.CritReveal();
+        BattleVoices.OnCritReveal(attacker);
+
         // 1. the page tears open (0.16 s), the face slides in
         for (float e = 0f; e < 0.18f; e += Time.unscaledDeltaTime)
         {

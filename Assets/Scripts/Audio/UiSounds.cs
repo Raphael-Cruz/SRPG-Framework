@@ -6,6 +6,8 @@ using UnityEngine;
 ///   UiSounds.Cancel()  - going back one step
 ///   UiSounds.TurnPass() - the turn passes to the next unit (the "roulette")
 ///   UiSounds.UpDown()  - the selection moved up / down in a menu
+///   UiSounds.CritReveal() - the critical-hit comic banner comes in (CritCutIn)
+///   UiSounds.QuestItem() - a quest item is picked up
 /// They play on one 2D source routed to the SFX group (the Settings SFX slider controls them), alive in every scene.
 /// </summary>
 [CreateAssetMenu(menuName = "Audio/UI Sounds", fileName = "UiSounds")]
@@ -21,6 +23,12 @@ public class UiSounds : ScriptableObject
     [Tooltip("Moving the selection up / down in a menu.")]
     public AudioClip upDown;
     [Range(0f, 1f)] public float upDownVolume = 1f;
+    [Tooltip("The critical-hit comic banner comes in.")]
+    public AudioClip critReveal;
+    [Range(0f, 1f)] public float critRevealVolume = 1f;
+    [Tooltip("A quest item is picked up.")]
+    public AudioClip questItem;
+    [Range(0f, 1f)] public float questItemVolume = 1f;
 
     static UiSounds _asset;
     static AudioSource _source;
@@ -34,6 +42,8 @@ public class UiSounds : ScriptableObject
     public static void Cancel()  { var a = Asset; if (a != null) Play(a.cancel, a.cancelVolume); }
     public static void TurnPass() { var a = Asset; if (a != null) Play(a.wait, a.waitVolume); }
     public static void UpDown()  { var a = Asset; if (a != null) Play(a.upDown, a.upDownVolume); }
+    public static void CritReveal() { var a = Asset; if (a != null) Play(a.critReveal, a.critRevealVolume); }
+    public static void QuestItem() { var a = Asset; if (a != null) Play(a.questItem, a.questItemVolume); }
     /// <summary>Any clip on the UI sound source (e.g. the quest toast's own sound).</summary>
     public static void PlayClip(AudioClip clip, float volume = 1f) { Play(clip, volume); }
 

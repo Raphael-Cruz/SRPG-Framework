@@ -17,13 +17,14 @@ public static class BattleVoices
     static Runner _runner;
     static readonly HashSet<Unit> _spokeBattleStart = new HashSet<Unit>();
     static readonly Dictionary<Unit, AudioSource> _sources = new Dictionary<Unit, AudioSource>();
+    static readonly HashSet<Unit> _critSaid = new HashSet<Unit>();   // the critical line already played with the banner
     static bool _hooked;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
         _enemyDefault = null; _enemyLoaded = false; _runner = null; _hooked = false;
-        _spokeBattleStart.Clear(); _sources.Clear();
+        _spokeBattleStart.Clear(); _sources.Clear(); _critSaid.Clear();
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -101,6 +102,17 @@ public static class BattleVoices
         return false;
     }
 
+    /// <summary>CritCutIn: the critical banner comes in - the attacker's Critical line plays with it (not again on the hit).</summary>
+    public static void OnCritReveal(Unit attacker)
+    {
+        var set = SetFor(attacker);
+        if (set == null) return;
+        var clip = BattleVoiceSet.Pick(set.critical);
+        if (clip == null) return;
+        Say(attacker, clip, set.volume);
+        _critSaid.Add(attacker);
+    }
+
     /// <summary>CombatSystem: the attacker's hit landed (after the damage was applied).
     /// A kill: Enemy Killed (after the death dialogue, if any). A critical: Critical. A normal hit: nothing.</summary>
     public static void OnAttackLanded(Unit attacker, Unit target, bool isCrit)
@@ -110,6 +122,7 @@ public static class BattleVoices
         if (set == null) return;
 
         bool killed = target != null && target.CurrentHP <= 0;
+        bool critSaid = _critSaid.Remove(attacker);
         if (killed && IsParty(attacker) != IsParty(target))
         {
             var clip = BattleVoiceSet.Pick(set.enemyKilled);
@@ -120,7 +133,7 @@ public static class BattleVoices
                 return;
             }
         }
-        if (isCrit && !killed) Say(attacker, BattleVoiceSet.Pick(set.critical), set.volume);
+        if (isCrit && !killed && !critSaid) Say(attacker, BattleVoiceSet.Pick(set.critical), set.volume);
     }
 
     /// <summary>CombatSystem: the attack missed - the target dodged it.</summary>
