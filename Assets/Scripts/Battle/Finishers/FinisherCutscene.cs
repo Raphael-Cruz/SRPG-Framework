@@ -236,6 +236,7 @@ public static class FinisherCutscene
         Vector3 hipsStart = Hips(A.anim);
         bool contact = false, killed = false, down = false, killSounded = false, trailed = false;
         float strikeAt = float.MaxValue;
+        bool[] kneeled = { false };
         float length = f.attackerClip.length;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
@@ -277,7 +278,18 @@ public static class FinisherCutscene
                 yield return HitStop(f.killHitStop);
                 slowLeft = f.killSlowSeconds;
             }
-            if (killed && !struck && t >= strikeAt) { struck = true; strike?.Invoke(); }
+            if (killed && !struck && t >= strikeAt)
+            {
+                struck = true; strike?.Invoke();
+                // its common death: the fall sound starts when the knees reach the ground, wherever that lands
+                if (Vi == null && f.downSound != null && CombatSystem.Instance != null)
+                {
+                    down = true;
+                    CombatSystem.Instance.StartCoroutine(KneesDown(victim.GetComponentInChildren<Animator>(), victim.transform,
+                        f.downSound, f.volume * 0.8f, f.downSoundLead, () => kneeled[0] = true));
+                }
+            }
+            if (kneeled[0]) { kneeled[0] = false; shake = 0.2f; shakeAmp = 0.03f; }
             if (!down && t >= f.downTime)
             {
                 down = true;
@@ -717,6 +729,30 @@ public static class FinisherCutscene
     {
         Transform h = a != null ? a.GetBoneTransform(HumanBodyBones.Hips) : null;
         return h != null ? h.position : (a != null ? a.transform.position : Vector3.zero);
+    }
+
+    /// <summary>Watches a dying body's knees and plays the fall sound so its start lands as they reach the ground
+    /// (lead = the silence at the head of the sound, looked ahead along the knees' fall).</summary>
+    static IEnumerator KneesDown(Animator a, Transform root, AudioClip clip, float volume, float lead, Action done)
+    {
+        Transform l = a != null ? a.GetBoneTransform(HumanBodyBones.LeftLowerLeg) : null;
+        Transform r = a != null ? a.GetBoneTransform(HumanBodyBones.RightLowerLeg) : null;
+        if (l == null || r == null || root == null) { Play2D(clip, volume); done?.Invoke(); yield break; }
+        float Knee() => Mathf.Min(l.position.y, r.position.y) - root.position.y;
+        float level = Mathf.Max(0.06f, Knee() * 0.25f);                            // a standing knee ~0.46 m → kneeling ~0.11 m
+        float prev = Knee(), waited = 0f;
+        while (waited < 4f && root != null)
+        {
+            yield return null;
+            float dt = Time.deltaTime;
+            waited += dt;
+            float h = Knee();
+            float v = dt > 0f ? Mathf.Min(0f, (h - prev) / dt) : 0f;               // only a falling knee looks ahead
+            prev = h;
+            if (h + v * lead <= level) break;
+        }
+        Play2D(clip, volume);
+        done?.Invoke();
     }
 
     static IEnumerator HitStop(float seconds)

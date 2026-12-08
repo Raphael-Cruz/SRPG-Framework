@@ -118,6 +118,9 @@ public class FinisherData : ScriptableObject
     [Tooltip("Seconds BEFORE the kill moment that the kill sound plays (to match the wind-up of the blow).")]
     [Range(0f, 1f)] public float killSoundLead = 0f;
     public AudioClip downSound;
+    [Tooltip("Victims with no clip of their own: the down sound starts this many seconds before the knees reach the ground " +
+             "(the silence at the head of the sound), so what you hear begins as the body kneels. Down Time is then only a fallback.")]
+    [Range(0f, 0.5f)] public float downSoundLead = 0.09f;
     [Range(0f, 1.5f)] public float volume = 1f;
 
     [Header("Camera")]
