@@ -73,6 +73,7 @@ public static class FinisherCutscene
         }
 
         public void StartMain() { main.SetTime(0); main.Play(); }
+        public void RestartStep() { if (step.IsValid()) { step.SetTime(0); step.Play(); } }
         public float MainTime => (float)main.GetTime();
         public void Weight(float w) { if (graph.IsValid()) output.SetWeight(w); }
         public void Blend(float toMain) { if (!graph.IsValid()) return; mixer.SetInputWeight(0, 1f - toMain); mixer.SetInputWeight(1, toMain); }
@@ -105,20 +106,32 @@ public static class FinisherCutscene
         // ---- where everything goes
         Vector3 P = attacker.transform.position, V = victim.transform.position;
         Quaternion attackerRot0 = attacker.transform.rotation;
-        Vector3 fwd = V - P; fwd.y = 0f;
-        if (fwd.sqrMagnitude < 0.0001f) fwd = attacker.transform.forward;
-        fwd.Normalize();
-        Vector3 S = V - fwd * f.distance; S.y = P.y;                    // the attacker's start point for the clips
-        Quaternion faceA = Quaternion.LookRotation(fwd), faceV = Quaternion.LookRotation(-fwd);
+        Vector3 fwd0 = V - P; fwd0.y = 0f;
+        if (fwd0.sqrMagnitude < 0.0001f) fwd0 = attacker.transform.forward;
+        fwd0.Normalize();
+        bool tele = f.approach == FinisherApproach.TeleportBehind;
+        Vector3 fwd, S;                                                  // the attacker's facing / start point for the clips
+        if (tele)
+        {
+            Vector3 dir = PickLanding(attacker, victim, V, fwd0, f.distance);   // behind the victim, where there is room
+            fwd = -dir;
+            S = V + dir * f.distance;
+            var gt = GridManager.Instance != null ? GridManager.Instance.GetTileFromWorldPosition(S) : null;
+            S.y = gt != null && Mathf.Abs(gt.transform.position.y - V.y) < 0.4f ? gt.transform.position.y : V.y;
+        }
+        else { fwd = fwd0; S = V - fwd * f.distance; S.y = P.y; }
+        Quaternion faceA = Quaternion.LookRotation(fwd), faceV = Quaternion.LookRotation(tele ? fwd : -fwd);
         Quaternion victimRot0 = victim.transform.rotation;
         float stepDist = Vector3.Distance(new Vector3(P.x, 0f, P.z), new Vector3(S.x, 0f, S.z));
         float stepSecs = f.stepClip != null ? stepDist / Mathf.Max(0.1f, f.stepSpeed) : 0.45f;
+        float vanishAt = f.teleportClip != null ? f.teleportVanishTime : 0.3f, appearAt = vanishAt + f.teleportGap;
+        if (tele) stepSecs = appearAt;
 
         // ---- the shot: from the side, on the side with a clear view (the camera's own side first)
         Vector3 camPos0 = cam != null ? cam.transform.position : P, camFwd0 = cam != null ? cam.transform.forward : fwd;
         Quaternion camRot0 = cam != null ? cam.transform.rotation : Quaternion.identity;
         float fov0 = cam != null ? cam.fieldOfView : 40f;
-        Vector3 centre = S + fwd * (f.distance * 0.62f); centre.y = V.y;      // the action happens between the two, nearer the victim
+        Vector3 centre = S + fwd * (f.distance * f.centreAt); centre.y = V.y;      // the action happens between the two, nearer the victim
         Vector3 look = centre + Vector3.up * f.lookHeight;
         Vector3 side = Vector3.Cross(Vector3.up, fwd);
         if (Vector3.Dot(side, camPos0 - centre) < 0f) side = -side;
@@ -138,7 +151,8 @@ public static class FinisherCutscene
 
         // ---- the actors
         FinishingBlow.ReleaseKneel(victim);
-        var A = new Actor(attacker, f.stepClip, f.attackerClip);
+        var A = new Actor(attacker, tele ? f.teleportClip : f.stepClip, f.attackerClip);
+        bool vanished = false, appeared = false;
         var Vi = new Actor(victim, null, f.victimClip);
 
         // ---- 2. the flight + the step back + the victim gets up
@@ -162,18 +176,46 @@ public static class FinisherCutscene
             HideNewUI(hiddenCanvases);
             FadeOthersInView(cam, attacker, victim, ghosts);
 
-            // the two turn to each other; the attacker backs off to its start point
-            float turn = Mathf.SmoothStep(0f, 1f, e / 0.3f);
-            attacker.transform.rotation = Quaternion.Slerp(rotA0, faceA, turn);
-            victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, turn);
-            float w = Mathf.Clamp01((e - 0.05f) / stepSecs);
-            attacker.transform.position = Vector3.Lerp(P, S, f.stepClip != null ? w : Mathf.SmoothStep(0f, 1f, w));
-            A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.25f));
-            A.Blend(Mathf.SmoothStep(0f, 1f, (e - stepSecs) / 0.3f));          // the walk back settles into the stance
-            Vi.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));                       // up off its knees
+            if (tele)
+            {
+                // the attacker faces the victim, plays the teleport, vanishes in a flash, appears behind it in its stance;
+                // the victim gets up and turns round looking for it (its back to where the attacker appears)
+                attacker.transform.rotation = Quaternion.Slerp(rotA0, Quaternion.LookRotation(fwd0), Mathf.SmoothStep(0f, 1f, e / 0.2f));
+                A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.15f));
+                if (!vanished && e >= vanishAt)
+                {
+                    vanished = true;
+                    Flash(f.teleportFlash, attacker.transform.position + Vector3.up * 1f);
+                    Play2D(f.teleportSound, f.volume);
+                    Show(attacker, false);
+                }
+                if (!appeared && e >= appearAt)
+                {
+                    appeared = true;
+                    attacker.transform.SetPositionAndRotation(S, faceA);
+                    A.Blend(1f);
+                    Flash(f.teleportFlash, S + Vector3.up * 1f);
+                    Show(attacker, true);
+                }
+                victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, Mathf.SmoothStep(0f, 1f, (e - vanishAt * 0.5f) / 0.5f));
+                Vi.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));
+            }
+            else
+            {
+                // the two turn to each other; the attacker backs off to its start point
+                float turn = Mathf.SmoothStep(0f, 1f, e / 0.3f);
+                attacker.transform.rotation = Quaternion.Slerp(rotA0, faceA, turn);
+                victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, turn);
+                float w = Mathf.Clamp01((e - 0.05f) / stepSecs);
+                attacker.transform.position = Vector3.Lerp(P, S, f.stepClip != null ? w : Mathf.SmoothStep(0f, 1f, w));
+                A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.25f));
+                A.Blend(Mathf.SmoothStep(0f, 1f, (e - stepSecs) / 0.3f));          // the walk back settles into the stance
+                Vi.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));                       // up off its knees
+            }
             yield return null;
         }
         attacker.transform.SetPositionAndRotation(S, faceA);
+        if (tele && !appeared) { Flash(f.teleportFlash, S + Vector3.up * 1f); Show(attacker, true); }
         victim.transform.rotation = faceV;
         A.Blend(1f); A.Weight(1f); Vi.Weight(1f);
         if (cam != null) { cam.transform.SetPositionAndRotation(shot, shotRot); cam.fieldOfView = f.shotFov; }
@@ -204,8 +246,8 @@ public static class FinisherCutscene
                 strike?.Invoke();
                 Play2D(f.killSound, f.volume);
                 SpawnBlood(f, A, Vi, fwd, cam);
-                cinema.Flash(new Color(0.8f, 0.04f, 0.04f, 0.22f));
-                cinema.Vignette(0.75f);
+                cinema.Flash(f.killFlash);
+                cinema.Vignette(f.killVignette);
                 shake = 0.18f; shakeAmp = 0.035f;
                 slowLeft = f.killSlowSeconds;
             }
@@ -256,6 +298,9 @@ public static class FinisherCutscene
         ClearPath(shotNow, ref r1, ref r2, camPos0, look);
         Vi.Keep();
         float back = Mathf.Max(f.returnSeconds, 0.9f);
+        float tBlend = 0.25f, tVanish = tBlend + vanishAt, tAppear = tVanish + f.teleportGap;
+        if (tele) { back = Mathf.Max(back, tAppear + 0.35f); A.RestartStep(); }
+        vanished = appeared = false;
         for (float e = 0f; e < back; e += Time.unscaledDeltaTime)
         {
             float k = Mathf.Clamp01(e / back), s = EaseInOut(k);
@@ -269,17 +314,46 @@ public static class FinisherCutscene
             HideNewUI(hiddenCanvases);
             cinema.Vignette(Mathf.Lerp(0.35f, 0f, k));
 
-            // blend out over the first 0.4 s: transform + pose offset keep the body where it is
-            float w = 1f - Mathf.SmoothStep(0f, 1f, e / 0.4f);
-            A.Weight(w);
-            Vector3 body = S + e2 * (1f - w);
-            // then home to its tile
-            float home = Mathf.SmoothStep(0f, 1f, (e - 0.35f) / Mathf.Max(0.2f, back - 0.45f));
-            attacker.transform.position = Vector3.Lerp(body, P, home);
-            attacker.transform.rotation = Quaternion.Slerp(faceA, attackerRot0, home);
+            if (tele)
+            {
+                // into the teleport (in place, the body stays where the clip left it), vanish, appear home
+                if (!vanished && f.teleportClip != null)
+                {
+                    float m = 1f - Mathf.SmoothStep(0f, 1f, e / tBlend);
+                    A.Blend(m);
+                    attacker.transform.position = S + e2 * (1f - m);
+                }
+                if (!vanished && e >= tVanish)
+                {
+                    vanished = true;
+                    Flash(f.teleportFlash, attacker.transform.position + Vector3.up * 1f);
+                    Play2D(f.teleportSound, f.volume);
+                    Show(attacker, false);
+                }
+                if (!appeared && e >= tAppear)
+                {
+                    appeared = true;
+                    attacker.transform.SetPositionAndRotation(P, attackerRot0);
+                    A.Weight(0f);                                                   // back in its own idle
+                    Flash(f.teleportFlash, P + Vector3.up * 1f);
+                    Show(attacker, true);
+                }
+            }
+            else
+            {
+                // blend out over the first 0.4 s: transform + pose offset keep the body where it is
+                float w = 1f - Mathf.SmoothStep(0f, 1f, e / 0.4f);
+                A.Weight(w);
+                Vector3 body = S + e2 * (1f - w);
+                // then home to its tile
+                float home = Mathf.SmoothStep(0f, 1f, (e - 0.35f) / Mathf.Max(0.2f, back - 0.45f));
+                attacker.transform.position = Vector3.Lerp(body, P, home);
+                attacker.transform.rotation = Quaternion.Slerp(faceA, attackerRot0, home);
+            }
             yield return null;
         }
         A.Release();
+        Show(attacker, true);
         attacker.transform.SetPositionAndRotation(P, attackerRot0);
         if (cam != null) { cam.transform.SetPositionAndRotation(camPos0, camRot0); cam.fieldOfView = fov0; }
         if (cc != null) cc.enabled = true;
@@ -292,6 +366,62 @@ public static class FinisherCutscene
     }
 
     // ------------------------------------------------------------------ pieces
+
+    // ---- teleport
+
+    static readonly List<Renderer> _hiddenAttacker = new List<Renderer>();
+
+    static void Show(Unit u, bool on)
+    {
+        if (!on) { _hiddenAttacker.Clear(); foreach (var r in u.GetComponentsInChildren<Renderer>()) if (!r.forceRenderingOff) { r.forceRenderingOff = true; _hiddenAttacker.Add(r); } }
+        else { foreach (var r in _hiddenAttacker) if (r != null) r.forceRenderingOff = false; _hiddenAttacker.Clear(); }
+    }
+
+    static void Flash(GameObject prefab, Vector3 at)
+    {
+        if (prefab == null) return;
+        var go = UnityEngine.Object.Instantiate(prefab, at, Quaternion.identity);
+        UnityEngine.Object.Destroy(go, 3f);
+    }
+
+    /// <summary>Which side of the victim the attacker appears on (unit vector from the victim): straight behind it as
+    /// seen from the attacker first, else round it - a free spot on the same level, no rock or wall in between, room
+    /// for the body to fall.</summary>
+    static Vector3 PickLanding(Unit attacker, Unit victim, Vector3 V, Vector3 fwd0, float d)
+    {
+        float[] angles = { 0f, 45f, -45f, 90f, -90f, 135f, -135f, 180f };
+        Vector3 best = fwd0; int bestScore = -1;
+        MarkAround(V + Vector3.up * 1f, V + Vector3.up * 0.4f);
+        ProbeBegin();
+        try
+        {
+            foreach (float a in angles)
+            {
+                Vector3 dir = Quaternion.AngleAxis(a, Vector3.up) * fwd0;
+                int score = LandingScore(attacker, victim, V, dir, d);
+                if (score == 3) return dir;
+                if (score > bestScore) { bestScore = score; best = dir; }
+            }
+        }
+        finally { ProbeEnd(); }
+        return best;
+    }
+
+    static int LandingScore(Unit attacker, Unit victim, Vector3 V, Vector3 dir, float d)
+    {
+        Vector3 S = V + dir * d, up = Vector3.up;
+        var gm = GridManager.Instance;
+        GridTile t = gm != null ? gm.GetTileFromWorldPosition(S) : null;
+        float gy = t != null ? t.transform.position.y : V.y;
+        if (Mathf.Abs(gy - V.y) > 0.4f) return 0;                                         // a step / a cliff
+        S.y = V.y;
+        if (Inside(S + up * 1.0f, V + up * 1.0f) || Inside(S + up * 0.4f, V + up * 0.4f)) return 0;   // rock in between / inside one
+        foreach (var c in Physics.OverlapSphere(S + up * 1f, 0.3f, ~0, QueryTriggerInteraction.Ignore)) if (Scenery(c)) return 0;
+        Vector3 fall = V - dir * 1.5f;                                                     // the body falls away from the attacker
+        bool fallClear = !Inside(fall + up * 0.35f, V + up * 0.6f);
+        bool tileOk = t != null && !t.IsBlocked && (t.Occupant == null || t.Occupant == attacker || t.Occupant == victim);
+        return 1 + (fallClear ? 1 : 0) + (tileOk ? 1 : 0);
+    }
 
     static Vector3 ShotPos(Vector3 centre, Vector3 side, FinisherData f) => centre + side * f.shotDistance + Vector3.up * f.shotHeight;
 

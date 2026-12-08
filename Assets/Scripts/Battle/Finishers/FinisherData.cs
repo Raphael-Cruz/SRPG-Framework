@@ -8,8 +8,18 @@ using UnityEngine;
 /// The two clips are authored each at its own origin (Mixamo pairs): the victim stands 'Distance' metres in front of
 /// the attacker's START point, facing it. On the grid a neighbour is one tile away, so the attacker first steps back
 /// (Step Clip, an in-place walk backwards) to that point while the camera swings round.
+/// Approach TeleportBehind: the clips are authored with the victim facing AWAY from the attacker, 'Distance' metres in
+/// front of it; the attacker plays Teleport Clip on its tile, vanishes in a flash and appears behind the victim.
 /// Import both clips as Humanoid, Root Transform Rotation / Y / XZ "Bake Into Pose" ON and "Based Upon: Original".
 /// </summary>
+public enum FinisherApproach
+{
+    [Tooltip("Face to face: the attacker steps back to the distance (Step Clip).")]
+    StepBack,
+    [Tooltip("The attacker teleports behind the victim (Teleport Clip + flash); the victim faces away.")]
+    TeleportBehind,
+}
+
 [CreateAssetMenu(menuName = "SRPG/Finisher", fileName = "Finisher")]
 public class FinisherData : ScriptableObject
 {
@@ -21,9 +31,23 @@ public class FinisherData : ScriptableObject
     [Tooltip("Metres the step clip covers per second (its root speed).")]
     public float stepSpeed = 1.07f;
 
+    [Header("Approach")]
+    public FinisherApproach approach = FinisherApproach.StepBack;
+    [Tooltip("TeleportBehind: played on the attacker's tile before it vanishes (in place). Empty = it just vanishes.")]
+    public AnimationClip teleportClip;
+    [Tooltip("Seconds into the Teleport Clip when the attacker vanishes (the flash).")]
+    public float teleportVanishTime = 0.45f;
+    [Tooltip("Seconds the attacker stays unseen before it appears behind the victim.")]
+    public float teleportGap = 0.2f;
+    [Tooltip("Effect where the attacker vanishes and where it appears.")]
+    public GameObject teleportFlash;
+    public AudioClip teleportSound;
+
     [Header("Spacing (from the analysis of the two clips)")]
     [Tooltip("Metres from the attacker's start point to the victim (both facing each other).")]
     public float distance = 2.35f;
+    [Tooltip("Where the action is centred for the camera: 0 = attacker's start point, 1 = the victim.")]
+    [Range(0f, 1.5f)] public float centreAt = 0.62f;
 
     [Header("Moments (seconds into the clips)")]
     [Tooltip("The first blow lands (the kick): impact sound, shake, hit-stop.")]
@@ -35,7 +59,7 @@ public class FinisherData : ScriptableObject
     [Tooltip("Seconds after the end of the clips before the camera goes back.")]
     public float holdAfter = 0.35f;
 
-    [Header("Blood")]
+    [Header("Blood (empty prefab = no blood)")]
     public GameObject bloodPrefab;
     [Tooltip("Where the blood comes out of the victim.")]
     public HumanBodyBones bloodBone = HumanBodyBones.Neck;
@@ -60,6 +84,9 @@ public class FinisherData : ScriptableObject
     public float shotFov = 38f;
     [Tooltip("How far the shot pushes in at the killing blow (m).")]
     public float killPushIn = 0.55f;
+    [Tooltip("Screen flash at the killing blow (alpha = strength).")]
+    public Color killFlash = new Color(0.8f, 0.04f, 0.04f, 0.22f);
+    [Range(0f, 1f)] public float killVignette = 0.75f;
 
     [Header("Timing")]
     [Range(0.05f, 1f)] public float killSlowMo = 0.3f;
