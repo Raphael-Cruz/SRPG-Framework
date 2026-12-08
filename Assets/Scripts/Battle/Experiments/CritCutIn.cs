@@ -6,10 +6,10 @@ using UnityEngine.UI;
 /// <summary>
 /// EXPERIMENT (BattleExperiments.critCutIn): a comic-book panel on a critical hit. The screen darkens, the page tears
 /// open along a slanted band, the attacker's 'Crit Portrait' (UnitData, e.g. Ivar_Angry) slides in over speed lines
-/// and halftone dots, a sound word for the weapon slams down ("SLASH!", "CRACK!"...), the page closes and the blow
+/// and halftone dots, "CRITICAL!" ("CRÍTICO!") slams down, the page closes and the blow
 /// lands. Only units with a Crit Portrait get it (the party's five).
 /// Look = prefab Resources/UI/Battle/CritCutIn (parts by name: Dim, Band, Band/Lines, Band/PortraitPanel/Portrait, Band/Word,
-/// Band/Caption, Edges/TearTop, Edges/TearBottom, Flash). Off: untick Crit Cut-In in BattleExperiments, or the prefab root.
+/// Edges/TearTop, Edges/TearBottom, Flash). Off: untick Crit Cut-In in BattleExperiments, or the prefab root.
 /// </summary>
 public static class CritCutIn
 {
@@ -26,21 +26,6 @@ public static class CritCutIn
         return _prefab != null && _prefab.activeSelf;
     }
 
-    static LocalizedText Word(Unit u)
-    {
-        WeaponType w = u.Data.CharacterClass != null ? u.Data.CharacterClass.Weapon : WeaponType.Sword;
-        switch (w)
-        {
-            case WeaponType.Axe: case WeaponType.DualAxes: case WeaponType.AxeAndShield: return new LocalizedText("THWACK!", "TCHAC!");
-            case WeaponType.Dagger: case WeaponType.DualDaggers: return new LocalizedText("SHNK!", "TSIC!");
-            case WeaponType.Bow: case WeaponType.Crossbow: return new LocalizedText("THWIP!", "FIUU!");
-            case WeaponType.Mace: case WeaponType.MaceAndShield: return new LocalizedText("CRACK!", "CRÁC!");
-            case WeaponType.Staff: case WeaponType.Tome: case WeaponType.Relic: return new LocalizedText("FWOOM!", "VUUUM!");
-            case WeaponType.Gadget: return new LocalizedText("KA-CHUNK!", "CA-TRAC!");
-            default: return new LocalizedText("SLASH!", "ZAS!");
-        }
-    }
-
     public static IEnumerator Play(Unit attacker)
     {
         var go = Object.Instantiate(_prefab);
@@ -51,7 +36,6 @@ public static class CritCutIn
         var lines = t.Find("Band/Lines") as RectTransform;
         var portrait = (t.Find("Band/PortraitPanel/Portrait") ?? t.Find("Band/Portrait"))?.GetComponent<Image>();
         var word = t.Find("Band/Word")?.GetComponent<TMP_Text>();
-        var caption = t.Find("Band/Caption")?.GetComponent<TMP_Text>();
         var top = t.Find("Edges/TearTop") as RectTransform;
         var bottom = t.Find("Edges/TearBottom") as RectTransform;
         var flash = t.Find("Flash")?.GetComponent<Image>();
@@ -61,8 +45,7 @@ public static class CritCutIn
         portrait.preserveAspect = true;
         var pr = portrait.rectTransform;
         Vector3 ps = pr.localScale; ps.x = Mathf.Abs(ps.x) * (attacker.Data.CritPortraitFlip ? -1f : 1f); pr.localScale = ps;
-        if (word != null) word.text = Word(attacker).Current;
-        if (caption != null) caption.text = Caption.Current;
+        if (word != null) word.text = Caption.Current;
 
         float open = band.sizeDelta.y;                    // the prefab's band height = fully open
         Vector2 portraitEnd = pr.anchoredPosition, portraitStart = portraitEnd + new Vector2(-900f, 0f);
@@ -82,7 +65,6 @@ public static class CritCutIn
         SetOpen(0f); SetAlpha(dim, 0f); SetAlpha(flash, 0f);
         pr.anchoredPosition = portraitStart;
         if (word != null) word.rectTransform.localScale = Vector3.zero;
-        if (caption != null) SetAlpha(caption, 0f);
 
         float hold = Mathf.Max(0.2f, BattleExperiments.Get().cutInHold);
 
@@ -104,7 +86,6 @@ public static class CritCutIn
         {
             float s = Mathf.Clamp01(e / 0.1f);
             if (word != null) word.rectTransform.localScale = wordScale * Mathf.Lerp(2.6f, 1f, CubicOut(s));
-            if (caption != null) SetAlpha(caption, Mathf.Clamp01((e - 0.08f) / 0.1f));
             SetAlpha(flash, e < 0.16f ? 0.55f * (1f - e / 0.16f) : 0f);
             float shake = e < 0.18f ? 14f * (1f - e / 0.18f) : 0f;
             band.anchoredPosition = bandHome + new Vector2(Random.Range(-shake, shake), Random.Range(-shake, shake));

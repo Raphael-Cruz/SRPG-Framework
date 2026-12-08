@@ -10,7 +10,7 @@ using UnityEngine;
 ///   Morale         - the enemy leader falls: the rest lose heart (accuracy and defence down); half of their side down:
 ///                    they waver (accuracy down).
 ///   Crit Cut-In    - a critical hit by a unit with a 'Crit Portrait': the page tears, a comic panel with that portrait
-///                    and a sound word ("SLASH!") slams in, then the blow lands.
+///                    and "CRITICAL!" ("CRÍTICO!") slam in, then the blow lands.
 /// </summary>
 [CreateAssetMenu(menuName = "SRPG/Battle Experiments", fileName = "BattleExperiments")]
 public class BattleExperiments : ScriptableObject
