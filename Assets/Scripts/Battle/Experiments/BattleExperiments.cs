@@ -9,6 +9,8 @@ using UnityEngine;
 ///                    that can only be the Execute (a sure, lethal strike on a kneeling enemy).
 ///   Morale         - the enemy leader falls: the rest lose heart (accuracy and defence down); half of their side down:
 ///                    they waver (accuracy down).
+///   Crit Cut-In    - a critical hit by a unit with a 'Crit Portrait': the page tears, a comic panel with that portrait
+///                    and a sound word ("SLASH!") slams in, then the blow lands.
 /// </summary>
 [CreateAssetMenu(menuName = "SRPG/Battle Experiments", fileName = "BattleExperiments")]
 public class BattleExperiments : ScriptableObject
@@ -32,6 +34,11 @@ public class BattleExperiments : ScriptableObject
     public int leaderAccDown = 20, leaderDefDown = 3, leaderTurns = 3;
     [Tooltip("Half of their side down: accuracy down for this many turns.")]
     public int waverAccDown = 10, waverTurns = 2;
+
+    [Header("Crit Cut-In (comic panel)")]
+    public bool critCutIn = true;
+    [Tooltip("Seconds the panel stays fully open.")]
+    public float cutInHold = 0.85f;
 
     static BattleExperiments _cached;
     public static BattleExperiments Get()

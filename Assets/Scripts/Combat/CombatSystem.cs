@@ -112,6 +112,9 @@ public class CombatSystem : MonoBehaviour
 
         CombatPresentationController presentation = FindObjectOfType<CombatPresentationController>();
 
+        // EXPERIMENT: a critical hit - the comic panel (page tear, the attacker's face, a sound word) before the blow
+        if (isCrit && !isMiss && CritCutIn.Wants(attacker)) yield return CritCutIn.Play(attacker);
+
         // The Battlefloor stage only when the battle asks for it (Use Battlefloor) or a special skill does;
         // otherwise everything plays on the grid with the real units.
         bool useCombatStage = presentation != null && !isSecondary &&
