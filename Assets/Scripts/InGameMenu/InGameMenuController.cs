@@ -299,6 +299,7 @@ namespace InGameMenu.UI
 
             _open = true;
             menuRoot.SetActive(true);
+            PlayTransition(true);
             if (inventoryGrid == null) inventoryGrid = menuRoot.GetComponentInChildren<InventoryGridUI>(true);
             if (characterPanel == null) characterPanel = menuRoot.GetComponentInChildren<CharacterPanelUI>(true);
             if (itemDetails == null) itemDetails = menuRoot.GetComponentInChildren<ItemDetailsUI>(true);
@@ -361,11 +362,71 @@ namespace InGameMenu.UI
             if (_trading) EndTrade();
             if (inventoryGrid != null && inventoryGrid.tooltip != null) inventoryGrid.tooltip.Hide();
             if (_focusGlow != null) { _focusGlow.transform.SetParent(transform, false); _focusGlow.enabled = false; }
-            if (menuRoot != null) menuRoot.SetActive(false);
+            if (menuRoot != null) { if (isActiveAndEnabled && animateOpenClose) PlayTransition(false); else menuRoot.SetActive(false); }
             UIFocus.Pop(this);
         }
 
-        void OnDisable() { if (_open) Close(); }
+        void OnDisable() { if (_open) Close(); if (_transition != null) { _transition = null; if (menuRoot != null && !_open) menuRoot.SetActive(false); } }
+
+        // ------------------------------------------------------------------ open / close transition
+        // Fade + a small scale/slide (eased), in real time. Untick 'Animate Open Close' to get the old instant on/off.
+
+        [Header("Open / close transition")]
+        public bool animateOpenClose = true;
+        [Min(0.01f)] public float openSeconds = 0.22f;
+        [Min(0.01f)] public float closeSeconds = 0.16f;
+        [Tooltip("Scale the menu starts from when opening (and goes to when closing).")]
+        [Range(0.8f, 1f)] public float fromScale = 0.965f;
+        [Tooltip("Pixels the menu rises while opening.")]
+        public float slide = 18f;
+
+        Coroutine _transition;
+        Vector3 _rootScale = Vector3.one;
+        Vector2 _rootPos;
+        bool _rootCaptured;
+
+        void PlayTransition(bool opening)
+        {
+            if (menuRoot == null) return;
+            var rt = menuRoot.transform as RectTransform;
+            if (!_rootCaptured && rt != null) { _rootScale = rt.localScale; _rootPos = rt.anchoredPosition; _rootCaptured = true; }
+            if (_transition != null) { StopCoroutine(_transition); _transition = null; }
+            var group = menuRoot.GetComponent<CanvasGroup>();
+            if (!animateOpenClose || !isActiveAndEnabled)
+            {
+                if (group != null) group.alpha = 1f;
+                if (rt != null) { rt.localScale = _rootScale; rt.anchoredPosition = _rootPos; }
+                if (!opening) menuRoot.SetActive(false);
+                return;
+            }
+            if (group == null) group = menuRoot.AddComponent<CanvasGroup>();
+            _transition = StartCoroutine(Transition(opening, group, rt));
+        }
+
+        System.Collections.IEnumerator Transition(bool opening, CanvasGroup group, RectTransform rt)
+        {
+            float dur = opening ? openSeconds : closeSeconds;
+            float from = group.alpha;                              // a close in the middle of an open starts from where it is
+            if (opening && from >= 0.999f) from = 0f;
+            float k0 = opening ? from : 1f - from;
+            for (float t = k0 * dur; t < dur; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.Clamp01(t / dur);
+                float e = opening ? 1f - Mathf.Pow(1f - k, 3f) : k * k;          // ease-out in, ease-in out
+                float a = opening ? e : 1f - e;
+                group.alpha = a;
+                if (rt != null)
+                {
+                    rt.localScale = _rootScale * Mathf.Lerp(fromScale, 1f, a);
+                    rt.anchoredPosition = _rootPos + new Vector2(0f, -slide * (1f - a));
+                }
+                yield return null;
+            }
+            group.alpha = opening ? 1f : 0f;
+            if (rt != null) { rt.localScale = _rootScale; rt.anchoredPosition = _rootPos; }
+            if (!opening) { menuRoot.SetActive(false); group.alpha = 1f; }
+            _transition = null;
+        }
 
         // ------------------------------------------------------------------ header: where we are, the party's gold
 
