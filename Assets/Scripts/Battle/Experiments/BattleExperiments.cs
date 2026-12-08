@@ -27,6 +27,8 @@ public class BattleExperiments : ScriptableObject
     public float kneelSink = 0.22f;
     [Tooltip("Degrees it bends forward.")]
     public float kneelTilt = 14f;
+    [Tooltip("Humanoid clip the kneeling enemy plays (Animation/Animations/Injured Idle). Empty = its Animator's kneel state, else the slump above.")]
+    public AnimationClip injuredIdle;
 
     [Header("Morale")]
     public bool morale = true;

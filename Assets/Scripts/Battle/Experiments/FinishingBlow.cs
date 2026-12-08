@@ -1,29 +1,30 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
 /// EXPERIMENT (BattleExperiments.finishingBlow). A player unit's hit leaves an enemy alive at critical HP: the enemy
-/// kneels (its Animator's kneel state, or a slump: sinks and bends forward). Once the attack is over the attacker gets
-/// ONE bonus action that can only be the Execute: Attack, against a kneeling enemy in range - it always hits and kills.
-/// Skills and items are locked for that bonus action; ending the turn throws it away. A kneeling enemy gets back up
-/// when its own turn starts. Once per unit per turn.
+/// drops to its knees, dazed (FinishingBlowKneel: the 'Injured Idle' clip + stars over its head). When the attack is
+/// over, and the enemy is in the attacker's weapon range, two buttons show over the enemy (FinishingBlowPrompt) and
+/// the side action menu stays closed:
+///   Confirm - the Execute: the attacker strikes again at once, a sure and lethal blow.
+///   Cancel  - nothing happens: the buttons go, the enemy stays on its knees, and the turn goes back to where it was
+///             (the side menu again if the unit can still move; else its turn ends).
+/// A kneeling enemy gets back up when its own turn starts (everything back to normal). Once per unit per turn.
 /// </summary>
 public static class FinishingBlow
 {
-    static readonly LocalizedText HExecute = new LocalizedText("FINISHING BLOW", "GOLPE FINAL");
-    static readonly LocalizedText TExecute = new LocalizedText("{0} is on their knees. Attack them again: a sure, lethal strike.",
-                                                               "{0} está de joelhos. Ataque de novo: um golpe certeiro e fatal.");
     public static readonly LocalizedText ReasonExecute = new LocalizedText("Only the Execute now (Attack a kneeling enemy).",
                                                                            "Só a Execução agora (Atacar um inimigo ajoelhado).");
 
-    class Kneel { public Transform body; public Vector3 pos; public Quaternion rot; public bool procedural; }
+    const float KneelDelay = 0.45f;     // the hit reaction plays before the enemy drops
 
-    static readonly Dictionary<Unit, Kneel> _kneeling = new Dictionary<Unit, Kneel>();
+    static readonly Dictionary<Unit, FinishingBlowKneel> _kneeling = new Dictionary<Unit, FinishingBlowKneel>();
     static readonly HashSet<Unit> _pending = new HashSet<Unit>();      // attackers that knocked someone down this action
     static readonly HashSet<Unit> _usedThisTurn = new HashSet<Unit>();
     static bool _hooked;
 
-    /// <summary>The unit whose bonus action is the Execute (null = nobody).</summary>
+    /// <summary>The unit whose action is the Execute right now (null = nobody).</summary>
     public static Unit ExecuteMode { get; private set; }
 
     static bool On => BattleExperiments.Get().finishingBlow && BattleManager.Instance != null;
@@ -39,73 +40,64 @@ public static class FinishingBlow
         Unit.AnyDamaged += OnDamaged;
     }
 
-    public static bool IsKneeling(Unit u) => u != null && _kneeling.ContainsKey(u) && u.IsAlive;
+    public static bool IsKneeling(Unit u) => u != null && u.IsAlive && _kneeling.TryGetValue(u, out var k) && k != null;
 
     static void OnDamaged(Unit target, int amount, bool crit)
     {
-        if (!On || target == null || !target.IsAlive || target.Team != UnitTeam.Enemy || _kneeling.ContainsKey(target)) return;
+        if (target == null) return;
+        // a kneeling enemy struck down: the death animation takes over
+        if (_kneeling.TryGetValue(target, out var kneel))
+        {
+            if (target.CurrentHP <= 0 && !(BattleManager.Instance != null && BattleManager.Instance.CantFall(target)))
+            {
+                _kneeling.Remove(target);
+                if (kneel != null) kneel.Release(true);
+            }
+            return;
+        }
+        if (!On || !target.IsAlive || target.CurrentHP <= 0 || target.Team != UnitTeam.Enemy) return;
         if (target.Data == null || target.CurrentHP > Mathf.CeilToInt(target.Data.MaxHP * BattleExperiments.Get().criticalHpFraction)) return;
         Unit attacker = TurnManager.Instance != null ? TurnManager.Instance.CurrentUnit : null;
         if (attacker == null || !attacker.IsPlayerControlled || TurnManager.TrailerAutoPlay) return;
         if (BattleManager.Instance.CantFall(target)) return;                 // a unit that can't fall here never kneels
-        KneelDown(target);
+        _kneeling[target] = FinishingBlowKneel.Begin(target, KneelDelay);
         if (!_usedThisTurn.Contains(attacker) && ExecuteMode != attacker) _pending.Add(attacker);
-    }
-
-    static readonly string[] KneelStates = { "Kneel", "Kneeling", "KneelIdle", "Injured", "InjuredIdle", "Wounded" };
-
-    static void KneelDown(Unit u)
-    {
-        var k = new Kneel();
-        Animator a = u.GetComponentInChildren<Animator>();
-        bool played = false;
-        if (a != null)
-            foreach (string s in KneelStates)
-                if (a.HasState(0, Animator.StringToHash(s))) { a.CrossFadeInFixedTime(s, 0.2f, 0); played = true; break; }
-        if (!played)
-        {
-            Transform body = a != null ? a.transform : (u.transform.childCount > 0 ? u.transform.GetChild(0) : null);
-            if (body != null && body != u.transform)
-            {
-                k.body = body; k.pos = body.localPosition; k.rot = body.localRotation; k.procedural = true;
-                var x = BattleExperiments.Get();
-                u.StartCoroutine(Slump(body, k.pos, k.rot, k.pos + Vector3.down * x.kneelSink, k.rot * Quaternion.Euler(x.kneelTilt, 0f, 0f), 0.35f));
-            }
-        }
-        _kneeling[u] = k;
-    }
-
-    static System.Collections.IEnumerator Slump(Transform t, Vector3 p0, Quaternion r0, Vector3 p1, Quaternion r1, float secs)
-    {
-        for (float e = 0f; e < secs && t != null; e += Time.deltaTime)
-        {
-            float k = Mathf.SmoothStep(0f, 1f, e / secs);
-            t.localPosition = Vector3.Lerp(p0, p1, k); t.localRotation = Quaternion.Slerp(r0, r1, k);
-            yield return null;
-        }
-        if (t != null) { t.localPosition = p1; t.localRotation = r1; }
     }
 
     static void StandUp(Unit u)
     {
-        if (!_kneeling.TryGetValue(u, out Kneel k)) return;
+        if (!_kneeling.TryGetValue(u, out var k)) return;
         _kneeling.Remove(u);
-        if (u == null) return;
-        if (k.procedural && k.body != null) u.StartCoroutine(Slump(k.body, k.body.localPosition, k.body.localRotation, k.pos, k.rot, 0.3f));
+        if (k != null) k.Release(false);
     }
 
-    /// <summary>UnitActionController, after the attack is over: the bonus action, if this attack knocked someone down.</summary>
-    public static void GrantIfPending(Unit attacker)
+    /// <summary>UnitActionController, after the attack is over. If this attack knocked an enemy down within the
+    /// attacker's reach: the Execute / Cancel buttons over it (true; the caller waits). 'reach' = is it in weapon
+    /// range; 'execute' strikes it; 'resume' runs on Cancel (back to the turn as it was).</summary>
+    public static bool Offer(Unit attacker, Func<Unit, bool> reach, Action<Unit> execute, Action resume)
     {
-        if (attacker == null || !_pending.Remove(attacker) || !On) return;
+        if (attacker == null || !_pending.Remove(attacker) || !On || !attacker.IsAlive) return false;
         Unit victim = null;
-        foreach (var kv in _kneeling) if (kv.Key != null && kv.Key.IsAlive) { victim = kv.Key; break; }
-        if (victim == null) return;
+        foreach (var kv in _kneeling)
+            if (kv.Key != null && kv.Key.IsAlive && kv.Value != null && (reach == null || reach(kv.Key))) { victim = kv.Key; break; }
+        if (victim == null) return false;
         _usedThisTurn.Add(attacker);
-        ExecuteMode = attacker;
-        attacker.GrantBonusAction();
-        UiSounds.Confirm();
-        QuestLog.Notify(HExecute.Current, string.Format(TExecute.Current, victim.Data != null ? victim.Data.UnitName : victim.name));
+
+        InputManager input = InputManager.Instance;
+        bool blockedBefore = input != null && input.GameplayBlocked;
+        if (input != null) input.GameplayBlocked = true;               // no map input / side menu while the buttons are up
+        FinishingBlowPrompt.Show(victim, yes =>
+        {
+            if (input != null) input.GameplayBlocked = blockedBefore;
+            if (yes && victim != null && victim.IsAlive && attacker != null && attacker.IsAlive)
+            {
+                ExecuteMode = attacker;
+                attacker.GrantBonusAction();
+                execute(victim);
+            }
+            else resume?.Invoke();
+        });
+        return true;
     }
 
     /// <summary>AttackTargetSelector: while the Execute is the only action, only kneeling enemies can be picked.</summary>
@@ -129,9 +121,10 @@ public static class FinishingBlow
         if (ExecuteMode != null && ExecuteMode != u) ExecuteMode = null;
         _pending.Clear();
         _usedThisTurn.Clear();
+        FinishingBlowPrompt.Close();
         if (u != null && _kneeling.ContainsKey(u)) StandUp(u);           // it gets back up on its own turn
         var gone = new List<Unit>();
-        foreach (var kv in _kneeling) if (kv.Key == null || !kv.Key.IsAlive) gone.Add(kv.Key);
+        foreach (var kv in _kneeling) if (kv.Key == null || !kv.Key.IsAlive || kv.Value == null) gone.Add(kv.Key);
         foreach (Unit g in gone) _kneeling.Remove(g);
     }
 
