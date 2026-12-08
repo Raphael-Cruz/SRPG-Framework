@@ -906,7 +906,7 @@ public static class FinisherCutscene
             var ca = profile.Add<ColorAdjustments>(true);
             ca.postExposure.Override(stops);
             vol.sharedProfile = profile;
-            const float rise = 0.05f;
+            const float rise = 0.03f;
             for (float t = 0f; t < rise + seconds && vol != null; t += Time.unscaledDeltaTime)
             {
                 vol.weight = t < rise ? t / rise : 1f - Mathf.SmoothStep(0f, 1f, (t - rise) / seconds);
