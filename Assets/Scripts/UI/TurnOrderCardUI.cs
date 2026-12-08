@@ -21,6 +21,39 @@ public class TurnOrderCardUI : MonoBehaviour
 
     public Unit BoundUnit { get; private set; }
 
+    /// <summary>Fog of Intent: this card is the whole enemy phase, shown as a "?" (child "Mystery" of the card prefab).</summary>
+    public bool IsMystery { get; private set; }
+    Transform _mystery, _mark;
+
+    public void SetMystery()
+    {
+        BoundUnit = null;
+        if (_mystery == null) _mystery = transform.Find("Mystery");
+        if (_mystery == null) { gameObject.SetActive(false); return; }   // a card prefab without the "?": nothing to show
+        if (_mark == null) _mark = _mystery.Find("Mark");
+        IsMystery = true;
+        gameObject.SetActive(true);
+        _mystery.gameObject.SetActive(true);
+        if (portraitImage != null) portraitImage.enabled = false;
+        if (canvasGroup != null) canvasGroup.alpha = 1f;
+    }
+
+    void HideMystery()
+    {
+        IsMystery = false;
+        if (_mystery == null) _mystery = transform.Find("Mystery");
+        if (_mystery != null) _mystery.gameObject.SetActive(false);
+    }
+
+    // the "?" breathes while it is on screen (it stays in the middle for the whole enemy phase)
+    void Update()
+    {
+        if (!IsMystery || _mark == null) return;
+        float k = Mathf.Sin(Time.unscaledTime * 3.2f);
+        _mark.localScale = Vector3.one * (1f + 0.08f * k);
+        _mark.localEulerAngles = new Vector3(0f, 0f, 4f * Mathf.Sin(Time.unscaledTime * 1.7f));
+    }
+
     Color _portraitColor = Color.white;
     bool _colorKept;
 
@@ -29,6 +62,7 @@ public class TurnOrderCardUI : MonoBehaviour
     /// </summary>
     public void SetUnit(Unit unit)
     {
+        HideMystery();
         BoundUnit = unit;
 
         if (unit == null || unit.Data == null)

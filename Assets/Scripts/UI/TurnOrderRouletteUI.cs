@@ -197,8 +197,75 @@ public class TurnOrderRouletteUI : MonoBehaviour
         slideCoroutine = StartCoroutine(SlideRoutine(currentUnit));
     }
 
+    // ------------------------------------------------------------------ Fog of Intent
+    // The enemy phase is one "?" card: nobody knows who strikes next. It stays in the middle until the enemy phase
+    // is over (no slide between enemies), then the roulette moves on.
+
+    private struct Entry { public Unit unit; public bool mystery; }
+    private bool centerIsMystery;
+
+    // the round as the roulette shows it: every non-enemy unit, and one "?" for each run of enemies
+    private List<Entry> FogEntries()
+    {
+        var list = new List<Entry>();
+        if (TurnManager.Instance == null || TurnManager.Instance.TurnOrder == null) return list;
+        foreach (Unit u in TurnManager.Instance.TurnOrder)
+        {
+            if (u == null || !u.IsAlive) continue;
+            if (u.Team == UnitTeam.Enemy)
+            {
+                if (list.Count > 0 && list[list.Count - 1].mystery) continue;
+                list.Add(new Entry { mystery = true });
+            }
+            else list.Add(new Entry { unit = u });
+        }
+        // the round goes on round after round: a "?" at both ends is the same enemy phase
+        if (list.Count > 1 && list[0].mystery && list[list.Count - 1].mystery) list.RemoveAt(list.Count - 1);
+        return list;
+    }
+
+    private Entry[] Calculate5Fog(Unit current)
+    {
+        var result = new Entry[5];
+        List<Entry> e = FogEntries();
+        if (e.Count == 0) { result[2] = new Entry { unit = current }; return result; }
+        int c = -1;
+        for (int i = 0; i < e.Count; i++)
+            if ((current != null && current.Team == UnitTeam.Enemy) ? e[i].mystery : e[i].unit == current) { c = i; break; }
+        if (c < 0) { result[2] = current != null && current.Team == UnitTeam.Enemy ? new Entry { mystery = true } : new Entry { unit = current }; return result; }
+        for (int k = -2; k <= 2; k++)
+        {
+            if (k != 0 && Mathf.Abs(k) >= e.Count) continue;           // too few entries: no repeats around the middle
+            result[k + 2] = e[((c + k) % e.Count + e.Count) % e.Count];
+        }
+        return result;
+    }
+
+    private void ApplyEntries(Entry[] entries)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            if (activeCards[i] == null) continue;
+            if (entries[i].mystery) activeCards[i].SetMystery(); else activeCards[i].SetUnit(entries[i].unit);
+            ApplySlotStyling(activeCards[i], i);
+        }
+        centerIsMystery = entries[2].mystery;
+    }
+
     private IEnumerator SlideRoutine(Unit newCurrentUnit)
     {
+        if (BattleFog.IntentHidden)
+        {
+            Entry[] target = Calculate5Fog(newCurrentUnit);
+            bool stay = centerIsMystery && target[2].mystery;          // the next enemy of the same phase: the "?" stays
+            if (!stay && recentHistory.Count > 0 && slideDuration > 0f) yield return SlideLeft();
+            ApplyEntries(target);
+            UpdateHistory(newCurrentUnit);
+            slideCoroutine = null;
+            yield break;
+        }
+        centerIsMystery = false;
+
         Unit[] targetUnits = Calculate5Units(newCurrentUnit);
 
         // Se for o primeiro turno da partida, já nasce diretamente no centro com 2 para cada lado
@@ -243,6 +310,22 @@ public class TurnOrderRouletteUI : MonoBehaviour
         ApplyUnitsToCards(targetUnits);
         UpdateHistory(newCurrentUnit);
         slideCoroutine = null;
+    }
+
+    private IEnumerator SlideLeft()
+    {
+        float elapsed = 0f;
+        var startPos = new Vector2[5];
+        for (int i = 0; i < 5; i++) startPos[i] = activeCards[i].GetComponent<RectTransform>().anchoredPosition;
+        while (elapsed < slideDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / slideDuration));
+            for (int i = 0; i < 5; i++)
+                activeCards[i].GetComponent<RectTransform>().anchoredPosition = Vector2.Lerp(startPos[i], startPos[i] - new Vector2(slotSpacing, 0f), t);
+            yield return null;
+        }
+        for (int i = 0; i < 5; i++) activeCards[i].GetComponent<RectTransform>().anchoredPosition = slotAnchoredPositions[i];
     }
 
     private void UpdateHistory(Unit currentUnit)
@@ -380,6 +463,11 @@ public class TurnOrderRouletteUI : MonoBehaviour
 
     public void RefreshRouletteImmediate()
     {
+        if (TurnManager.Instance != null && TurnManager.Instance.CurrentUnit != null && BattleFog.IntentHidden)
+        {
+            ApplyEntries(Calculate5Fog(TurnManager.Instance.CurrentUnit));
+            return;
+        }
         if (TurnManager.Instance != null && TurnManager.Instance.CurrentUnit != null)
         {
             Unit[] targetUnits = Calculate5Units(TurnManager.Instance.CurrentUnit);
