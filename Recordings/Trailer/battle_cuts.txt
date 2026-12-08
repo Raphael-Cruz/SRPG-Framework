@@ -1,0 +1,8 @@
+# clip start length  (hard cuts, in this order)
+b_close4.mp4 12.0 3.2
+b_close1.mp4 0.6 2.6
+b_close3.mp4 6.8 3.0
+b_close2.mp4 17.5 3.5
+b_close4.mp4 23.6 3.0
+b_close4.mp4 6.4 2.6
+b_victory.mp4 2.7 3.6 pt

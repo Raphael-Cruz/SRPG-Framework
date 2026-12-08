@@ -129,3 +129,7 @@ Assets/Cutscenes/ForestIntro/TreeLOD/Backups.meta
 Assets/_Recovery
 Assets/_Recovery.meta
 *.blend1
+
+# trailer recordings (Unity Recorder clips and edit outputs; the edit script stays in git)
+/Recordings/**/*.mp4
+/Recordings/Trailer/_edit/

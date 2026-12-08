@@ -161,6 +161,9 @@ public class TurnManager : MonoBehaviour
         StartUnitTurn(CurrentUnit);
     }
 
+    /// <summary>Trailer / testing tool: the AI also plays the player's units (the battle plays by itself). Off in the game.</summary>
+    public static bool TrailerAutoPlay;
+
     private void StartUnitTurn(Unit unit)
     {
         if (Halted) return;
@@ -189,7 +192,7 @@ public class TurnManager : MonoBehaviour
 
         RunWhenResumed(() =>
         {
-            if (unit.IsPlayerControlled)
+            if (unit.IsPlayerControlled && !TrailerAutoPlay)
             {
                 // selectionManager.SelectUnit(unit);
             }

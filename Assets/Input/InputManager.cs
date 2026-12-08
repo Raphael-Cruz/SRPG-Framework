@@ -14,10 +14,14 @@ public class InputManager : MonoBehaviour
     // Exploration-mode movement/look, driven by the New Input System.
     // BasicBehaviour, MoveBehaviour and ThirdPersonOrbitCamBasic read
     // these instead of the legacy UnityEngine.Input axis calls.
+    /// <summary>Trailer / testing tool: when set, the exploration movement reads this instead of the keys (null in the game).</summary>
+    public static Vector2? TrailerMove;
+
     public Vector2 MoveInput
     {
         get
         {
+            if (TrailerMove.HasValue) return TrailerMove.Value;
             // keyboard from the action; the controller's left stick (or D-pad) when it is the one being used
             Vector2 v = inputActions.Player.Move.ReadValue<Vector2>();
             Gamepad pad = Gamepad.current;
