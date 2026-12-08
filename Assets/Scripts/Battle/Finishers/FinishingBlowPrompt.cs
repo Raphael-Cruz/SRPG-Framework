@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// EXPERIMENT (Finishing Blow): two button icons over a kneeling enemy's head - on its left the button that strikes
+/// Finishing Blow: two button icons over a kneeling enemy's head - on its left the button that strikes
 /// the Execute, on its right the one that lets it be. Both pulse gently. The icons follow the device in use (Xbox A/B,
 /// PlayStation Cross/Circle, keyboard E/Esc on a blank key) and can be clicked with the mouse.
 /// Look = prefab Resources/UI/Battle/FinishingBlowPrompt (parts found by name: Anchor, Anchor/Confirm, Anchor/Cancel,

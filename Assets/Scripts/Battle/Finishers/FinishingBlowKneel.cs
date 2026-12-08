@@ -4,7 +4,7 @@ using UnityEngine.Animations;
 using UnityEngine.Playables;
 
 /// <summary>
-/// EXPERIMENT (Finishing Blow): an enemy knocked to its knees. Plays BattleExperiments' 'Injured Idle' clip over its
+/// Finishing Blow: an enemy knocked to its knees. Plays FinishingBlowSettings' 'Injured Idle' clip over its
 /// own Animator (a humanoid clip, so it fits every unit; blended in and out, the Animator Controller underneath is
 /// untouched) and puts the Dazed effect (Resources/Effects/Dazed) over its head. Without the clip: the Animator's own
 /// kneel state, else a slump (the body sinks and bends forward). Release() puts everything back as it was.
@@ -40,7 +40,7 @@ public class FinishingBlowKneel : MonoBehaviour
         yield return new WaitForSeconds(delay);               // the hit reaction plays first
         if (_released || _unit == null || !_unit.IsAlive) yield break;
 
-        var x = BattleExperiments.Get();
+        var x = FinishingBlowSettings.Get();
         AnimationClip clip = x.injuredIdle;
         if (clip != null && _anim != null && _anim.avatar != null && (_anim.avatar.isHuman || !clip.isHumanMotion))
         {
@@ -84,7 +84,7 @@ public class FinishingBlowKneel : MonoBehaviour
     {
         Transform body = _anim != null ? _anim.transform : (_unit.transform.childCount > 0 ? _unit.transform.GetChild(0) : null);
         if (body == null || body == _unit.transform) return;
-        var x = BattleExperiments.Get();
+        var x = FinishingBlowSettings.Get();
         _body = body; _bodyPos = body.localPosition; _bodyRot = body.localRotation; _slumped = true;
         StartCoroutine(Move(body, _bodyPos, _bodyRot, _bodyPos + Vector3.down * x.kneelSink, _bodyRot * Quaternion.Euler(x.kneelTilt, 0f, 0f), 0.35f));
     }

@@ -75,7 +75,7 @@ public class CombatSystem : MonoBehaviour
 
         int damage = CalculateDamage(attacker, target, out isCrit, out isMiss, isSecondary ? null : ability);
         bool execute = !isSecondary && FinishingBlow.TryExecute(attacker, target, ref damage, ref isCrit, ref isMiss);
-        if (execute) ability = null;   // EXPERIMENT: the Execute
+        if (execute) ability = null;   // Finishing Blow: the Execute
 
         // A skill: the attacker pays AP/SP (and starts the cooldown) and the damage is scaled by the skill.
         if (ability != null && !isSecondary)
@@ -103,7 +103,7 @@ public class CombatSystem : MonoBehaviour
         // multi-hit skills (AbilityData.Hits): the damage above is PER HIT (Damage Multiplier is per hit, as in the
         // class JSON: Twin Fang 0.8 x 2); one hit / crit roll for the whole attack
         int hits = ability != null && !isSecondary ? Mathf.Max(1, ability.Hits) : 1;
-        // EXPERIMENT: the Execute of a character with a finishing move - the mini cutscene instead of the attack
+        // Finishing Blow: the Execute of a character with a finishing move - the mini cutscene instead of the attack
         FinisherData finisher = execute ? FinisherCutscene.For(attacker, target) : null;
         if (finisher != null) { StartCoroutine(FinisherRoutine(attacker, target, damage, finisher, onComplete)); return; }
 

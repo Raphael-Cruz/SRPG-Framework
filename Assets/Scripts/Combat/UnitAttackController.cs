@@ -384,14 +384,14 @@ public bool IsValidAttackTile(GridTile tile)
 }
 
 
-/// <summary>EXPERIMENT Finishing Blow: is 'target' within the attacker's weapon range (no tiles lit up)?</summary>
+/// <summary>Finishing Blow: is 'target' within the attacker's weapon range (no tiles lit up)?</summary>
 public bool CanReach(Unit target)
 {
     Unit attacker = TurnManager.Instance != null ? TurnManager.Instance.CurrentUnit : null;
     return attacker != null && target != null && target.CurrentTile != null && attackRange.CalculateRange(attacker).Contains(target.CurrentTile);
 }
 
-/// <summary>EXPERIMENT Finishing Blow: the Execute - a basic attack on 'target' right away, no target picking.</summary>
+/// <summary>Finishing Blow: the Execute - a basic attack on 'target' right away, no target picking.</summary>
 public void ExecuteOn(Unit attacker, Unit target)
 {
     if (attacker == null || target == null) return;

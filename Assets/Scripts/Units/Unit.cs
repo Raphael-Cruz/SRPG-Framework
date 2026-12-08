@@ -437,7 +437,7 @@ public class Unit : MonoBehaviour
         RefreshVisualState();
     }
 
-    /// <summary>EXPERIMENT Finishing Blow: the action comes back once (it can only be the Execute).</summary>
+    /// <summary>Finishing Blow: the action comes back once (it can only be the Execute).</summary>
     public void GrantBonusAction()
     {
         hasActed = false;

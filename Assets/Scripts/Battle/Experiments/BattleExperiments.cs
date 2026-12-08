@@ -5,8 +5,6 @@ using UnityEngine;
 /// Resources/Battle/BattleExperiments.asset. No asset = every experiment uses the defaults below.
 ///   Fog of Intent  - a battle map with a BattleFog component (or 'Force Fog' here): the enemy order is shuffled every
 ///                    round, their cards in the turn roulette are hidden until they act, hovering them shows no range.
-///   Finishing Blow - a player's hit leaves an enemy at critical HP: it kneels, and the attacker gets one bonus action
-///                    that can only be the Execute (a sure, lethal strike on a kneeling enemy).
 ///   Morale         - the enemy leader falls: the rest lose heart (accuracy and defence down); half of their side down:
 ///                    they waver (accuracy down).
 ///   Crit Cut-In    - a critical hit by a unit with a 'Crit Portrait': the page tears, a comic panel with that portrait
@@ -19,16 +17,6 @@ public class BattleExperiments : ScriptableObject
     public bool fogOfIntent = true;
     [Tooltip("Treat every battle as foggy (for testing).")]
     public bool forceFog = false;
-
-    [Header("Finishing Blow")]
-    public bool finishingBlow = true;
-    [Range(0.05f, 0.5f)] public float criticalHpFraction = 0.2f;
-    [Tooltip("Metres the kneeling body sinks (when its Animator has no kneel state).")]
-    public float kneelSink = 0.22f;
-    [Tooltip("Degrees it bends forward.")]
-    public float kneelTilt = 14f;
-    [Tooltip("Humanoid clip the kneeling enemy plays (Animation/Animations/Injured Idle). Empty = its Animator's kneel state, else the slump above.")]
-    public AnimationClip injuredIdle;
 
     [Header("Morale")]
     public bool morale = true;

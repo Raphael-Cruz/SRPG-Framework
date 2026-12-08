@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// EXPERIMENT (BattleExperiments.finishingBlow). A player unit's hit leaves an enemy alive at critical HP: the enemy
+/// The Finishing Blow (settings: FinishingBlowSettings). A player unit's hit leaves an enemy alive at critical HP: the enemy
 /// drops to its knees, dazed (FinishingBlowKneel: the 'Injured Idle' clip + stars over its head). When the attack is
 /// over, and the enemy is in the attacker's weapon range, two buttons show over the enemy (FinishingBlowPrompt) and
 /// the side action menu stays closed:
@@ -27,7 +27,7 @@ public static class FinishingBlow
     /// <summary>The unit whose action is the Execute right now (null = nobody).</summary>
     public static Unit ExecuteMode { get; private set; }
 
-    static bool On => BattleExperiments.Get().finishingBlow && BattleManager.Instance != null;
+    static bool On => FinishingBlowSettings.Get().enabled && BattleManager.Instance != null;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() { _kneeling.Clear(); _pending.Clear(); _usedThisTurn.Clear(); ExecuteMode = null; _hooked = false; }
@@ -56,7 +56,9 @@ public static class FinishingBlow
             return;
         }
         if (!On || !target.IsAlive || target.CurrentHP <= 0 || target.Team != UnitTeam.Enemy) return;
-        if (target.Data == null || target.CurrentHP > Mathf.CeilToInt(target.Data.MaxHP * BattleExperiments.Get().criticalHpFraction)) return;
+        if (target.Data == null) return;
+        bool critical = target.CurrentHP <= Mathf.CeilToInt(target.Data.MaxHP * FinishingBlowSettings.Get().criticalHpFraction);
+        if (!critical) return;
         Unit attacker = TurnManager.Instance != null ? TurnManager.Instance.CurrentUnit : null;
         if (attacker == null || !attacker.IsPlayerControlled || TurnManager.TrailerAutoPlay) return;
         if (BattleManager.Instance.CantFall(target)) return;                 // a unit that can't fall here never kneels
@@ -107,6 +109,7 @@ public static class FinishingBlow
         });
         return true;
     }
+
 
     /// <summary>AttackTargetSelector: while the Execute is the only action, only kneeling enemies can be picked.</summary>
     public static bool BlocksTarget(Unit attacker, Unit target) => ExecuteMode != null && attacker == ExecuteMode && !IsKneeling(target);

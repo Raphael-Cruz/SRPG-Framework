@@ -467,7 +467,7 @@ private void HandleAttackConfirmed(Unit unit)
     // only the unit whose turn it still is (a late callback must never end someone else's turn)
     if (unit == null || TurnManager.Instance == null || TurnManager.Instance.CurrentUnit != unit) return;
     selectedUnit = unit;
-    // EXPERIMENT: knocked an enemy to its knees - the Execute / Cancel buttons over it, no side menu meanwhile
+    // Finishing Blow: knocked an enemy to its knees - the Execute / Cancel buttons over it, no side menu meanwhile
     if (FinishingBlow.Offer(unit, attackController.CanReach, v => attackController.ExecuteOn(unit, v),
                             () => { if (selectedUnit == unit) CheckRemainingActions(unit); }))
     {
