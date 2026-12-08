@@ -41,7 +41,7 @@ public static class FinisherCutscene
         Animator aa = attacker.GetComponentInChildren<Animator>(), va = victim.GetComponentInChildren<Animator>();
         if (aa == null || va == null || !aa.isHuman || !va.isHuman) return null;
         var ok = new List<FinisherData>();
-        foreach (var f in list) if (f != null && f.attackerClip != null && f.victimClip != null) ok.Add(f);
+        foreach (var f in list) if (f != null && f.attackerClip != null) ok.Add(f);   // no victim clip: it dies its own death
         return ok.Count == 0 ? null : ok[UnityEngine.Random.Range(0, ok.Count)];
     }
 
@@ -119,7 +119,7 @@ public static class FinisherCutscene
             var gt = GridManager.Instance != null ? GridManager.Instance.GetTileFromWorldPosition(S) : null;
             S.y = gt != null && Mathf.Abs(gt.transform.position.y - V.y) < 0.4f ? gt.transform.position.y : V.y;
         }
-        else { fwd = fwd0; S = V - fwd * f.distance; S.y = P.y; }
+        else { fwd = fwd0; S = V - fwd * f.distance - Vector3.Cross(Vector3.up, fwd) * f.sideOffset; S.y = P.y; }
         Quaternion faceA = Quaternion.LookRotation(fwd), faceV = Quaternion.LookRotation(tele ? fwd : -fwd);
         Quaternion victimRot0 = victim.transform.rotation;
         float stepDist = Vector3.Distance(new Vector3(P.x, 0f, P.z), new Vector3(S.x, 0f, S.z));
@@ -134,10 +134,11 @@ public static class FinisherCutscene
         Vector3 camPos0 = cam != null ? cam.transform.position : P, camFwd0 = cam != null ? cam.transform.forward : fwd;
         Quaternion camRot0 = cam != null ? cam.transform.rotation : Quaternion.identity;
         float fov0 = cam != null ? cam.fieldOfView : 40f;
-        Vector3 centre = S + fwd * (f.distance * f.centreAt); centre.y = V.y;      // the action happens between the two, nearer the victim
+        Vector3 centre = S + fwd * (f.distance * f.centreAt) + Vector3.Cross(Vector3.up, fwd) * (f.sideOffset * f.centreAt); centre.y = V.y;      // the action happens between the two, nearer the victim
         Vector3 look = centre + Vector3.up * f.lookHeight;
         Vector3 side = Vector3.Cross(Vector3.up, fwd);
         if (Vector3.Dot(side, camPos0 - centre) < 0f) side = -side;
+        if (f.sideOffset != 0f) side = -Vector3.Cross(Vector3.up, fwd) * Mathf.Sign(f.sideOffset);   // a move past the victim: seen from the attacker's side (the victim never hides it)
         MarkAround(look, S + Vector3.up * 1f, V + Vector3.up * 1f, centre + Vector3.up * 0.4f);  // big boxes the two stand inside are not walls
         Vector3[] targets = { S + Vector3.up * 1.0f, S + Vector3.up * 1.5f, V + Vector3.up * 0.9f, V + Vector3.up * 1.3f, look };
         Vector3 shot = PickShot(centre, look, side, fwd, f, targets);
@@ -156,7 +157,7 @@ public static class FinisherCutscene
         FinishingBlow.ReleaseKneel(victim);
         var A = new Actor(attacker, tele ? f.teleportClip : f.stepClip, f.attackerClip);
         bool vanished = false, appeared = false, teleStarted = false;
-        var Vi = new Actor(victim, null, f.victimClip);
+        var Vi = f.victimClip != null ? new Actor(victim, null, f.victimClip) : null;   // null: its own animator (idle, then its death)
 
         // ---- 2. the flight + the step back + the victim gets up
         float pre = Mathf.Max(f.arcSeconds, stepSecs + 0.35f);
@@ -203,7 +204,7 @@ public static class FinisherCutscene
                     Show(attacker, true);
                 }
                 victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, Mathf.SmoothStep(0f, 1f, (e - vanishAt) / 0.4f));
-                Vi.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));
+                Vi?.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));
             }
             else
             {
@@ -215,18 +216,18 @@ public static class FinisherCutscene
                 attacker.transform.position = Vector3.Lerp(P, S, f.stepClip != null ? w : Mathf.SmoothStep(0f, 1f, w));
                 A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.25f));
                 A.Blend(Mathf.SmoothStep(0f, 1f, (e - stepSecs) / 0.3f));          // the walk back settles into the stance
-                Vi.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));                       // up off its knees
+                Vi?.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));                       // up off its knees
             }
             yield return null;
         }
         attacker.transform.SetPositionAndRotation(S, faceA);
         if (tele && !appeared) { Flash(f, S + Vector3.up * 1f); Show(attacker, true); }
         victim.transform.rotation = faceV;
-        A.Blend(1f); A.Weight(1f); Vi.Weight(1f);
+        A.Blend(1f); A.Weight(1f); Vi?.Weight(1f);
         if (cam != null) { cam.transform.SetPositionAndRotation(shot, shotRot); cam.fieldOfView = f.shotFov; }
 
         // ---- 3. the move
-        A.StartMain(); Vi.StartMain();
+        A.StartMain(); Vi?.StartMain();
         Vector3 hipsStart = Hips(A.anim);
         bool contact = false, killed = false, down = false, killSounded = false;
         float length = f.attackerClip.length;
@@ -238,7 +239,7 @@ public static class FinisherCutscene
             clock += Time.deltaTime;                                               // game time: follows the slow motion
             float t = A.MainTime;
             HideNewUI(hiddenCanvases);
-            if (!contact && t >= f.contactTime)
+            if (!contact && f.contactTime >= 0f && t >= f.contactTime)
             {
                 contact = true;
                 Play2D(f.contactSound, f.volume);
@@ -254,7 +255,8 @@ public static class FinisherCutscene
             {
                 killed = true; struck = true;
                 strike?.Invoke();
-                SpawnBlood(f, A, Vi, fwd, cam);
+                SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam);
+                HitEffect(f, victim, attacker);
                 cinema.Flash(f.killFlash);
                 cinema.Vignette(f.killVignette);
                 shake = f.killHitStop > 0f ? 0.3f : 0.18f; shakeAmp = f.killShake;
@@ -266,6 +268,14 @@ public static class FinisherCutscene
                 down = true;
                 Play2D(f.downSound, f.volume * 0.8f);
                 shake = 0.2f; shakeAmp = 0.03f;
+            }
+
+            if (killed && f.victimKnockback > 0f)
+            {
+                float kb = Mathf.Clamp01((t - f.killTime) / 0.35f);
+                kb = 1f - (1f - kb) * (1f - kb);
+                Vector3 vp = V + fwd * (f.victimKnockback * kb); vp.y = victim.transform.position.y;
+                victim.transform.position = vp;
             }
 
             // slow motion at the kill: eases in fast, back out slowly
@@ -306,7 +316,7 @@ public static class FinisherCutscene
         Quaternion shotRotNow = cam != null ? cam.transform.rotation : shotRot;
         Vector3 r1 = shotNow + side * 1.8f + Vector3.up * 1.6f, r2 = camPos0 + Vector3.up * 1.8f + side * 1.0f;
         ClearPath(shotNow, ref r1, ref r2, camPos0, look);
-        Vi.Keep();
+        Vi?.Keep();
         float back = Mathf.Max(f.returnSeconds, 0.9f);
         float tBlend = 0.25f, tVanish = tBlend + clipVanish, tAppear = tVanish + f.teleportGap;
         if (tele) { back = Mathf.Max(back, tAppear + 0.35f); A.RestartStep(); }
@@ -701,10 +711,21 @@ public static class FinisherCutscene
         Time.timeScale = before;
     }
 
-    static void SpawnBlood(FinisherData f, Actor a, Actor v, Vector3 fwd, Camera cam)
+    /// <summary>The weapon's impact on the victim at the killing blow (facing the attacker).</summary>
+    static void HitEffect(FinisherData f, Unit victim, Unit attacker)
+    {
+        if (f.hitEffect == null || victim == null) return;
+        Vector3 at = victim.transform.position + Vector3.up * f.hitEffectHeight;
+        Vector3 d = attacker != null ? attacker.transform.position - victim.transform.position : -victim.transform.forward;
+        d.y = 0f;
+        SkillPresentation.PlayVfx(f.hitEffect, at, d.sqrMagnitude > 0.001f ? Quaternion.LookRotation(d) : Quaternion.identity, f.hitEffectScale);
+    }
+
+    static void SpawnBlood(FinisherData f, Actor a, Animator va, Vector3 fwd, Camera cam)
     {
         if (f.bloodPrefab == null) return;
-        Transform bone = v.anim.GetBoneTransform(f.bloodBone) ?? v.anim.GetBoneTransform(HumanBodyBones.Head);
+        if (va == null) return;
+        Transform bone = va.GetBoneTransform(f.bloodBone) ?? va.GetBoneTransform(HumanBodyBones.Head);
         if (bone == null) return;
         // the spray leaves the throat towards the attacker's side and along the cut (the blade crosses right to left)
         Transform hand = a.anim.GetBoneTransform(HumanBodyBones.RightHand);
@@ -712,7 +733,7 @@ public static class FinisherCutscene
         Vector3 toCam = cam != null ? Vector3.ProjectOnPlane(cam.transform.position - bone.position, Vector3.up).normalized : Vector3.zero;
         Vector3 dir = (-fwd * 0.55f + toCam * 0.6f + Vector3.up * 0.3f + across.normalized * 0.15f).normalized;   // out of the throat, towards the lens
         var b = BloodSpurt.Spawn(f.bloodPrefab, bone, Vector3.up * f.bloodUp - fwd * 0.05f, dir, f.bloodAmount);
-        if (b != null) b.SplatOnGround(f.bloodGroundSize, f.bloodGroundReach, f.bloodGroundDelay, v.anim.gameObject);
+        if (b != null) b.SplatOnGround(f.bloodGroundSize, f.bloodGroundReach, f.bloodGroundDelay, va.gameObject);
     }
 
     static void FadeOthersInView(Camera cam, Unit a, Unit v, Dictionary<Unit, UnitGhost> ghosts)

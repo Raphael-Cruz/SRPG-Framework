@@ -25,6 +25,7 @@ public class FinisherData : ScriptableObject
 {
     [Header("Clips (humanoid, played together)")]
     public AnimationClip attackerClip;
+    [Tooltip("Empty = the victim keeps its own animations: it stands, and dies its normal death at the killing blow.")]
     public AnimationClip victimClip;
     [Tooltip("In-place walk backwards for the step back before the move (root motion NOT baked). Empty = the attacker slides.")]
     public AnimationClip stepClip;
@@ -54,9 +55,13 @@ public class FinisherData : ScriptableObject
     public float distance = 2.35f;
     [Tooltip("Where the action is centred for the camera: 0 = attacker's start point, 1 = the victim.")]
     [Range(0f, 1.5f)] public float centreAt = 0.62f;
+    [Tooltip("The victim stands this far (m) to the attacker's right of its line (negative = left): a move that passes by it.")]
+    public float sideOffset = 0f;
+    [Tooltip("The killing blow pushes the victim back this far (m) along the attacker's line (its own death then plays from there).")]
+    public float victimKnockback = 0f;
 
     [Header("Moments (seconds into the clips)")]
-    [Tooltip("The first blow lands (the kick): impact sound, shake, hit-stop.")]
+    [Tooltip("The first blow lands (the kick): impact sound, shake, hit-stop. Negative = a single blow (no first blow).")]
     public float contactTime = 1.33f;
     [Tooltip("The killing blow (the dagger across the throat): the damage, the blood, the slow motion.")]
     public float killTime = 2.78f;
@@ -64,6 +69,12 @@ public class FinisherData : ScriptableObject
     public float downTime = 3.18f;
     [Tooltip("Seconds after the end of the clips before the camera goes back.")]
     public float holdAfter = 0.35f;
+
+    [Header("Hit effect on the killing blow (empty = none)")]
+    public GameObject hitEffect;
+    [Range(0.1f, 3f)] public float hitEffectScale = 1f;
+    [Tooltip("Height (m) on the victim where the effect plays.")]
+    public float hitEffectHeight = 1.1f;
 
     [Header("Blood (empty prefab = no blood)")]
     public GameObject bloodPrefab;
