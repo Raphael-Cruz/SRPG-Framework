@@ -96,6 +96,8 @@ public class CharacterClassData : ScriptableObject
     public MoralityAlignment Alignment = MoralityAlignment.None;
     [TextArea(2, 5)] public string Description;
     public Sprite ClassIcon;
+    [Tooltip("Small glyph on the unit's battle plate (over its head). Empty = the weapon's glyph (Resources/UI/ClassGlyphs).")]
+    public Sprite PlateGlyph;
 
     [Header("Localização (PT / EN)")]
     public LocalizedText LocalizedClassName;
