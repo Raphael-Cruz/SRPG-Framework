@@ -27,6 +27,8 @@ public class FinisherData : ScriptableObject
     public AnimationClip attackerClip;
     [Tooltip("Empty = the victim keeps its own animations: it stands, and dies its normal death at the killing blow.")]
     public AnimationClip victimClip;
+    [Tooltip("No victim clip: at the killing blow the victim plays its Impact (hit reaction), and its death this many seconds later (0 = it dies at once).")]
+    public float victimImpactSeconds = 0.35f;
     [Tooltip("In-place walk backwards for the step back before the move (root motion NOT baked). Empty = the attacker slides.")]
     public AnimationClip stepClip;
     [Tooltip("Metres the step clip covers per second (its root speed).")]

@@ -235,6 +235,7 @@ public static class FinisherCutscene
         A.StartMain(); Vi?.StartMain();
         Vector3 hipsStart = Hips(A.anim);
         bool contact = false, killed = false, down = false, killSounded = false, trailed = false;
+        float strikeAt = float.MaxValue;
         float length = f.attackerClip.length;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
@@ -263,8 +264,10 @@ public static class FinisherCutscene
             }
             if (!killed && t >= f.killTime)
             {
-                killed = true; struck = true;
-                strike?.Invoke();
+                killed = true;
+                // a victim with no clip of its own: it reels (its Impact) and dies its death a moment later
+                if (Vi == null && f.victimImpactSeconds > 0f && visV != null) { visV.TriggerHit(); strikeAt = t + f.victimImpactSeconds; }
+                else { struck = true; strike?.Invoke(); }
                 SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam);
                 HitEffect(f, victim, attacker);
                 cinema.Flash(f.killFlash);
@@ -274,6 +277,7 @@ public static class FinisherCutscene
                 yield return HitStop(f.killHitStop);
                 slowLeft = f.killSlowSeconds;
             }
+            if (killed && !struck && t >= strikeAt) { struck = true; strike?.Invoke(); }
             if (!down && t >= f.downTime)
             {
                 down = true;
