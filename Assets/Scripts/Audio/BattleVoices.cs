@@ -164,9 +164,9 @@ public static class BattleVoices
         if (unit == null || clip == null || Muted) return;
         var src = SourceFor(unit);
         src.Stop();
-        src.clip = clip;
-        src.volume = volume;
-        src.Play();
+        // AudioSource.volume clamps at 1; PlayOneShot's scale does not, so volumes above 1 really boost the line.
+        src.volume = 1f;
+        src.PlayOneShot(clip, volume);
     }
 
     /// <summary>A battle line is being spoken right now (the victory scene waits for it).</summary>
