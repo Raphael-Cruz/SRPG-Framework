@@ -6,7 +6,8 @@ using UnityEngine.UI;
 /// Small plates over every unit on a battle map: the class's weapon glyph (bow for archers, axe for warriors...) and
 /// a thin HP bar in the team's colour. Kept quiet: half see-through, fully shown for the unit taking its turn, the
 /// one under the cursor and anyone whose HP just changed. Hidden during dialogues, tips, black screens.
-/// Look = prefab Resources/UI/Battle/UnitPlate (one plate; parts found by name: Icon, Bar/Trail, Bar/Fill).
+/// Look = prefab Resources/UI/Battle/UnitPlate (one plate: diamond Frame = ClassGlyphs/IconFrame, the glyph over it, a
+/// slanted bar from its right corner; parts found by name: Icon, Bar/Trail, Bar/Fill).
 /// Glyphs = Resources/UI/ClassGlyphs/&lt;WeaponType&gt;.png (a class's own 'Plate Glyph' wins when set).
 /// Switch off: untick 'Enabled' on the UnitPlate prefab's root (or UnitPlates.Enabled = false).
 /// </summary>
