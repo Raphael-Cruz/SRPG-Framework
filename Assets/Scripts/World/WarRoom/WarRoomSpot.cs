@@ -33,7 +33,7 @@ public class WarRoomSpot : MonoBehaviour
     {
         bool busy = UIFocus.AnyOpen || Talking || SceneFader.IsCovering;
         if (prompt != null) { prompt.SetHidden(busy); prompt.SetActive(_inside && !busy); }
-        if (!_inside || busy || UIFocus.Blocked || !GameInput.InteractDown) return;
+        if (!_inside || busy || UIFocus.Blocked || !InteractPrompt.PressedFor(prompt)) return;
         Use();
     }
 

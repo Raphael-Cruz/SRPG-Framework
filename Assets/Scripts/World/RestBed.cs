@@ -122,7 +122,7 @@ public class RestBed : MonoBehaviour
         bool usable = _inside && !_busy && !UIFocus.AnyOpen && !Talking;
         if (_indicator != null) _indicator.SetVisible(usable);
         if (prompt != null) { prompt.SetHidden(_busy || UIFocus.AnyOpen || Talking || SceneFader.IsCovering); prompt.SetActive(usable); }
-        if (!usable || UIFocus.Blocked || !GameInput.InteractDown) return;
+        if (!usable || UIFocus.Blocked || !InteractPrompt.PressedFor(prompt)) return;
         AskToSleep();
     }
 

@@ -95,7 +95,7 @@ public class SceneDoor : MonoBehaviour
         }
         if (!playerInside || useOnEnter || busy) return;
         if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return;
-        if (!UIFocus.Blocked && (Input.GetKeyDown(actionKey) || GameInput.InteractDown)) Use();
+        if (!UIFocus.Blocked && (Input.GetKeyDown(actionKey) || InteractPrompt.PressedFor(prompt))) Use();
     }
 
     private static bool IsPlayer(Collider other)
