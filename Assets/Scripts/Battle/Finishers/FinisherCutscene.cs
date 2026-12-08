@@ -228,7 +228,7 @@ public static class FinisherCutscene
         // ---- 3. the move
         A.StartMain(); Vi.StartMain();
         Vector3 hipsStart = Hips(A.anim);
-        bool contact = false, killed = false, down = false;
+        bool contact = false, killed = false, down = false, killSounded = false;
         float length = f.attackerClip.length;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
@@ -245,11 +245,15 @@ public static class FinisherCutscene
                 shake = 0.22f; shakeAmp = 0.06f;
                 yield return HitStop(f.contactHitStop);
             }
+            if (!killSounded && t >= f.killTime - f.killSoundLead)
+            {
+                killSounded = true;
+                Play2D(f.killSound, f.volume);
+            }
             if (!killed && t >= f.killTime)
             {
                 killed = true; struck = true;
                 strike?.Invoke();
-                Play2D(f.killSound, f.volume);
                 SpawnBlood(f, A, Vi, fwd, cam);
                 cinema.Flash(f.killFlash);
                 cinema.Vignette(f.killVignette);
@@ -339,8 +343,7 @@ public static class FinisherCutscene
                 {
                     appeared = true;
                     attacker.transform.SetPositionAndRotation(P, attackerRot0);
-                    A.Weight(0f);                                                   // back in its own idle
-                    Flash(f, P + Vector3.up * 1f);
+                    A.Weight(0f);                                                   // back in its own idle (no flash on the way home)
                     Show(attacker, true);
                 }
             }

@@ -76,6 +76,8 @@ public class FinisherData : ScriptableObject
     public AudioClip whooshSound;
     public AudioClip contactSound;
     public AudioClip killSound;
+    [Tooltip("Seconds BEFORE the kill moment that the kill sound plays (to match the wind-up of the blow).")]
+    [Range(0f, 1f)] public float killSoundLead = 0f;
     public AudioClip downSound;
     [Range(0f, 1.5f)] public float volume = 1f;
 
