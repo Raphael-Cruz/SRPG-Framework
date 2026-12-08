@@ -34,6 +34,9 @@ public class RestBed : MonoBehaviour
         return null;
     }
 
+    /// <summary>From this in-game day on, a 'Rest Lock After Days' stage (A Day Off) always locks the bed.</summary>
+    public const int RestLockFromDay = 3;
+
     static readonly LocalizedText TWaiting = new LocalizedText("Someone is waiting for you. ({0})", "Alguém está esperando por você. ({0})");
 
     static readonly LocalizedText TPressing = new LocalizedText("{0} needs you today. Days cannot pass until you deal with it.", "{0} precisa de você hoje. Os dias não podem passar até você resolver isso.");
@@ -47,7 +50,7 @@ public class RestBed : MonoBehaviour
         {
             if (q == null || q.kind != QuestKind.Main || !QuestLog.IsActive(q)) continue;
             QuestStage st = q.StageAt(QuestLog.StageOf(q));
-            if (st != null && st.restLockAfterDays > 0 && QuestLog.DaysInStage(q) >= st.restLockAfterDays) return q;
+            if (st != null && st.restLockAfterDays > 0 && (QuestLog.DaysInStage(q) >= st.restLockAfterDays || GameCalendar.Day >= RestLockFromDay)) return q;
         }
         return null;
     }
@@ -69,7 +72,9 @@ public class RestBed : MonoBehaviour
             if (st == null) continue;
             if (st.restLockAfterDays > 0)
             {
-                if (QuestLog.DaysInStage(q) < st.restLockAfterDays) continue;   // a stage where days may pass
+                // a stage where days may pass - but never past day 'RestLockFromDay' (brute-force: the stage-day count
+                // alone let the party sleep on; from day 3 the bed stays locked until this stage ends)
+                if (QuestLog.DaysInStage(q) < st.restLockAfterDays && GameCalendar.Day < RestLockFromDay) continue;
                 why = !string.IsNullOrEmpty(st.restLockText.en) ? st.restLockText.Current : string.Format(TWaiting.Current, q.title.Current);
                 return q;
             }
@@ -157,6 +162,7 @@ public class RestBed : MonoBehaviour
         yield return SceneFader.Fade(0f, 0.9f, Color.clear);
         UIFocus.Pop(this);
         _busy = false;
+        SaveSystem.AutoSaveSoon();   // every night overwrites the AUTO slot (12) - never the player's own slots
     }
 
     /// <summary>The bed of the district the player is in now (e.g. the War Room's), or null.</summary>
