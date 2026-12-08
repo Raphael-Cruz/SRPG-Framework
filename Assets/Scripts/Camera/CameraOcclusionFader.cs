@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 //   tree). Fences, crates, carts, walls, lamp posts never fade.
 // - Only when the player is COMPLETELY behind them: thin rays go from the camera to several points of his body
 //   (feet, middle, head, left, right) and every one must be blocked by a tall thing. Touching or walking along a
-//   wall does nothing. Once faded, a thing stays faded while it still covers part of him (no flicker at the edge).
+//   wall does nothing.
 // - Objects need a COLLIDER to be noticed.
 // - Materials of the URP Lit shader fade smoothly (they are copied while faded and restored afterwards).
 //   Any other shader can't be faded, so the object stops drawing (its shadow stays) while it is in the way.
@@ -180,10 +180,9 @@ public class CameraOcclusionFader : MonoBehaviour
             if (blocked) covered++;
         }
 
-        // fade only when every point of the player is hidden; what already fades stays while it covers any of him
-        bool fullyHidden = covered == samples.Count;
-        foreach (Renderer r in hitThisFrame)
-            if (fullyHidden || faded.ContainsKey(r)) obstructing.Add(r);
+        // fade only when every point of the player is hidden
+        if (covered < samples.Count) return;
+        foreach (Renderer r in hitThisFrame) obstructing.Add(r);
     }
 
     // The renderers that belong to a collider: its own object and children, else its parent's (a tree whose
