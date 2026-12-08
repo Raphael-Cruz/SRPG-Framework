@@ -257,7 +257,8 @@ public static class FinisherCutscene
                 SpawnBlood(f, A, Vi, fwd, cam);
                 cinema.Flash(f.killFlash);
                 cinema.Vignette(f.killVignette);
-                shake = 0.18f; shakeAmp = 0.035f;
+                shake = f.killHitStop > 0f ? 0.3f : 0.18f; shakeAmp = f.killShake;
+                yield return HitStop(f.killHitStop);
                 slowLeft = f.killSlowSeconds;
             }
             if (!down && t >= f.downTime)

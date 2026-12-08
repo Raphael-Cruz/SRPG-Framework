@@ -102,4 +102,8 @@ public class FinisherData : ScriptableObject
     public float killSlowSeconds = 0.55f;
     [Tooltip("Real seconds of the freeze on the first blow.")]
     public float contactHitStop = 0.07f;
+    [Tooltip("Real seconds of the freeze on the killing blow (0 = none).")]
+    public float killHitStop = 0f;
+    [Tooltip("How hard the screen shakes on the killing blow (m).")]
+    public float killShake = 0.035f;
 }
