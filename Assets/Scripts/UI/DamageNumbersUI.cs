@@ -82,6 +82,7 @@ public class DamageNumbersUI : MonoBehaviour
     private void HandleMiss(Unit unit)
     {
         if (!GameSettings.ShowDamageNumbers) return;   // Settings > Show Damage Numbers
+        if (FinisherCutscene.Playing) return;          // a finishing move's cutscene: no numbers, no words
         if (unit == null) return;
         StartCoroutine(FloatText(TopOf(AnchorOf(unit)) + Vector3.up * 0.25f, MissText.Current, new Color(0.85f, 0.85f, 0.85f), NormalSize, Lifetime));
     }
@@ -89,6 +90,7 @@ public class DamageNumbersUI : MonoBehaviour
     private void HandleHeal(Unit unit, int amount)
     {
         if (!GameSettings.ShowDamageNumbers) return;   // Settings > Show Damage Numbers
+        if (FinisherCutscene.Playing) return;          // a finishing move's cutscene: no numbers, no words
         if (unit == null || amount <= 0) return;
         StartCoroutine(FloatText(TopOf(AnchorOf(unit)) + Vector3.up * 0.25f, "+" + amount, new Color(0.45f, 0.95f, 0.5f), NormalSize, Lifetime));
     }
@@ -96,6 +98,7 @@ public class DamageNumbersUI : MonoBehaviour
     private void HandleDamage(Unit unit, int amount, bool isCrit)
     {
         if (!GameSettings.ShowDamageNumbers) return;   // Settings > Show Damage Numbers
+        if (FinisherCutscene.Playing) return;          // a finishing move's cutscene: no numbers, no words
         if (unit == null || amount <= 0) return;
 
         Transform anchor = unit.transform;

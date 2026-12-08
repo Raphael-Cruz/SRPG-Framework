@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 /// <summary>
 /// The Execute of the Finishing Blow as a mini cutscene (when the attacker has a FinisherData for it):
@@ -120,13 +122,16 @@ public static class FinisherCutscene
         Vector3 look = centre + Vector3.up * f.lookHeight;
         Vector3 side = Vector3.Cross(Vector3.up, fwd);
         if (Vector3.Dot(side, camPos0 - centre) < 0f) side = -side;
-        Vector3 shot = ShotPos(centre, side, f);
-        if (Blocked(look, shot) && !Blocked(look, ShotPos(centre, -side, f))) { side = -side; shot = ShotPos(centre, side, f); }
+        MarkAround(look, S + Vector3.up * 1f, V + Vector3.up * 1f, centre + Vector3.up * 0.4f);  // big boxes the two stand inside are not walls
+        Vector3[] targets = { S + Vector3.up * 1.0f, S + Vector3.up * 1.5f, V + Vector3.up * 0.9f, V + Vector3.up * 1.3f, look };
+        Vector3 shot = PickShot(centre, look, side, fwd, f, targets);
+        side = Vector3.ProjectOnPlane(shot - centre, Vector3.up).normalized;
         Quaternion shotRot = Quaternion.LookRotation(look - shot);
 
         // ---- cinema on
         if (cc != null) cc.enabled = false;
         var hiddenCanvases = HideBattleUI();
+        var hiddenMarks = HideMarkers(attacker, victim);
         Cinema cinema = Cinema.Open();
         var ghosts = new Dictionary<Unit, UnitGhost>();
         Play2D(f.whooshSound, f.volume);
@@ -140,6 +145,7 @@ public static class FinisherCutscene
         float pre = Mathf.Max(f.arcSeconds, stepSecs + 0.35f);
         Vector3 c1 = camPos0 + Vector3.up * 2.2f + (centre - camPos0) * 0.15f + side * 1.5f;    // rises and swings out
         Vector3 c2 = shot + side * 2.2f + Vector3.up * 1.4f - fwd * 0.6f;                      // comes in from further out
+        ClearPath(camPos0, ref c1, ref c2, shot, look);                                              // never through a rock or a wall
         Quaternion rotA0 = attacker.transform.rotation, rotV0 = victim.transform.rotation;
         for (float e = 0f; e < pre; e += Time.unscaledDeltaTime)
         {
@@ -153,6 +159,7 @@ public static class FinisherCutscene
                 cam.fieldOfView = Mathf.Lerp(fov0, f.shotFov, s);
             }
             cinema.Bars(Mathf.Clamp01(e / 0.4f));
+            HideNewUI(hiddenCanvases);
             FadeOthersInView(cam, attacker, victim, ghosts);
 
             // the two turn to each other; the attacker backs off to its start point
@@ -246,6 +253,7 @@ public static class FinisherCutscene
         Vector3 shotNow = cam != null ? cam.transform.position : shot;
         Quaternion shotRotNow = cam != null ? cam.transform.rotation : shotRot;
         Vector3 r1 = shotNow + side * 1.8f + Vector3.up * 1.6f, r2 = camPos0 + Vector3.up * 1.8f + side * 1.0f;
+        ClearPath(shotNow, ref r1, ref r2, camPos0, look);
         Vi.Keep();
         float back = Mathf.Max(f.returnSeconds, 0.9f);
         for (float e = 0f; e < back; e += Time.unscaledDeltaTime)
@@ -258,6 +266,7 @@ public static class FinisherCutscene
                 cam.fieldOfView = Mathf.Lerp(f.shotFov, fov0, s);
             }
             cinema.Bars(1f - Mathf.Clamp01((e - back * 0.5f) / (back * 0.5f)));
+            HideNewUI(hiddenCanvases);
             cinema.Vignette(Mathf.Lerp(0.35f, 0f, k));
 
             // blend out over the first 0.4 s: transform + pose offset keep the body where it is
@@ -278,6 +287,7 @@ public static class FinisherCutscene
         foreach (var g in ghosts.Values) if (g != null) g.FadeIn(0.45f);
         cinema.Close();
         ShowBattleUI(hiddenCanvases);
+        foreach (var r in hiddenMarks) if (r != null) r.enabled = true;
         Playing = false;
     }
 
@@ -285,12 +295,228 @@ public static class FinisherCutscene
 
     static Vector3 ShotPos(Vector3 centre, Vector3 side, FinisherData f) => centre + side * f.shotDistance + Vector3.up * f.shotHeight;
 
-    static bool Blocked(Vector3 from, Vector3 to)
+    // ---- the camera never goes into the scenery
+
+    const float CamRadius = 0.35f;
+
+    // colliders the action itself stands inside (big boxes round a group of rocks...): no walls for the camera
+    static readonly HashSet<Collider> _around = new HashSet<Collider>();
+
+    static bool Scenery(Collider c)
+    {
+        if (c == null || c.isTrigger || _around.Contains(c)) return false;
+        if (CameraController.Instance != null && c == CameraController.Instance.BattlefieldBounds) return false;   // a volume
+        return c.GetComponentInParent<Unit>() == null && c.GetComponentInParent<GridTile>() == null;
+    }
+
+    /// <summary>How far from 'from' towards 'to' the camera can go before it touches something solid
+    /// (the full distance = nothing in the way; the terrain counts too).</summary>
+    static float Clearance(Vector3 from, Vector3 to)
     {
         Vector3 d = to - from;
-        foreach (var h in Physics.SphereCastAll(from, 0.2f, d.normalized, d.magnitude, ~0, QueryTriggerInteraction.Ignore))
-            if (h.collider.GetComponentInParent<Unit>() == null && h.collider.GetComponentInParent<GridTile>() == null) return true;
+        float len = d.magnitude;
+        if (len < 0.001f) return 0f;
+        float free = len;
+        foreach (var h in Physics.SphereCastAll(from, CamRadius, d / len, len, ~0, QueryTriggerInteraction.Ignore))
+            if (Scenery(h.collider) && h.distance < free) free = h.distance;
+        Terrain tr = Terrain.activeTerrain;
+        if (tr != null)
+            for (int i = 1; i <= 12; i++)
+            {
+                float k = i / 12f * free;
+                Vector3 p = from + d / len * k;
+                if (p.y < tr.SampleHeight(p) + tr.transform.position.y + 0.3f) { free = Mathf.Max(0f, k - len / 12f); break; }
+            }
+        return free;
+    }
+
+    /// <summary>Something solid between 'from' and 'to', or around 'to'.</summary>
+    static bool Blocked(Vector3 from, Vector3 to)
+    {
+        if (Clearance(from, to) < (to - from).magnitude - 0.01f) return true;
+        foreach (var c in Physics.OverlapSphere(to, CamRadius, ~0, QueryTriggerInteraction.Ignore))
+            if (Scenery(c)) return true;
         return false;
+    }
+
+    /// <summary>The side shot: the preferred one if its view is clear, else the first clear one turning round the
+    /// action, coming closer and higher. Nothing fully clear: the angle with the longest clear view, the camera stopping
+    /// short of what is in the way (never inside it).</summary>
+    static Vector3 PickShot(Vector3 centre, Vector3 look, Vector3 side, Vector3 fwd, FinisherData f, Vector3[] targets)
+    {
+        float[] yaws = { 0f, 20f, -20f, 40f, -40f, 60f, -60f, 80f, -80f };
+        float[] dists = { 1f, 0.85f, 0.7f };
+        float[] heights = { 0f, 0.5f, 1.1f, 2f, 3.5f };
+        Vector3 drift = fwd * 0.25f;
+        Vector3 best = Vector3.zero; float bestScore = -1f;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        ProbeBegin();
+        try
+        {
+            foreach (float h in heights)
+                foreach (float dm in dists)
+                    foreach (float yaw in yaws)
+                        foreach (Vector3 s in new[] { side, -side })
+                        {
+                            Vector3 dir = Quaternion.AngleAxis(yaw, Vector3.up) * s;
+                            Vector3 p = centre + dir * f.shotDistance * dm + Vector3.up * (f.shotHeight + h);
+                            float free = Clearance(look, p);
+                            bool clear = !Blocked(look, p) && !Blocked(look + drift, p + drift);
+                            if (!clear && free < MinShot + 0.25f) continue;                                  // too close to the bodies
+                            if (!clear) p = look + (p - look).normalized * (free - 0.25f);                    // spring arm
+                            if (watch.ElapsedMilliseconds > ProbeBudgetMs) { if (clear && bestScore < 0f) return p; continue; }
+                            // what is really drawn: meshes without a collider (static-batched rocks), terrain trees...
+                            float seen = Seen(p, look, targets, f.shotFov) * (Inside(p, look) ? 0f : 1f);
+                            if (clear && seen >= 0.999f) return p;
+                            float score = seen * 10f + (clear ? 1f : 0f) + Mathf.Min(free, f.shotDistance) * 0.2f;
+                            if (score > bestScore) { bestScore = score; best = p; }
+                        }
+        }
+        finally { ProbeEnd(); }
+        return bestScore >= 0f ? best : centre + side * f.shotDistance + Vector3.up * (f.shotHeight + 3.5f);
+    }
+
+    // ---- render probe: a tiny off-screen camera that draws only the scenery (no units, tiles, effects, UI)
+    const int ProbeW = 16, ProbeH = 16, ProbeBudgetMs = 150;
+    const float MinShot = 2.4f;
+    static readonly Color ProbeKey = new Color(1f, 0f, 1f, 1f);
+    static Camera _probe;
+    static RenderTexture _probeRT;
+    static Texture2D _probeTex;
+    static readonly List<Renderer> _probeHidden = new List<Renderer>();
+
+    static void ProbeBegin()
+    {
+        if (_probe == null)
+        {
+            var go = new GameObject("FinisherProbe") { hideFlags = HideFlags.HideAndDontSave };
+            _probe = go.AddComponent<Camera>();
+            _probe.enabled = false;
+            _probe.clearFlags = CameraClearFlags.SolidColor;
+            _probe.backgroundColor = ProbeKey;
+            _probe.allowHDR = false; _probe.allowMSAA = false;
+            _probe.nearClipPlane = 0.05f;
+            var ad = go.AddComponent<UniversalAdditionalCameraData>();
+            ad.renderShadows = false; ad.renderPostProcessing = false;
+            ad.antialiasing = AntialiasingMode.None;
+            ad.requiresColorTexture = false; ad.requiresDepthTexture = false;
+        }
+        if (_probeRT == null) { _probeRT = new RenderTexture(ProbeW, ProbeH, 24, RenderTextureFormat.ARGB32) { hideFlags = HideFlags.HideAndDontSave }; _probeRT.Create(); }
+        if (_probeTex == null) _probeTex = new Texture2D(ProbeW, ProbeH, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+        _probe.targetTexture = _probeRT;
+        _probe.aspect = (float)ProbeW / ProbeH;
+        int mask = Camera.main != null ? Camera.main.cullingMask : ~0;
+        int ui = LayerMask.NameToLayer("UI"); if (ui >= 0) mask &= ~(1 << ui);
+        _probe.cullingMask = mask;
+        _probeHidden.Clear();
+        foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+        {
+            if (!r.enabled || r.forceRenderingOff) continue;
+            bool scenery = r is MeshRenderer && r.GetComponentInParent<Unit>() == null && r.GetComponentInParent<GridTile>() == null
+                           && !r.name.Contains("BloodStain");
+            if (scenery) continue;
+            r.forceRenderingOff = true;
+            _probeHidden.Add(r);
+        }
+    }
+
+    static void ProbeEnd()
+    {
+        foreach (var r in _probeHidden) if (r != null) r.forceRenderingOff = false;
+        _probeHidden.Clear();
+        if (_probe != null) _probe.targetTexture = null;
+    }
+
+    static void ProbeRender(Vector3 from, Vector3 to, float fov, float far)
+    {
+        _probe.transform.SetPositionAndRotation(from, Quaternion.LookRotation(to - from));
+        _probe.fieldOfView = fov;
+        _probe.farClipPlane = Mathf.Max(_probe.nearClipPlane + 0.05f, far);
+        var req = new UniversalRenderPipeline.SingleCameraRequest { destination = _probeRT };
+        if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(_probe, req)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(_probe, req);
+        else _probe.Render();
+        var prev = RenderTexture.active;
+        RenderTexture.active = _probeRT;
+        _probeTex.ReadPixels(new Rect(0, 0, ProbeW, ProbeH), 0, 0, false);
+        RenderTexture.active = prev;
+    }
+
+    static bool IsKey(Color32 c) => c.r > 220 && c.g < 40 && c.b > 220;
+
+    /// <summary>Share of the target points (the two bodies) nothing drawn stands in front of, seen from the shot:
+    /// one narrow render per point, cut off just before it (so the ground behind it never counts).</summary>
+    static float Seen(Vector3 cam, Vector3 look, Vector3[] targets, float fov)
+    {
+        int ok = 0;
+        foreach (var q in targets)
+        {
+            float d = Vector3.Distance(cam, q);
+            if (d < 0.5f) continue;
+            ProbeRender(cam, q, 3f, d - 0.4f);
+            Color32[] px = _probeTex.GetPixels32();
+            int free = 0;
+            foreach (var c in px) if (IsKey(c)) free++;
+            if (free >= px.Length * 0.6f) ok++;
+        }
+        return ok / (float)targets.Length;
+    }
+
+    /// <summary>The shot is inside a rock / wall: seen from the action, a surface stands between (backfaces don't draw from inside).</summary>
+    static bool Inside(Vector3 cam, Vector3 look)
+    {
+        float d = Vector3.Distance(look, cam);
+        ProbeRender(look, cam, 10f, d + 0.3f);
+        Color32[] px = _probeTex.GetPixels32();
+        int hit = 0;
+        for (int y = ProbeH / 4; y < ProbeH * 3 / 4; y++)
+            for (int x = ProbeW / 4; x < ProbeW * 3 / 4; x++)
+                if (!IsKey(px[y * ProbeW + x])) hit++;
+        return hit > 1;
+    }
+
+    /// <summary>The flight's curve: lifted higher until no sample of it is inside the scenery.</summary>
+    static void ClearPath(Vector3 a, ref Vector3 c1, ref Vector3 c2, Vector3 d, Vector3 look)
+    {
+        ProbeBegin();
+        try
+        {
+            for (int tries = 0; tries < 4 && (PathBlocked(a, c1, c2, d) || PathThroughScenery(a, c1, c2, d, look)); tries++)
+            {
+                c1 += Vector3.up * 2f; c2 += Vector3.up * 2f;
+            }
+        }
+        finally { ProbeEnd(); }
+    }
+
+    /// <summary>The flight passes through / behind a drawn rock or wall (no collider needed): seen from the action.</summary>
+    static bool PathThroughScenery(Vector3 a, Vector3 c1, Vector3 c2, Vector3 d, Vector3 look)
+    {
+        for (int i = 3; i <= 13; i += 2)
+        {
+            Vector3 p = Bezier(a, c1, c2, d, i / 16f);
+            if (Vector3.Distance(p, look) > 1f && Inside(p, look)) return true;
+        }
+        return false;
+    }
+
+    static bool PathBlocked(Vector3 a, Vector3 c1, Vector3 c2, Vector3 d)
+    {
+        Vector3 prev = a;
+        for (int i = 1; i <= 16; i++)
+        {
+            Vector3 p = Bezier(a, c1, c2, d, i / 16f);
+            if (i > 1 && i < 16 && Blocked(prev, p)) return true;
+            prev = p;
+        }
+        return false;
+    }
+
+    /// <summary>Colliders the action stands inside (a rock group's coarse box) do not count as walls.</summary>
+    static void MarkAround(params Vector3[] keepOut)
+    {
+        _around.Clear();
+        foreach (Vector3 q in keepOut)
+            foreach (var c in Physics.OverlapSphere(q, 0.05f, ~0, QueryTriggerInteraction.Ignore)) _around.Add(c);
     }
 
     static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float t)
@@ -356,6 +582,22 @@ public static class FinisherCutscene
             if (c.sortingOrder >= 500) continue;                 // faders / loading / system overlays stay
             c.enabled = false; list.Add(c);
         }
+        return list;
+    }
+
+    // the tile selector, the target arrow, rings / decals on the two: hidden (turned back on as they were)
+    static List<Renderer> HideMarkers(Unit a, Unit v)
+    {
+        var list = new List<Renderer>();
+        void Off(Renderer r) { if (r != null && r.enabled) { r.enabled = false; list.Add(r); } }
+        foreach (var m in UnityEngine.Object.FindObjectsByType<TileMarkerController>(FindObjectsInactive.Exclude))
+            foreach (var r in m.GetComponentsInChildren<Renderer>()) Off(r);
+        foreach (var m in UnityEngine.Object.FindObjectsByType<ArrowController>(FindObjectsInactive.Exclude))
+            foreach (var r in m.GetComponentsInChildren<Renderer>()) Off(r);
+        foreach (Unit u in new[] { a, v })
+            if (u != null)
+                foreach (var r in u.GetComponentsInChildren<Renderer>())
+                    if (r is SpriteRenderer || r is LineRenderer) Off(r);
         return list;
     }
 

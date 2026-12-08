@@ -45,6 +45,8 @@ public class CameraController : MonoBehaviour
     [Header("Battlefield Bounds")]
     [Tooltip("Collider (ex.: o 'Battlefield bounds') usado só como medida do mapa. O ponto de foco nunca sai da área dele.")]
     [SerializeField] private Collider battlefieldBounds;
+    /// <summary>The box the camera stays inside (a volume, not a wall).</summary>
+    public Collider BattlefieldBounds => battlefieldBounds;
 
     [Tooltip("Folga extra (em unidades) para dentro da borda do bounds.")]
     [SerializeField] private float boundsPadding = 0f;
