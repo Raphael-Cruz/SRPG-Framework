@@ -124,7 +124,10 @@ public static class FinisherCutscene
         Quaternion victimRot0 = victim.transform.rotation;
         float stepDist = Vector3.Distance(new Vector3(P.x, 0f, P.z), new Vector3(S.x, 0f, S.z));
         float stepSecs = f.stepClip != null ? stepDist / Mathf.Max(0.1f, f.stepSpeed) : 0.45f;
-        float vanishAt = f.teleportClip != null ? f.teleportVanishTime : 0.3f, appearAt = vanishAt + f.teleportGap;
+        // the teleport waits for the camera to settle on the shot: the clip starts then, the attacker vanishes in it
+        float clipVanish = f.teleportClip != null ? f.teleportVanishTime : 0.15f;
+        float teleStart = f.arcSeconds + f.teleportDelay;
+        float vanishAt = teleStart + clipVanish, appearAt = vanishAt + f.teleportGap;
         if (tele) stepSecs = appearAt;
 
         // ---- the shot: from the side, on the side with a clear view (the camera's own side first)
@@ -152,7 +155,7 @@ public static class FinisherCutscene
         // ---- the actors
         FinishingBlow.ReleaseKneel(victim);
         var A = new Actor(attacker, tele ? f.teleportClip : f.stepClip, f.attackerClip);
-        bool vanished = false, appeared = false;
+        bool vanished = false, appeared = false, teleStarted = false;
         var Vi = new Actor(victim, null, f.victimClip);
 
         // ---- 2. the flight + the step back + the victim gets up
@@ -181,7 +184,9 @@ public static class FinisherCutscene
                 // the attacker faces the victim, plays the teleport, vanishes in a flash, appears behind it in its stance;
                 // the victim gets up and turns round looking for it (its back to where the attacker appears)
                 attacker.transform.rotation = Quaternion.Slerp(rotA0, Quaternion.LookRotation(fwd0), Mathf.SmoothStep(0f, 1f, e / 0.2f));
-                A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.15f));
+                if (e >= teleStart && !teleStarted) { teleStarted = true; A.RestartStep(); }
+                if (f.teleportClip != null) A.Weight(teleStarted ? Mathf.SmoothStep(0f, 1f, (e - teleStart) / 0.15f) : 0f);
+                else A.Weight(appeared ? 1f : 0f);                                       // its own idle until it is gone
                 if (!vanished && e >= vanishAt)
                 {
                     vanished = true;
@@ -197,7 +202,7 @@ public static class FinisherCutscene
                     Flash(f, S + Vector3.up * 1f);
                     Show(attacker, true);
                 }
-                victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, Mathf.SmoothStep(0f, 1f, (e - vanishAt * 0.5f) / 0.5f));
+                victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, Mathf.SmoothStep(0f, 1f, (e - vanishAt) / 0.4f));
                 Vi.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));
             }
             else
@@ -298,7 +303,7 @@ public static class FinisherCutscene
         ClearPath(shotNow, ref r1, ref r2, camPos0, look);
         Vi.Keep();
         float back = Mathf.Max(f.returnSeconds, 0.9f);
-        float tBlend = 0.25f, tVanish = tBlend + vanishAt, tAppear = tVanish + f.teleportGap;
+        float tBlend = 0.25f, tVanish = tBlend + clipVanish, tAppear = tVanish + f.teleportGap;
         if (tele) { back = Mathf.Max(back, tAppear + 0.35f); A.RestartStep(); }
         vanished = appeared = false;
         for (float e = 0f; e < back; e += Time.unscaledDeltaTime)

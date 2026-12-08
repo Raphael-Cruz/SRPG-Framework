@@ -35,6 +35,8 @@ public class FinisherData : ScriptableObject
     public FinisherApproach approach = FinisherApproach.StepBack;
     [Tooltip("TeleportBehind: played on the attacker's tile before it vanishes (in place). Empty = it just vanishes.")]
     public AnimationClip teleportClip;
+    [Tooltip("Seconds after the camera has reached its shot before the teleport starts.")]
+    public float teleportDelay = 0.1f;
     [Tooltip("Seconds into the Teleport Clip when the attacker vanishes (the flash).")]
     public float teleportVanishTime = 0.45f;
     [Tooltip("Seconds the attacker stays unseen before it appears behind the victim.")]
