@@ -13,7 +13,7 @@ using UnityEngine.Rendering;
 // - Objects need a COLLIDER to be noticed.
 // - Materials of the URP Lit shader fade smoothly (they are copied while faded and restored afterwards).
 //   Any other shader can't be faded, so the object stops drawing (its shadow stays) while it is in the way.
-// - Big things (the ground, the terrain, anything larger than "Max Object Size") are never touched.
+// - The terrain is never touched (the ground is never 4x the player's height, so it never fades either).
 public class CameraOcclusionFader : MonoBehaviour
 {
     [Tooltip("Liga/desliga o efeito.")]
@@ -36,9 +36,6 @@ public class CameraOcclusionFader : MonoBehaviour
 
     [Tooltip("Que camadas podem ficar transparentes. Tire o chao/terreno daqui se ele estiver numa camada propria.")]
     [SerializeField] private LayerMask affectedLayers = ~0;
-
-    [Tooltip("Objetos maiores que isso (em unidades) nunca ficam transparentes: evita sumir com o chao e o cenario inteiro.")]
-    [SerializeField] private float maxObjectSize = 25f;
 
     [Tooltip("So somem objetos com pelo menos esta quantidade de vezes a altura do jogador (medida do proprio modelo, " +
              "ex. Ivar). 4 = predios e arvores grandes; cercas, caixas, muros e postes nunca somem.")]
@@ -199,7 +196,6 @@ public class CameraOcclusionFader : MonoBehaviour
         foreach (Renderer r in renderers)
         {
             if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
-            if (r.bounds.size.magnitude > maxObjectSize) continue; // ground, terrain, whole scenery
             rendererBuffer.Add(r);
             if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
         }
