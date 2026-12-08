@@ -572,7 +572,7 @@ public static class FinisherCutscene
         {
             if (!r.enabled || r.forceRenderingOff) continue;
             bool scenery = r is MeshRenderer && r.GetComponentInParent<Unit>() == null && r.GetComponentInParent<GridTile>() == null
-                           && !r.name.Contains("BloodStain");
+                           && !r.name.Contains("BloodStain") && !r.name.Contains("BloodSplat");
             if (scenery) continue;
             r.forceRenderingOff = true;
             _probeHidden.Add(r);
@@ -711,7 +711,8 @@ public static class FinisherCutscene
         Vector3 across = hand != null ? Vector3.ProjectOnPlane(hand.position - bone.position, Vector3.up) : Vector3.zero;
         Vector3 toCam = cam != null ? Vector3.ProjectOnPlane(cam.transform.position - bone.position, Vector3.up).normalized : Vector3.zero;
         Vector3 dir = (-fwd * 0.55f + toCam * 0.6f + Vector3.up * 0.3f + across.normalized * 0.15f).normalized;   // out of the throat, towards the lens
-        BloodSpurt.Spawn(f.bloodPrefab, bone, Vector3.up * f.bloodUp - fwd * 0.05f, dir);
+        var b = BloodSpurt.Spawn(f.bloodPrefab, bone, Vector3.up * f.bloodUp - fwd * 0.05f, dir, f.bloodAmount);
+        if (b != null) b.SplatOnGround(f.bloodGroundSize, f.bloodGroundReach, f.bloodGroundDelay, v.anim.gameObject);
     }
 
     static void FadeOthersInView(Camera cam, Unit a, Unit v, Dictionary<Unit, UnitGhost> ghosts)

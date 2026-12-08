@@ -43,14 +43,31 @@ public static class DeathAftermath
         if (any) { c.x = b.center.x; c.z = b.center.z; }
 
         Vector3 pos = new Vector3(c.x, unit.transform.position.y, c.z);
-        if (GroundY(pos, out float gy)) pos.y = gy;
+        if (FloorY(pos, 1.2f, out float gy)) pos.y = gy;
 
         float cell = GridManager.Instance != null ? GridManager.Instance.CellSize : 1f;
         float size = cell * Random.Range(1.9f, 2.2f);       // the pool texture is mostly empty around the blood
+        return Stain("BloodStain_" + unit.name, pos, new Vector2(size * Random.Range(0.9f, 1.1f), size),
+                     Random.Range(0f, 360f), seconds, unit.gameObject);
+    }
 
-        var go = new GameObject("BloodStain_" + unit.name);
-        if (unit.gameObject.scene.IsValid()) SceneManager.MoveGameObjectToScene(go, unit.gameObject.scene);
-        go.transform.SetParent(StainRoot(unit), true);
+    /// <summary>A smaller stain where blood lands on the ground (a finisher's spray). 'size' is in metres
+    /// (x across, y along 'along'); 'near' puts it in that object's scene.</summary>
+    public static GameObject Splat(Vector3 at, Vector3 along, Vector2 size, float seconds, GameObject near)
+    {
+        if (FloorY(at, 1.2f, out float gy)) at.y = gy;
+        along.y = 0f;
+        float yaw = along.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(along).eulerAngles.y : Random.Range(0f, 360f);
+        return Stain("BloodSplat", at, size, yaw, seconds, near);
+    }
+
+    static GameObject Stain(string name, Vector3 pos, Vector2 size, float yaw, float seconds, GameObject near)
+    {
+        if (_blood == null) _blood = Resources.Load<Material>(Folder + "BloodPool");
+        if (_blood == null) return null;
+        var go = new GameObject(name);
+        if (near != null && near.scene.IsValid()) SceneManager.MoveGameObjectToScene(go, near.scene);
+        go.transform.SetParent(StainRoot(near), true);
         go.transform.SetPositionAndRotation(pos, Quaternion.identity);
         go.transform.localScale = Vector3.one;
 
@@ -60,15 +77,16 @@ public static class DeathAftermath
         mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
 
         var grow = go.AddComponent<BloodGrow>();
-        grow.Init(mf, new Vector2(size * Random.Range(0.9f, 1.1f), size), Random.Range(0f, 360f), seconds);
+        grow.Init(mf, size, yaw, seconds);
         return go;
     }
 
-    static Transform StainRoot(Unit unit)
+    static Transform StainRoot(GameObject near)
     {
-        if (_stainRoot != null && _stainRoot.gameObject.scene == unit.gameObject.scene) return _stainRoot;
+        Scene sc = near != null ? near.scene : SceneManager.GetActiveScene();
+        if (_stainRoot != null && _stainRoot.gameObject.scene == sc) return _stainRoot;
         var root = new GameObject("BloodStains");
-        if (unit.gameObject.scene.IsValid()) SceneManager.MoveGameObjectToScene(root, unit.gameObject.scene);
+        if (sc.IsValid()) SceneManager.MoveGameObjectToScene(root, sc);
         _stainRoot = root.transform;
         return _stainRoot;
     }
@@ -135,6 +153,34 @@ public static class DeathAftermath
         if (found) return true;
 
         // no collider there: the terrain's height
+        foreach (var t in Terrain.activeTerrains)
+        {
+            if (t == null || t.terrainData == null) continue;
+            Vector3 tp = t.transform.position, sz = t.terrainData.size;
+            if (p.x < tp.x || p.x > tp.x + sz.x || p.z < tp.z || p.z > tp.z + sz.z) continue;
+            y = t.SampleHeight(p) + tp.y;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The floor for blood: like GroundY, but only surfaces you can see (an invisible blocker or wall collider has
+    /// no renderer: blood never climbs it) and only from a little above the point (never the top of a crate or a
+    /// roof over it).
+    /// </summary>
+    public static bool FloorY(Vector3 p, float above, out float y)
+    {
+        y = p.y;
+        float best = float.MaxValue; bool found = false;
+        foreach (var h in Physics.RaycastAll(new Vector3(p.x, p.y + above, p.z), Vector3.down, above + 5f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            var col = h.collider;
+            if (col.GetComponentInParent<Unit>() != null || col.GetComponentInParent<GridTile>() != null) continue;
+            if (!(col is TerrainCollider) && col.GetComponent<Renderer>() == null) continue;
+            if (h.distance < best) { best = h.distance; y = h.point.y; found = true; }
+        }
+        if (found) return true;
         foreach (var t in Terrain.activeTerrains)
         {
             if (t == null || t.terrainData == null) continue;
@@ -242,7 +288,10 @@ public class BloodGrow : MonoBehaviour
             for (int i = 0; i < N; i++, k++)
             {
                 Vector3 o = Offset(new Vector2(i / (N - 1f), j / (N - 1f)), grow);
-                o.y = (DeathAftermath.GroundY(c + o, out float gy) ? gy - c.y : 0f) + Lift;
+                // the floor under the vertex, close to the stain's own height: a step or a kerb bends it a little,
+                // never a wall (the vertex then stays flat at the centre's height)
+                float dy = DeathAftermath.FloorY(c + o, 0.5f, out float gy) ? gy - c.y : 0f;
+                o.y = (Mathf.Abs(dy) <= 0.35f ? dy : 0f) + Lift;
                 _v[k] = o;
             }
         _mesh.vertices = _v;

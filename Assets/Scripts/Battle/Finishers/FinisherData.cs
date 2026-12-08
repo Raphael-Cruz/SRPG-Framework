@@ -71,6 +71,14 @@ public class FinisherData : ScriptableObject
     public HumanBodyBones bloodBone = HumanBodyBones.Neck;
     [Tooltip("Up from that bone (m), towards the cut.")]
     public float bloodUp = 0.04f;
+    [Tooltip("How much blood: 1 = the prefab as it is, 0.3 = a little.")]
+    [Range(0.05f, 2f)] public float bloodAmount = 1f;
+    [Tooltip("Size (m) of the stain the spray leaves on the ground (0 = none).")]
+    [Range(0f, 2f)] public float bloodGroundSize = 0.9f;
+    [Tooltip("How far (m, along the ground) from the wound the spray lands.")]
+    public float bloodGroundReach = 0.7f;
+    [Tooltip("Seconds after the blow before the stain appears (the drops' fall).")]
+    public float bloodGroundDelay = 0.35f;
 
     [Header("Sound")]
     public AudioClip whooshSound;
