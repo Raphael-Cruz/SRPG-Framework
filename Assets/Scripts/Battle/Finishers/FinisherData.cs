@@ -35,6 +35,11 @@ public class FinisherData : ScriptableObject
     public float stepSpeed = 1.07f;
 
     [Header("Approach")]
+    [Tooltip("Farthest the attacker may stand from the victim (tiles) for this finisher: 1 = next to it (melee); an archer can execute from its bow range.")]
+    [Min(1)] public int maxTiles = 1;
+    [Tooltip("The attacker stands farther than Distance: it walks IN to its start with this clip (forward walk) instead of the Step Clip.")]
+    public AnimationClip walkInClip;
+    public float walkInSpeed = 1.05f;
     public FinisherApproach approach = FinisherApproach.StepBack;
     [Tooltip("TeleportBehind: played on the attacker's tile before it vanishes (in place). Empty = it just vanishes.")]
     public AnimationClip teleportClip;

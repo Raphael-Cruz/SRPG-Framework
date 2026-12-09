@@ -36,12 +36,12 @@ public static class FinisherCutscene
         if (list == null || list.Length == 0) return null;
         if (attacker.CurrentTile == null || victim.CurrentTile == null) return null;
         int dist = Mathf.Abs(attacker.CurrentTile.X - victim.CurrentTile.X) + Mathf.Abs(attacker.CurrentTile.Y - victim.CurrentTile.Y);
-        if (dist != 1) return null;
+        if (dist < 1) return null;
         if (Mathf.Abs(attacker.transform.position.y - victim.transform.position.y) > 0.35f) return null;   // a step / cliff between them
         Animator aa = attacker.GetComponentInChildren<Animator>(), va = victim.GetComponentInChildren<Animator>();
         if (aa == null || va == null || !aa.isHuman || !va.isHuman) return null;
         var ok = new List<FinisherData>();
-        foreach (var f in list) if (f != null && f.attackerClip != null) ok.Add(f);   // no victim clip: it dies its own death
+        foreach (var f in list) if (f != null && f.attackerClip != null && dist <= Mathf.Max(1, f.maxTiles)) ok.Add(f);   // no victim clip: it dies its own death
         return ok.Count == 0 ? null : ok[UnityEngine.Random.Range(0, ok.Count)];
     }
 
@@ -123,7 +123,10 @@ public static class FinisherCutscene
         Quaternion faceA = Quaternion.LookRotation(fwd), faceV = Quaternion.LookRotation(tele ? fwd : -fwd);
         Quaternion victimRot0 = victim.transform.rotation;
         float stepDist = Vector3.Distance(new Vector3(P.x, 0f, P.z), new Vector3(S.x, 0f, S.z));
-        float stepSecs = f.stepClip != null ? stepDist / Mathf.Max(0.1f, f.stepSpeed) : 0.45f;
+        // standing farther than the distance (an archer): it walks in to its start instead of stepping back
+        bool walkIn = !tele && f.walkInClip != null && Vector3.Dot(S - P, fwd) > 0.05f;
+        AnimationClip stepClip = walkIn ? f.walkInClip : f.stepClip;
+        float stepSecs = stepClip != null ? stepDist / Mathf.Max(0.1f, walkIn ? f.walkInSpeed : f.stepSpeed) : 0.45f;
         // the teleport waits for the camera to settle on the shot: the clip starts then, the attacker vanishes in it
         float clipVanish = f.teleportClip != null ? f.teleportVanishTime : 0.15f;
         float teleStart = f.arcSeconds + f.teleportDelay;
@@ -160,7 +163,7 @@ public static class FinisherCutscene
 
         // ---- the actors
         FinishingBlow.ReleaseKneel(victim);
-        var A = new Actor(attacker, tele ? f.teleportClip : f.stepClip, f.attackerClip);
+        var A = new Actor(attacker, tele ? f.teleportClip : stepClip, f.attackerClip);
         bool vanished = false, appeared = false, teleStarted = false;
         var Vi = f.victimClip != null ? new Actor(victim, null, f.victimClip) : null;   // null: its own animator (idle, then its death)
 
@@ -218,7 +221,7 @@ public static class FinisherCutscene
                 attacker.transform.rotation = Quaternion.Slerp(rotA0, faceA, turn);
                 victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, turn);
                 float w = Mathf.Clamp01((e - 0.05f) / stepSecs);
-                attacker.transform.position = Vector3.Lerp(P, S, f.stepClip != null ? w : Mathf.SmoothStep(0f, 1f, w));
+                attacker.transform.position = Vector3.Lerp(P, S, stepClip != null ? w : Mathf.SmoothStep(0f, 1f, w));
                 A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.25f));
                 A.Blend(Mathf.SmoothStep(0f, 1f, (e - stepSecs) / 0.3f));          // the walk back settles into the stance
                 Vi?.Weight(Mathf.SmoothStep(0f, 1f, e / 0.55f));                       // up off its knees
