@@ -17,8 +17,13 @@ public class FinisherStabArrow : MonoBehaviour
     float _born;
     Vector3 _scale;
     bool _stuck;
+    bool _flying;
+    Vector3 _relHead;           // where the head was when the string let go
 
     public bool Stuck => _stuck;
+    public bool Flying => _flying;
+    /// <summary>On the string (a bow shot): tail at the right fist, pointing at the bow hand.</summary>
+    public bool Nocked { get; set; }
 
     public static FinisherStabArrow Spawn(Animator attacker, Transform aim, float grip, float maxPitch, Vector3 forward)
     {
@@ -69,6 +74,14 @@ public class FinisherStabArrow : MonoBehaviour
         return m != null ? Vector3.Lerp(h.position, m.position, 0.6f) : h.position;
     }
 
+    Vector3 BowGrip()
+    {
+        Transform h = _hand.GetBoneTransform(HumanBodyBones.LeftHand);
+        Transform m = _hand.GetBoneTransform(HumanBodyBones.LeftMiddleProximal);
+        if (h == null) return Fist() + _fwd;
+        return m != null ? Vector3.Lerp(h.position, m.position, 0.5f) : h.position;
+    }
+
     /// <summary>No steeper than Max Pitch below the horizon (a punch, not a hammer blow).</summary>
     Vector3 Flatten(Vector3 dir)
     {
@@ -100,11 +113,37 @@ public class FinisherStabArrow : MonoBehaviour
 
     void LateUpdate()
     {
-        if (_stuck || _hand == null || _aim == null) return;
+        if (_stuck || _flying || _hand == null || _aim == null) return;
         float g = Mathf.Clamp01((Time.time - _born) / 0.08f);       // pops out of the fist
         transform.localScale = _scale * Mathf.Max(0.01f, g);
         Vector3 fist = Fist();
-        Pose(fist, Aim(fist));
+        Vector3 dir = Aim(fist);
+        if (Nocked)
+        {
+            Vector3 d = BowGrip() - fist;
+            if (d.sqrMagnitude > 0.0001f) dir = d.normalized;
+        }
+        Pose(fist, dir);
+    }
+
+    /// <summary>The string lets go: from here on Fly() moves it.</summary>
+    public void Release()
+    {
+        if (_stuck || _flying) return;
+        transform.localScale = _scale;
+        _relHead = transform.position + transform.TransformDirection(_tipLocal).normalized * _ahead;
+        _flying = true;
+    }
+
+    /// <summary>In flight: u 0 = left the bow, 1 = at the target bone.</summary>
+    public void Fly(float u)
+    {
+        if (!_flying || _stuck || _aim == null) return;
+        Vector3 dir = _aim.position - _relHead;
+        if (dir.sqrMagnitude < 0.0001f) return;
+        dir.Normalize();
+        Vector3 head = Vector3.Lerp(_relHead, _aim.position, Mathf.Clamp01(u));
+        transform.SetPositionAndRotation(head - dir * _ahead, Quaternion.FromToRotation(_tipLocal, dir));
     }
 
     /// <summary>The blow: the head goes into the body ('depth' past the bone) along the line from the fist,
@@ -115,6 +154,7 @@ public class FinisherStabArrow : MonoBehaviour
         transform.localScale = _scale;
         Vector3 fist = _hand != null ? Fist() : transform.position;
         Vector3 dir = Aim(fist);
+        if (_flying && (_aim.position - _relHead).sqrMagnitude > 0.0001f) dir = (_aim.position - _relHead).normalized;
         Vector3 head = _aim.position + dir * depth;
         transform.SetPositionAndRotation(head - dir * _ahead, Quaternion.FromToRotation(_tipLocal, dir));
         transform.SetParent(_aim, true);

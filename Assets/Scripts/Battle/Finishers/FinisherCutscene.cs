@@ -146,6 +146,7 @@ public static class FinisherCutscene
         Vector3 side = Vector3.Cross(Vector3.up, fwd);
         if (Vector3.Dot(side, camPos0 - centre) < 0f) side = -side;
         if (f.sideOffset != 0f) side = -Vector3.Cross(Vector3.up, fwd) * Mathf.Sign(f.sideOffset);   // a move past the victim: seen from the attacker's side (the victim never hides it)
+        if (f.shotSide != 0) side = Vector3.Cross(Vector3.up, fwd) * Mathf.Sign(f.shotSide);              // the move reads only from one side
         MarkAround(look, S + Vector3.up * 1f, V + Vector3.up * 1f, centre + Vector3.up * 0.4f);  // big boxes the two stand inside are not walls
         Vector3[] targets = { S + Vector3.up * 1.0f, S + Vector3.up * 1.5f, V + Vector3.up * 0.9f, V + Vector3.up * 1.3f, look };
         Vector3 shot = PickShot(centre, look, side, fwd, f, targets);
@@ -285,6 +286,12 @@ public static class FinisherCutscene
             {
                 Transform aim = vAnim.GetBoneTransform(f.stabArrowBone) ?? vAnim.GetBoneTransform(HumanBodyBones.Spine);
                 arrow = FinisherStabArrow.Spawn(A.anim, aim, f.stabArrowGrip, f.stabArrowMaxPitch, fwd);
+                if (arrow != null) arrow.Nocked = f.stabArrowNocked;
+            }
+            if (arrow != null && f.stabArrowNocked && !killed && t >= f.stabArrowReleaseTime)
+            {
+                arrow.Release();                                                  // off the string
+                arrow.Fly((t - f.stabArrowReleaseTime) / Mathf.Max(0.01f, f.killTime - f.stabArrowReleaseTime));
             }
             if (!killSounded && t >= f.killTime - f.killSoundLead)
             {

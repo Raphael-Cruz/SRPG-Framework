@@ -131,6 +131,10 @@ public class FinisherData : ScriptableObject
     public float stabArrowDepth = 0.04f;
     [Tooltip("The arrow is never steeper than this many degrees below the horizon (a jab, not a hammer blow).")]
     [Range(0f, 90f)] public float stabArrowMaxPitch = 90f;
+    [Tooltip("Shot instead of a stab: the arrow lies on the string (tail at the right fist, pointing at the bow hand) and at " +
+             "Stab Arrow Release Time it flies off, reaching the victim at Kill Time.")]
+    public bool stabArrowNocked = false;
+    public float stabArrowReleaseTime = 2f;
 
     [Header("Blood (empty prefab = no blood)")]
     public GameObject bloodPrefab;
@@ -170,6 +174,8 @@ public class FinisherData : ScriptableObject
     public float shotHeight = 1.15f;
     public float lookHeight = 0.95f;
     public float shotFov = 38f;
+    [Tooltip("Which side the camera films from: 0 = the side the battle camera is on, 1 = the attacker's right, -1 = its left.")]
+    [Range(-1, 1)] public int shotSide = 0;
     [Tooltip("How far the shot pushes in at the killing blow (m).")]
     public float killPushIn = 0.55f;
     [Tooltip("Screen flash at the killing blow (alpha = strength).")]
