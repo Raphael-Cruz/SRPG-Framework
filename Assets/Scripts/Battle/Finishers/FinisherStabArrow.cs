@@ -126,6 +126,14 @@ public class FinisherStabArrow : MonoBehaviour
         Pose(fist, dir);
     }
 
+    /// <summary>The middle of the bow at the target's height (within 'tolerance' m): the arrow would leave the bow
+    /// on the line to the target.</summary>
+    public bool BowOnTargetLine(float tolerance)
+    {
+        if (_hand == null || _aim == null) return false;
+        return Mathf.Abs(BowGrip().y - _aim.position.y) <= tolerance;
+    }
+
     /// <summary>The string lets go: from here on Fly() moves it.</summary>
     public void Release()
     {

@@ -248,6 +248,7 @@ public static class FinisherCutscene
         bool idled = false; Vector3 idleShift = Vector3.zero; float idleAt = -1f;   // the end of the clip eases into the idle
         Animator vAnim = victim.GetComponentInChildren<Animator>();
         FinisherStabArrow arrow = null;
+        float killAt = f.killTime, releasedAt = 0f;                                  // a bow shot moves the kill with its release
         float length = f.attackerClip.length;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
@@ -288,18 +289,23 @@ public static class FinisherCutscene
                 arrow = FinisherStabArrow.Spawn(A.anim, aim, f.stabArrowGrip, f.stabArrowMaxPitch, fwd);
                 if (arrow != null) arrow.Nocked = f.stabArrowNocked;
             }
-            if (arrow != null && f.stabArrowNocked && !killed && t >= f.stabArrowReleaseTime)
+            if (arrow != null && f.stabArrowNocked && !killed && !arrow.Flying &&
+                (t >= f.stabArrowReleaseTime ||
+                 (t >= f.stabArrowReleaseTime - f.stabArrowReleaseWindow && arrow.BowOnTargetLine(f.stabArrowLineTolerance))))
             {
-                if (!arrow.Flying) Play2D(f.stabArrowReleaseSound, f.volume);
-                arrow.Release();                                                  // off the string
-                arrow.Fly((t - f.stabArrowReleaseTime) / Mathf.Max(0.01f, f.killTime - f.stabArrowReleaseTime));
+                Play2D(f.stabArrowReleaseSound, f.volume);
+                arrow.Release();                                                  // off the string, from the middle of the bow
+                releasedAt = t;
+                killAt = t + Mathf.Max(0.01f, f.killTime - f.stabArrowReleaseTime);   // the flight takes the same time
             }
-            if (!killSounded && t >= f.killTime - f.killSoundLead)
+            if (arrow != null && arrow.Flying && !killed)
+                arrow.Fly((t - releasedAt) / Mathf.Max(0.01f, killAt - releasedAt));
+            if (!killSounded && t >= killAt - f.killSoundLead)
             {
                 killSounded = true;
                 Play2D(f.killSound, f.volume);
             }
-            if (!killed && t >= f.killTime)
+            if (!killed && t >= killAt)
             {
                 killed = true;
                 // a victim with no clip of its own: it reels (its Impact) and dies its death a moment later
@@ -352,7 +358,7 @@ public static class FinisherCutscene
             {
                 float kc = contact ? Mathf.Clamp01((t - f.contactTime) / 0.25f) : 0f;
                 kc = 1f - (1f - kc) * (1f - kc);
-                float kb = killed ? Mathf.Clamp01((t - f.killTime) / 0.35f) : 0f;
+                float kb = killed ? Mathf.Clamp01((t - killAt) / 0.35f) : 0f;
                 kb = 1f - (1f - kb) * (1f - kb);
                 Vector3 vp = V + fwd * (f.contactKnockback * kc + f.victimKnockback * kb); vp.y = victim.transform.position.y;
                 victim.transform.position = vp;

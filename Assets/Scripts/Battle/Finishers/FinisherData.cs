@@ -135,6 +135,11 @@ public class FinisherData : ScriptableObject
              "Stab Arrow Release Time it flies off, reaching the victim at Kill Time.")]
     public bool stabArrowNocked = false;
     public float stabArrowReleaseTime = 2f;
+    [Tooltip("Up to this many seconds before Release Time the string lets go as soon as the middle of the bow is at the " +
+             "target's height (the arrow leaves the bow on the line to the target). Release Time is the latest moment.")]
+    public float stabArrowReleaseWindow = 0f;
+    [Tooltip("How close (m) the middle of the bow must be to the target's height.")]
+    public float stabArrowLineTolerance = 0.04f;
     [Tooltip("Played when the string lets go (empty = none).")]
     public AudioClip stabArrowReleaseSound;
 
