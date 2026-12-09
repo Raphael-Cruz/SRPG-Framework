@@ -290,6 +290,7 @@ public static class FinisherCutscene
             }
             if (arrow != null && f.stabArrowNocked && !killed && t >= f.stabArrowReleaseTime)
             {
+                if (!arrow.Flying) Play2D(f.stabArrowReleaseSound, f.volume);
                 arrow.Release();                                                  // off the string
                 arrow.Fly((t - f.stabArrowReleaseTime) / Mathf.Max(0.01f, f.killTime - f.stabArrowReleaseTime));
             }

@@ -135,6 +135,8 @@ public class FinisherData : ScriptableObject
              "Stab Arrow Release Time it flies off, reaching the victim at Kill Time.")]
     public bool stabArrowNocked = false;
     public float stabArrowReleaseTime = 2f;
+    [Tooltip("Played when the string lets go (empty = none).")]
+    public AudioClip stabArrowReleaseSound;
 
     [Header("Blood (empty prefab = no blood)")]
     public GameObject bloodPrefab;
