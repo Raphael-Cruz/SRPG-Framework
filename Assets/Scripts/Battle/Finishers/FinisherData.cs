@@ -33,6 +33,13 @@ public class FinisherData : ScriptableObject
     public AnimationClip stepClip;
     [Tooltip("Metres the step clip covers per second (its root speed).")]
     public float stepSpeed = 1.07f;
+    [Tooltip("Optional: an in-place jump played ONCE instead of the walk back; the attacker moves back to its start only " +
+             "while it is in the air (Takeoff → Land, seconds into the clip).")]
+    public AnimationClip stepJumpClip;
+    public float stepJumpTakeoff = 0.48f;
+    public float stepJumpLand = 1.12f;
+    [Tooltip("Seconds into the jump clip where it eases into the move's stance.")]
+    public float stepJumpEnd = 1.6f;
 
     [Tooltip("The attacker eases from the end of its clip into this idle (e.g. its battle idle) and holds it until it goes home. Empty = it holds the clip's last pose.")]
     public AnimationClip endIdleClip;

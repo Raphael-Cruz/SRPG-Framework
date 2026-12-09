@@ -129,8 +129,10 @@ public static class FinisherCutscene
         float stepDist = Vector3.Distance(new Vector3(P.x, 0f, P.z), new Vector3(S.x, 0f, S.z));
         // standing farther than the distance (an archer): it walks in to its start instead of stepping back
         bool walkIn = !tele && f.walkInClip != null && Vector3.Dot(S - P, fwd) > 0.05f;
-        AnimationClip stepClip = walkIn ? f.walkInClip : f.stepClip;
+        bool jumpBack = !tele && !walkIn && f.stepJumpClip != null && stepDist > 0.05f;   // it jumps back instead of walking
+        AnimationClip stepClip = walkIn ? f.walkInClip : jumpBack ? f.stepJumpClip : f.stepClip;
         float stepSecs = stepClip != null ? stepDist / Mathf.Max(0.1f, walkIn ? f.walkInSpeed : f.stepSpeed) : 0.45f;
+        if (jumpBack) stepSecs = f.stepJumpEnd;
         // the teleport waits for the camera to settle on the shot: the clip starts then, the attacker vanishes in it
         float clipVanish = f.teleportClip != null ? f.teleportVanishTime : 0.15f;
         float teleStart = f.arcSeconds + f.teleportDelay;
@@ -226,6 +228,7 @@ public static class FinisherCutscene
                 attacker.transform.rotation = Quaternion.Slerp(rotA0, faceA, turn);
                 victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, turn);
                 float w = Mathf.Clamp01((e - 0.05f) / stepSecs);
+                if (jumpBack) w = Mathf.Clamp01((e - f.stepJumpTakeoff) / Mathf.Max(0.05f, f.stepJumpLand - f.stepJumpTakeoff));   // only in the air
                 attacker.transform.position = Vector3.Lerp(P, S, stepClip != null ? w : Mathf.SmoothStep(0f, 1f, w));
                 A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.25f));
                 A.Blend(Mathf.SmoothStep(0f, 1f, (e - stepSecs) / 0.3f));          // the walk back settles into the stance
