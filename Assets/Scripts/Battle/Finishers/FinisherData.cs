@@ -34,6 +34,11 @@ public class FinisherData : ScriptableObject
     [Tooltip("Metres the step clip covers per second (its root speed).")]
     public float stepSpeed = 1.07f;
 
+    [Tooltip("The attacker eases from the end of its clip into this idle (e.g. its battle idle) and holds it until it goes home. Empty = it holds the clip's last pose.")]
+    public AnimationClip endIdleClip;
+    [Tooltip("Seconds of the blend into the idle; it starts this long before the clip ends.")]
+    public float endIdleBlend = 0.4f;
+
     [Header("Approach")]
     [Tooltip("Farthest the attacker may stand from the victim (tiles) for this finisher: 1 = next to it (melee); an archer can execute from its bow range.")]
     [Min(1)] public int maxTiles = 1;
