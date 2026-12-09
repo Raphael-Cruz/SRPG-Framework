@@ -203,6 +203,10 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
         flyingArrow = null;     // the flight owns it now
     }
 
+    /// <summary>Finishers (FinisherStabArrow): the arrow model template and the axis out of its tip, in its own space.</summary>
+    public GameObject ArrowTemplate => arrowObject;
+    public Vector3 ArrowTipAxis(Transform arrowRoot) => GetTipAxisLocal(arrowRoot);
+
     // Tip direction in the arrow's own space (before it is rotated for the flight).
     private Vector3 GetTipAxisLocal(Transform arrowRoot)
     {

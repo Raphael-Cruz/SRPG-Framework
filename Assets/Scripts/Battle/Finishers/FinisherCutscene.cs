@@ -234,9 +234,11 @@ public static class FinisherCutscene
         // ---- 3. the move
         A.StartMain(); Vi?.StartMain();
         Vector3 hipsStart = Hips(A.anim);
-        bool contact = false, killed = false, down = false, killSounded = false, trailed = false;
+        bool contact = false, contactSounded = false, killed = false, down = false, killSounded = false, trailed = false;
         float strikeAt = float.MaxValue;
         bool[] kneeled = { false };
+        Animator vAnim = victim.GetComponentInChildren<Animator>();
+        FinisherStabArrow arrow = null;
         float length = f.attackerClip.length;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
@@ -246,10 +248,23 @@ public static class FinisherCutscene
             clock += Time.deltaTime;                                               // game time: follows the slow motion
             float t = A.MainTime;
             HideNewUI(hiddenCanvases);
+            if (!contactSounded && f.contactTime >= 0f && t >= f.contactTime - f.contactSoundLead)
+            {
+                contactSounded = true;
+                Play2D(f.contactSound, f.volume);
+            }
             if (!contact && f.contactTime >= 0f && t >= f.contactTime)
             {
                 contact = true;
-                Play2D(f.contactSound, f.volume);
+                if (!contactSounded) { contactSounded = true; Play2D(f.contactSound, f.volume); }
+                if (Vi == null && visV != null && f.contactKnockback > 0f) visV.TriggerHit();   // it reels from the first blow
+                if (f.contactEffect != null)
+                {
+                    Vector3 to = attacker.transform.position - victim.transform.position; to.y = 0f;
+                    SkillPresentation.PlayVfx(f.contactEffect, victim.transform.position + Vector3.up * f.contactEffectHeight,
+                        to.sqrMagnitude > 0.001f ? Quaternion.LookRotation(to) : Quaternion.identity, f.contactEffectScale);
+                }
+                cinema.Exposure(cam, f.contactExposure, f.killExposureSeconds);
                 shake = 0.22f; shakeAmp = 0.06f;
                 yield return HitStop(f.contactHitStop);
             }
@@ -257,6 +272,11 @@ public static class FinisherCutscene
             {
                 trailed = true;
                 Trail(f, A.anim, fwd);
+            }
+            if (arrow == null && f.stabArrow && !killed && t >= f.stabArrowTime && vAnim != null)
+            {
+                Transform aim = vAnim.GetBoneTransform(f.stabArrowBone) ?? vAnim.GetBoneTransform(HumanBodyBones.Spine);
+                arrow = FinisherStabArrow.Spawn(A.anim, aim, f.stabArrowGrip, f.stabArrowMaxPitch);
             }
             if (!killSounded && t >= f.killTime - f.killSoundLead)
             {
@@ -269,6 +289,7 @@ public static class FinisherCutscene
                 // a victim with no clip of its own: it reels (its Impact) and dies its death a moment later
                 if (Vi == null && f.victimImpactSeconds > 0f && visV != null) { visV.TriggerHit(); strikeAt = t + f.victimImpactSeconds; }
                 else { struck = true; strike?.Invoke(); }
+                if (arrow != null) arrow.Stick(f.stabArrowDepth);                   // in, and it stays there
                 SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam);
                 HitEffect(f, victim, attacker);
                 cinema.Flash(f.killFlash);
@@ -297,11 +318,18 @@ public static class FinisherCutscene
                 shake = 0.2f; shakeAmp = 0.03f;
             }
 
-            if (killed && f.victimKnockback > 0f)
+            if (f.airDrop > 0f && f.airTo > f.airFrom)
             {
-                float kb = Mathf.Clamp01((t - f.killTime) / 0.35f);
+                float u = Mathf.Clamp01((t - f.airFrom) / (f.airTo - f.airFrom));
+                attacker.transform.position = S + Vector3.down * (f.airDrop * Mathf.Sin(u * Mathf.PI));
+            }
+            if ((contact && f.contactKnockback > 0f) || (killed && f.victimKnockback > 0f))
+            {
+                float kc = contact ? Mathf.Clamp01((t - f.contactTime) / 0.25f) : 0f;
+                kc = 1f - (1f - kc) * (1f - kc);
+                float kb = killed ? Mathf.Clamp01((t - f.killTime) / 0.35f) : 0f;
                 kb = 1f - (1f - kb) * (1f - kb);
-                Vector3 vp = V + fwd * (f.victimKnockback * kb); vp.y = victim.transform.position.y;
+                Vector3 vp = V + fwd * (f.contactKnockback * kc + f.victimKnockback * kb); vp.y = victim.transform.position.y;
                 victim.transform.position = vp;
             }
 
@@ -334,6 +362,7 @@ public static class FinisherCutscene
             yield return null;
         }
         Time.timeScale = timeScale0;
+        if (arrow != null && !arrow.Stuck) UnityEngine.Object.Destroy(arrow.gameObject);   // never left floating in a fist
         if (!struck) strike?.Invoke();                                             // never leave the victim alive by mistake
 
         // ---- 4. back: the attacker blends out of the clip (its body stays put), walks home; the camera flies back

@@ -62,9 +62,22 @@ public class FinisherData : ScriptableObject
     [Tooltip("The killing blow pushes the victim back this far (m) along the attacker's line (its own death then plays from there).")]
     public float victimKnockback = 0f;
 
+    [Tooltip("A jump too high for the victims: the attacker is lowered by this much (m) at the top of its jump, easing in " +
+             "and out between Air From and Air To (seconds into its clip; the feet are off the ground then).")]
+    public float airDrop = 0f;
+    public float airFrom = 0.6f, airTo = 1.5f;
+
     [Header("Moments (seconds into the clips)")]
     [Tooltip("The first blow lands (the kick): impact sound, shake, hit-stop. Negative = a single blow (no first blow).")]
     public float contactTime = 1.33f;
+    [Tooltip("The first blow (Contact Time) pushes the victim back this far (m); a victim with no clip of its own also reels (its Impact).")]
+    public float contactKnockback = 0f;
+    [Tooltip("Hit effect on the first blow (empty = none), this high above the victim's feet.")]
+    public GameObject contactEffect;
+    public float contactEffectHeight = 1.5f;
+    [Range(0.1f, 3f)] public float contactEffectScale = 1f;
+    [Tooltip("Camera exposure flash on the first blow (stops, 0 = none).")]
+    [Range(0f, 4f)] public float contactExposure = 0f;
     [Tooltip("The killing blow (the dagger across the throat): the damage, the blood, the slow motion.")]
     public float killTime = 2.78f;
     [Tooltip("The body hits the ground.")]
@@ -96,6 +109,19 @@ public class FinisherData : ScriptableObject
            + "The CFXR 360 trails draw a whole circle: a shorter swing cuts it here.")]
     public float trailCut = 0f;
 
+    [Header("Stab arrow (an archer's finisher)")]
+    [Tooltip("An arrow from the attacker's quiver (its ArrowAnimationAttackEvent template) shows in its right fist at Stab Arrow Time, " +
+             "pointed at the victim; at the kill it is driven into the victim (Stab Arrow Bone) and left there.")]
+    public bool stabArrow = false;
+    public float stabArrowTime = 0.9f;
+    [Tooltip("Where the fist holds the shaft: 0 = at the tail, 1 = at the head.")]
+    [Range(0f, 1f)] public float stabArrowGrip = 0.35f;
+    public HumanBodyBones stabArrowBone = HumanBodyBones.Chest;
+    [Tooltip("Metres the head goes in past the bone (negative = it stops short of it).")]
+    public float stabArrowDepth = 0.04f;
+    [Tooltip("The arrow is never steeper than this many degrees below the horizon (a jab, not a hammer blow).")]
+    [Range(0f, 90f)] public float stabArrowMaxPitch = 90f;
+
     [Header("Blood (empty prefab = no blood)")]
     public GameObject bloodPrefab;
     [Tooltip("Where the blood comes out of the victim.")]
@@ -114,6 +140,8 @@ public class FinisherData : ScriptableObject
     [Header("Sound")]
     public AudioClip whooshSound;
     public AudioClip contactSound;
+    [Tooltip("Seconds BEFORE the first blow that its sound starts (the silence at the head of the sound).")]
+    [Range(0f, 1f)] public float contactSoundLead = 0f;
     public AudioClip killSound;
     [Tooltip("Seconds BEFORE the kill moment that the kill sound plays (to match the wind-up of the blow).")]
     [Range(0f, 1f)] public float killSoundLead = 0f;
