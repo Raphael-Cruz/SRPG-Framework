@@ -284,7 +284,7 @@ public static class FinisherCutscene
             if (arrow == null && f.stabArrow && !killed && t >= f.stabArrowTime && vAnim != null)
             {
                 Transform aim = vAnim.GetBoneTransform(f.stabArrowBone) ?? vAnim.GetBoneTransform(HumanBodyBones.Spine);
-                arrow = FinisherStabArrow.Spawn(A.anim, aim, f.stabArrowGrip, f.stabArrowMaxPitch);
+                arrow = FinisherStabArrow.Spawn(A.anim, aim, f.stabArrowGrip, f.stabArrowMaxPitch, fwd);
             }
             if (!killSounded && t >= f.killTime - f.killSoundLead)
             {

@@ -13,13 +13,14 @@ public class FinisherStabArrow : MonoBehaviour
     Vector3 _tipLocal;          // axis out of the head, in the arrow's own space
     float _ahead, _behind;      // world metres from the pivot to the head / to the tail
     float _grip, _maxPitch = 90f;
+    Vector3 _fwd;               // the attacker's line: the head always goes in from the attacker's side
     float _born;
     Vector3 _scale;
     bool _stuck;
 
     public bool Stuck => _stuck;
 
-    public static FinisherStabArrow Spawn(Animator attacker, Transform aim, float grip, float maxPitch = 90f)
+    public static FinisherStabArrow Spawn(Animator attacker, Transform aim, float grip, float maxPitch, Vector3 forward)
     {
         if (attacker == null || aim == null) return null;
         var ev = attacker.GetComponentInParent<Unit>() != null
@@ -33,7 +34,7 @@ public class FinisherStabArrow : MonoBehaviour
         go.transform.localScale = template.transform.lossyScale;
         go.SetActive(true);
         var s = go.AddComponent<FinisherStabArrow>();
-        s._hand = attacker; s._aim = aim; s._grip = grip; s._maxPitch = maxPitch; s._born = Time.time; s._scale = go.transform.localScale;
+        s._hand = attacker; s._aim = aim; s._grip = grip; s._maxPitch = maxPitch; forward.y = 0f; s._fwd = forward.sqrMagnitude > 0.0001f ? forward.normalized : attacker.transform.forward; s._born = Time.time; s._scale = go.transform.localScale;
         s._tipLocal = ev.ArrowTipAxis(go.transform);
         s.Measure();
         go.transform.localScale = s._scale * 0.01f;
@@ -79,6 +80,18 @@ public class FinisherStabArrow : MonoBehaviour
         return (h.normalized * Mathf.Cos(r) + Vector3.down * Mathf.Sin(r)).normalized;
     }
 
+    /// <summary>From the fist to the target, but always pointing away from the attacker: a fist that has already
+    /// passed the target must not drive the arrow in from behind.</summary>
+    Vector3 Aim(Vector3 fist)
+    {
+        Vector3 d = _aim.position - fist;
+        Vector3 h = new Vector3(d.x, 0f, d.z);
+        float ahead = Vector3.Dot(h, _fwd);
+        if (ahead < 0.2f) h += _fwd * (0.2f - ahead);
+        d = h + Vector3.up * d.y;
+        return d.sqrMagnitude > 0.0001f ? Flatten(d.normalized) : _fwd;
+    }
+
     void Pose(Vector3 fist, Vector3 dir)
     {
         float along = -_behind + _grip * (_ahead + _behind);       // the grip point, measured from the pivot
@@ -91,9 +104,7 @@ public class FinisherStabArrow : MonoBehaviour
         float g = Mathf.Clamp01((Time.time - _born) / 0.08f);       // pops out of the fist
         transform.localScale = _scale * Mathf.Max(0.01f, g);
         Vector3 fist = Fist();
-        Vector3 dir = _aim.position - fist;
-        if (dir.sqrMagnitude < 0.0001f) return;
-        Pose(fist, Flatten(dir.normalized));
+        Pose(fist, Aim(fist));
     }
 
     /// <summary>The blow: the head goes into the body ('depth' past the bone) along the line from the fist,
@@ -103,8 +114,7 @@ public class FinisherStabArrow : MonoBehaviour
         if (_stuck || _aim == null) return;
         transform.localScale = _scale;
         Vector3 fist = _hand != null ? Fist() : transform.position;
-        Vector3 dir = _aim.position - fist;
-        dir = dir.sqrMagnitude > 0.0001f ? Flatten(dir.normalized) : transform.rotation * _tipLocal;
+        Vector3 dir = Aim(fist);
         Vector3 head = _aim.position + dir * depth;
         transform.SetPositionAndRotation(head - dir * _ahead, Quaternion.FromToRotation(_tipLocal, dir));
         transform.SetParent(_aim, true);
