@@ -50,21 +50,22 @@ public static class FinisherCutscene
     class Actor
     {
         public Unit unit; public Animator anim; public PlayableGraph graph; public AnimationPlayableOutput output;
-        public AnimationMixerPlayable mixer; public AnimationClipPlayable step, main, idle; bool rootMotion;
+        public AnimationMixerPlayable mixer; public AnimationClipPlayable step, main, idle, ret; bool rootMotion;
 
-        public Actor(Unit u, AnimationClip stepClip, AnimationClip mainClip, AnimationClip idleClip = null)
+        public Actor(Unit u, AnimationClip stepClip, AnimationClip mainClip, AnimationClip idleClip = null, AnimationClip returnClip = null)
         {
             unit = u; anim = u.GetComponentInChildren<Animator>();
             rootMotion = anim.applyRootMotion; anim.applyRootMotion = false;
             graph = PlayableGraph.Create("Finisher_" + u.name);
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             output = AnimationPlayableOutput.Create(graph, "Finisher", anim);
-            mixer = AnimationMixerPlayable.Create(graph, 3);
+            mixer = AnimationMixerPlayable.Create(graph, 4);
             if (stepClip != null) { step = AnimationClipPlayable.Create(graph, stepClip); graph.Connect(step, 0, mixer, 0); }
             main = AnimationClipPlayable.Create(graph, mainClip);
             main.SetApplyFootIK(true);
             graph.Connect(main, 0, mixer, 1);
             if (idleClip != null) { idle = AnimationClipPlayable.Create(graph, idleClip); graph.Connect(idle, 0, mixer, 2); mixer.SetInputWeight(2, 0f); }
+            if (returnClip != null) { ret = AnimationClipPlayable.Create(graph, returnClip); graph.Connect(ret, 0, mixer, 3); mixer.SetInputWeight(3, 0f); }
             mixer.SetInputWeight(0, stepClip != null ? 1f : 0f);
             mixer.SetInputWeight(1, stepClip != null ? 0f : 1f);
             main.Pause(); main.SetTime(0);
@@ -75,6 +76,18 @@ public static class FinisherCutscene
 
         public void StartMain() { main.SetTime(0); main.Play(); }
         public void RestartStep() { if (step.IsValid()) { step.SetTime(0); step.Play(); } }
+        /// <summary>The way home (a jump back): held at clip time t, weight w over whatever was playing.</summary>
+        public void ReturnAt(float t, float w)
+        {
+            if (!graph.IsValid() || !ret.IsValid()) return;
+            if (!retStarted) { retStarted = true; w1 = mixer.GetInputWeight(1); w2 = idle.IsValid() ? mixer.GetInputWeight(2) : 0f; ret.Pause(); }
+            ret.SetTime(Mathf.Max(0f, t));
+            mixer.SetInputWeight(0, 0f); mixer.SetInputWeight(1, w1 * (1f - w));
+            if (idle.IsValid()) mixer.SetInputWeight(2, w2 * (1f - w));
+            mixer.SetInputWeight(3, w);
+        }
+        public bool HasReturn => ret.IsValid();
+        bool retStarted; float w1, w2;
         public float MainTime => (float)main.GetTime();
         public void Weight(float w) { if (graph.IsValid()) output.SetWeight(w); }
         public void Blend(float toMain) { if (!graph.IsValid()) return; mixer.SetInputWeight(0, 1f - toMain); mixer.SetInputWeight(1, toMain); }
@@ -129,10 +142,8 @@ public static class FinisherCutscene
         float stepDist = Vector3.Distance(new Vector3(P.x, 0f, P.z), new Vector3(S.x, 0f, S.z));
         // standing farther than the distance (an archer): it walks in to its start instead of stepping back
         bool walkIn = !tele && f.walkInClip != null && Vector3.Dot(S - P, fwd) > 0.05f;
-        bool jumpBack = !tele && !walkIn && f.stepJumpClip != null && stepDist > 0.05f;   // it jumps back instead of walking
-        AnimationClip stepClip = walkIn ? f.walkInClip : jumpBack ? f.stepJumpClip : f.stepClip;
+        AnimationClip stepClip = walkIn ? f.walkInClip : f.stepClip;
         float stepSecs = stepClip != null ? stepDist / Mathf.Max(0.1f, walkIn ? f.walkInSpeed : f.stepSpeed) : 0.45f;
-        if (jumpBack) stepSecs = f.stepJumpEnd;
         // the teleport waits for the camera to settle on the shot: the clip starts then, the attacker vanishes in it
         float clipVanish = f.teleportClip != null ? f.teleportVanishTime : 0.15f;
         float teleStart = f.arcSeconds + f.teleportDelay;
@@ -170,7 +181,7 @@ public static class FinisherCutscene
 
         // ---- the actors
         FinishingBlow.ReleaseKneel(victim);
-        var A = new Actor(attacker, tele ? f.teleportClip : stepClip, f.attackerClip, f.endIdleClip);
+        var A = new Actor(attacker, tele ? f.teleportClip : stepClip, f.attackerClip, f.endIdleClip, tele ? null : f.returnJumpClip);
         bool vanished = false, appeared = false, teleStarted = false;
         var Vi = f.victimClip != null ? new Actor(victim, null, f.victimClip) : null;   // null: its own animator (idle, then its death)
 
@@ -228,7 +239,6 @@ public static class FinisherCutscene
                 attacker.transform.rotation = Quaternion.Slerp(rotA0, faceA, turn);
                 victim.transform.rotation = Quaternion.Slerp(rotV0, faceV, turn);
                 float w = Mathf.Clamp01((e - 0.05f) / stepSecs);
-                if (jumpBack) w = Mathf.Clamp01((e - f.stepJumpTakeoff) / Mathf.Max(0.05f, f.stepJumpLand - f.stepJumpTakeoff));   // only in the air
                 attacker.transform.position = Vector3.Lerp(P, S, stepClip != null ? w : Mathf.SmoothStep(0f, 1f, w));
                 A.Weight(Mathf.SmoothStep(0f, 1f, e / 0.25f));
                 A.Blend(Mathf.SmoothStep(0f, 1f, (e - stepSecs) / 0.3f));          // the walk back settles into the stance
@@ -407,7 +417,16 @@ public static class FinisherCutscene
         Vector3 r1 = shotNow + side * 1.8f + Vector3.up * 1.6f, r2 = camPos0 + Vector3.up * 1.8f + side * 1.0f;
         ClearPath(shotNow, ref r1, ref r2, camPos0, look);
         Vi?.Keep();
+        bool jumpHome = !tele && A.HasReturn;                                      // a jump back home instead of gliding
         float back = Mathf.Max(f.returnSeconds, 0.9f);
+        // a long way home: more time in the air (never faster than 5 m/s across the ground), the clip's flight stretched to it
+        float clipAir = Mathf.Max(0.05f, f.returnJumpLand - f.returnJumpTakeoff), air = clipAir;
+        if (jumpHome)
+        {
+            Vector3 from = S + e2; from.y = P.y;
+            air = Mathf.Max(clipAir, Vector3.Distance(from, P) / 5f);
+            back = Mathf.Max(back, f.returnJumpEnd + (air - clipAir) + 0.45f);
+        }
         float tBlend = 0.25f, tVanish = tBlend + clipVanish, tAppear = tVanish + f.teleportGap;
         if (tele) { back = Mathf.Max(back, tAppear + 0.35f); A.RestartStep(); }
         vanished = appeared = false;
@@ -447,6 +466,19 @@ public static class FinisherCutscene
                     A.Weight(0f);                                                   // back in its own idle (no flash on the way home)
                     Show(attacker, true);
                 }
+            }
+            else if (jumpHome)
+            {
+                // into the jump (the body stays where the move left it), across the ground only while in the air, then its own idle
+                float into = Mathf.SmoothStep(0f, 1f, e / 0.2f);
+                float u = Mathf.Clamp01((e - f.returnJumpTakeoff) / air);              // 0 = takeoff, 1 = landing
+                float ct = e <= f.returnJumpTakeoff ? e : e < f.returnJumpTakeoff + air ? f.returnJumpTakeoff + u * clipAir : e - (air - clipAir);
+                A.ReturnAt(ct, into);
+                Vector3 body = idled ? S + e2 : S + e2 * (1f - into);
+                attacker.transform.position = Vector3.Lerp(body, P, u);
+                float settle = Mathf.SmoothStep(0f, 1f, (ct - f.returnJumpEnd) / 0.4f);
+                A.Weight(1f - settle);
+                attacker.transform.rotation = Quaternion.Slerp(faceA, attackerRot0, settle);
             }
             else
             {
