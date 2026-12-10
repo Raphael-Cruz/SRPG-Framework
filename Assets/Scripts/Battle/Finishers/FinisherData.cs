@@ -102,6 +102,10 @@ public class FinisherData : ScriptableObject
     public float contactTime = 1.33f;
     [Tooltip("The first blow (Contact Time) pushes the victim back this far (m); a victim with no clip of its own also reels (its Impact).")]
     public float contactKnockback = 0f;
+    [Tooltip("Optional (no Victim Clip): from the first blow on the victim plays this humanoid clip (e.g. a standing death), " +
+             "starting this many seconds into it, and keeps its last pose when it is over.")]
+    public AnimationClip contactVictimClip;
+    public float contactVictimFrom = 0f;
     [Tooltip("The first blow throws the victim up this high (m, the top of its arc; 0 = it stays on the ground) ...")]
     public float contactLift = 0f;
     [Tooltip("... reached this many clip seconds after the blow; then it falls back the same way (the killing blow catches it in the air).")]
@@ -134,6 +138,8 @@ public class FinisherData : ScriptableObject
            + "from the top: X 90 lays one flat sweeping clockwise seen from above (Y = where it starts, degrees from the "
            + "front); Y -90 stands it in the forward plane sweeping over the top to the front (Z = where it starts).")]
     public Vector3 trailRotation = new Vector3(-90f, 0f, 0f);
+    [Tooltip("Tilts the trail round the attacker's facing (degrees, + = its right side up): a flat sweep seen from the side is only a line.")]
+    public float trailTilt = 0f;
     [Tooltip("Height (m) above the attacker's feet.")]
     public float trailHeight = 1f;
     [Range(0.1f, 4f)] public float trailScale = 1.6f;

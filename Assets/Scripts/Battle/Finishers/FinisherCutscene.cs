@@ -82,7 +82,7 @@ public static class FinisherCutscene
             graph.Play();
         }
 
-        public void StartMain() { main.SetTime(0); main.Play(); }
+        public void StartMain(float at = 0f) { main.SetTime(at); main.Play(); }
         public bool HasClip2 => main2.IsValid();
         public bool OnClip2 => on2;
         /// <summary>The second clip takes over: it starts where it should be now; returns how far (horizontally) its
@@ -232,6 +232,7 @@ public static class FinisherCutscene
                           f.attackerClip2, f.clip2At, f.clip2From);
         bool vanished = false, appeared = false, teleStarted = false;
         var Vi = f.victimClip != null ? new Actor(victim, null, f.victimClip) : null;   // null: its own animator (idle, then its death)
+        Actor Vc = null; float vcAt = 0f;                                          // the victim's clip from the first blow on (contactVictimClip)
 
         // ---- 2. the flight + the step back + the victim gets up
         float pre = Mathf.Max(f.arcSeconds, stepSecs + 0.35f);
@@ -327,6 +328,7 @@ public static class FinisherCutscene
                 attacker.transform.position = S + comboShift * b;
             }
             float t = A.MainTime;
+            Vc?.Weight(Mathf.SmoothStep(0f, 1f, (clock - vcAt) / 0.08f));
             HideNewUI(hiddenCanvases);
             if (!contactSounded && f.contactTime >= 0f && t >= f.contactTime - f.contactSoundLead)
             {
@@ -337,7 +339,12 @@ public static class FinisherCutscene
             {
                 contact = true;
                 if (!contactSounded) { contactSounded = true; Play2D(f.contactSound, f.volume); }
-                if (Vi == null && visV != null && f.contactKnockback > 0f) visV.TriggerHit();   // it reels from the first blow
+                if (Vi == null && f.contactVictimClip != null)
+                {
+                    // from the first blow on the victim plays this clip (e.g. a standing death): it is done for already
+                    Vc = new Actor(victim, null, f.contactVictimClip); Vc.StartMain(f.contactVictimFrom); vcAt = clock;
+                }
+                else if (Vi == null && visV != null && f.contactKnockback > 0f) visV.TriggerHit();   // it reels from the first blow
                 if (f.contactEffect != null)
                 {
                     Vector3 to = attacker.transform.position - victim.transform.position; to.y = 0f;
@@ -507,7 +514,7 @@ public static class FinisherCutscene
         Quaternion shotRotNow = cam != null ? cam.transform.rotation : shotRot;
         Vector3 r1 = shotNow + side * 1.8f + Vector3.up * 1.6f, r2 = camPos0 + Vector3.up * 1.8f + side * 1.0f;
         ClearPath(shotNow, ref r1, ref r2, camPos0, look);
-        Vi?.Keep();
+        Vi?.Keep(); Vc?.Keep();
         bool jumpHome = !tele && A.HasReturn && f.returnJumpClip != null;                                      // a jump back home instead of gliding
         float back = Mathf.Max(f.returnSeconds, 0.9f);
         // a long way home: more time in the air (never faster than 5 m/s across the ground), the clip's flight stretched to it
@@ -1016,7 +1023,7 @@ public static class FinisherCutscene
         Transform hips = a.GetBoneTransform(HumanBodyBones.Hips);
         Vector3 feet = a.transform.position;
         Func<Vector3> at = () => { Vector3 h = hips != null ? hips.position : feet; return new Vector3(h.x, feet.y + f.trailHeight, h.z); };
-        var go = SkillPresentation.PlayVfx(f.trailEffect, at(), Quaternion.LookRotation(fwd) * Quaternion.Euler(f.trailRotation), f.trailScale);
+        var go = SkillPresentation.PlayVfx(f.trailEffect, at(), Quaternion.LookRotation(fwd) * Quaternion.AngleAxis(f.trailTilt, Vector3.forward) * Quaternion.Euler(f.trailRotation), f.trailScale);
         if (go == null) return;
         foreach (var ps in go.GetComponentsInChildren<ParticleSystem>()) { var m = ps.main; m.simulationSpeed *= f.trailSpeed; }
         if (CombatSystem.Instance != null) CombatSystem.Instance.StartCoroutine(Follow(go, at, f.trailCut));
