@@ -134,7 +134,24 @@ public static class FinisherCutscene
         }
         bool walkStarted;
         /// <summary>Seconds on the move's timeline (with a combo: Clip 2 At + time into clip 2 - Clip 2 From).</summary>
-        public float MainTime => on2 ? c2At + ((float)main2.GetTime() - c2From) : (float)main.GetTime();
+        public float MainTime => on2 ? c2At + ((float)main2.GetTime() - c2From) + looped : (float)main.GetTime();
+        float looped;
+        /// <summary>Clip 2 loops back to 'from' at its end (a walk on and on): returns how far to move the transform so
+        /// the body carries on from where it got to. The timeline (MainTime) keeps running.</summary>
+        public Vector3 LoopClip2(float from)
+        {
+            if (!on2) return Vector3.zero;
+            float len = main2.GetAnimationClip().length, now = (float)main2.GetTime();
+            if (now < len) return Vector3.zero;
+            Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+            graph.Evaluate(0f);
+            Vector3 h1 = hips != null ? hips.position : anim.transform.position;
+            main2.SetTime(from + (now - len)); looped += len - from;
+            graph.Evaluate(0f);
+            Vector3 h2 = hips != null ? hips.position : anim.transform.position;
+            Vector3 d = h1 - h2; d.y = 0f;
+            return d;
+        }
         public float RawMainTime => (float)main.GetTime();
         public void Weight(float w) { if (graph.IsValid()) output.SetWeight(w); }
         public void Blend(float toMain) { if (!graph.IsValid()) return; mixer.SetInputWeight(0, 1f - toMain); SetMain(toMain); }
@@ -224,6 +241,15 @@ public static class FinisherCutscene
         if (visA != null) visA.SetEffectsSuppressed(true);
         if (visV != null) visV.SetEffectsSuppressed(true);
         var ghosts = new Dictionary<Unit, UnitGhost>();
+        // a helper (another living party member) drops in later: it leaves its tile with the others in the shot
+        Unit helper = f.helperCameo && f.helperLandClip != null ? PickHelper(attacker, victim) : null;
+        Vector3 helperHome = Vector3.zero; Quaternion helperRot0 = Quaternion.identity;
+        if (helper != null)
+        {
+            helperHome = helper.transform.position; helperRot0 = helper.transform.rotation;
+            hiddenMarks.AddRange(HideMarkers(helper, null));
+            ghosts[helper] = UnitGhost.FadeOut(helper, 0.35f);
+        }
         Play2D(f.whooshSound, f.volume);
 
         // ---- the actors
@@ -314,11 +340,20 @@ public static class FinisherCutscene
         Animator vAnim = victim.GetComponentInChildren<Animator>();
         FinisherStabArrow arrow = null;
         float killAt = f.killTime, releasedAt = 0f;                                  // a bow shot moves the kill with its release
-        float length = f.attackerClip2 != null ? f.clip2At + f.attackerClip2.length - f.clip2From : f.attackerClip.length;
+        float aLen = f.attackerClip2 != null ? f.clip2At + f.attackerClip2.length - f.clip2From : f.attackerClip.length;
+        float length = aLen;
+        float helperRest = f.helperEndAfter + f.helperFadeDelay + f.helperFadeSeconds;
+        if (helper != null) { length = Mathf.Max(length, f.helperAttackAt + 4f + helperRest); killAt = float.MaxValue; }   // the kill comes with its hit
+        bool left = false;                                                         // the attacker has walked off
+        Vector3 loopShift = Vector3.zero;
+        Actor H = null; Vector3 helperRoot = Vector3.zero, hShift = Vector3.zero, hIdleFrom = Vector3.zero, hIdleShift = Vector3.zero;
+        bool hLanded = false, hAttacked = false, hIdle = false, hFading = false; float hAt = 0f, hIdleAt = 0f, hEndAt = float.MaxValue;
+        Vector3 hFrom = Vector3.zero; ArrowAnimationAttackEvent hBow = null; bool[] hFired = { false }; System.Action onFired = () => hFired[0] = true;
+        Vector3 vKillShift = Vector3.zero; float vKillAt = -1f, vKillB = 0f;       // the victim into its kill clip
         Vector3 comboShift = Vector3.zero; float comboAt = -1f;                    // the combo's second clip: the body carries on
         float liftAtKill = 0f, kbDist = f.victimKnockback, landDy = 0f;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
-        Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
+        Vector3 drift = fwd * f.shotDrift;                                               // the shot creeps along with the action
         float clock = 0f;
         while (clock < length + f.holdAfter)
         {
@@ -328,7 +363,8 @@ public static class FinisherCutscene
             {
                 float b = Mathf.SmoothStep(0f, 1f, (clock - comboAt) / Mathf.Max(0.01f, f.clip2Blend));
                 A.Mix2(b);
-                attacker.transform.position = S + comboShift * b;
+                if (f.clip2LoopFrom > 0f && !left) loopShift += A.LoopClip2(f.clip2LoopFrom);
+                attacker.transform.position = S + comboShift * b + loopShift;
             }
             float t = A.MainTime;
             Vc?.Weight(Mathf.SmoothStep(0f, 1f, (clock - vcAt) / 0.08f));
@@ -345,7 +381,7 @@ public static class FinisherCutscene
                 if (Vi == null && f.contactVictimClip != null)
                 {
                     // from the first blow on the victim plays this clip (e.g. a standing death): it is done for already
-                    Vc = new Actor(victim, null, f.contactVictimClip); Vc.StartMain(f.contactVictimFrom); Vc.Speed(f.contactVictimSpeed); vcAt = clock;
+                    Vc = new Actor(victim, null, f.contactVictimClip, null, null, f.killVictimClip, 9999f, f.killVictimFrom); Vc.StartMain(f.contactVictimFrom); Vc.Speed(f.contactVictimSpeed); vcAt = clock;
                 }
                 else if (Vi == null && visV != null && f.contactKnockback > 0f) visV.TriggerHit();   // it reels from the first blow
                 if (f.contactEffect != null)
@@ -356,7 +392,7 @@ public static class FinisherCutscene
                 }
                 cinema.Exposure(cam, f.contactExposure, f.killExposureSeconds);
                 if (f.contactBlood > 0f) SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam, f.contactBlood, f.bloodGroundSize * 0.6f);
-                shake = 0.22f; shakeAmp = 0.06f;
+                if (f.contactShake > 0f) { shake = 0.22f; shakeAmp = f.contactShake; }
                 yield return HitStop(f.contactHitStop);
             }
             if (!trailed && f.trailEffect != null && t >= f.trailTime)
@@ -397,6 +433,89 @@ public static class FinisherCutscene
                 shake = 0.22f; shakeAmp = Mathf.Max(0.04f, h.shake);
                 yield return HitStop(h.hitStop, cam, h.shake);
             }
+            // the attacker walks off: once its clip is over it is gone from the shot
+            if (f.attackerLeaves && !left && t >= f.clip2At + 1f &&
+                ((f.clip2LoopFrom <= 0f && t >= aLen) || t >= aLen + 8f || !InShot(cam, attacker))) { left = true; Show(attacker, false); }
+            // the helper: drops in, lands, kills with its normal attack, shakes its head and fades away
+            if (helper != null)
+            {
+                if (H == null && t >= f.helperTime)
+                {
+                    helperRoot = victim.transform.position - fwd * f.helperDistance; helperRoot.y = V.y;
+                    helper.transform.SetPositionAndRotation(helperRoot, faceA);
+                    H = new Actor(helper, null, f.helperLandClip, f.helperEndClip);
+                    H.StartMain(); H.Weight(1f);
+                    if (ghosts.TryGetValue(helper, out var hg) && hg != null) hg.Snap(1f);   // in full (its own materials back)
+                }
+                if (H != null)
+                {
+                    if (!hLanded && H.RawMainTime >= f.helperLandImpact)
+                    {
+                        hLanded = true;
+                        Vector3 feet = Hips(H.anim); feet.y = V.y + 0.03f;
+                        if (f.helperLandEffect != null) SkillPresentation.PlayVfx(f.helperLandEffect, feet, Quaternion.identity, f.helperLandEffectScale);
+                        Play2D(f.helperLandSound, f.volume);
+                        shake = 0.3f; shakeAmp = 0.07f;
+                    }
+                    if (!hAttacked && t >= f.helperAttackAt)
+                    {
+                        // out of the landing into its own Animator: the transform goes where the body is, then its normal attack
+                        hAttacked = true; hAt = clock;
+                        hFrom = helper.transform.position;
+                        hShift = Hips(H.anim) - hFrom; hShift.y = 0f;
+                        UnitVisual hv = helper.GetComponentInChildren<UnitVisual>();
+                        if (hv != null)
+                        {
+                            Transform chest = vAnim != null ? vAnim.GetBoneTransform(HumanBodyBones.Chest) : null;
+                            hv.AttackTarget = chest != null ? chest : victim.transform;
+                            hv.TriggerAttack();
+                        }
+                        hBow = helper.GetComponentInChildren<ArrowAnimationAttackEvent>(true);
+                        if (hBow != null && hBow.DrivesHit) hBow.Fired += onFired; else hBow = null;
+                    }
+                    if (hAttacked && !hIdle)
+                    {
+                        float b = Mathf.SmoothStep(0f, 1f, (clock - hAt) / 0.25f);
+                        H.Weight(1f - b);
+                        helper.transform.position = hFrom + hShift * b;
+                        if (!killed && killAt == float.MaxValue)
+                        {
+                            // the kill: on the attack clip's hit - an archer's arrow: when it gets there
+                            if (hBow != null)
+                            {
+                                if (hFired[0])
+                                {
+                                    Transform hand = H.anim.GetBoneTransform(HumanBodyBones.RightHand);
+                                    Transform chest = vAnim != null ? vAnim.GetBoneTransform(HumanBodyBones.Chest) : victim.transform;
+                                    killAt = t + (hand != null ? Vector3.Distance(hand.position, chest.position) : 1.4f) / Mathf.Max(1f, hBow.Speed);
+                                }
+                            }
+                            else if (PastHit(H.anim)) killAt = t;
+                            if (clock - hAt > 3.5f) killAt = t;                                   // never waits for ever
+                        }
+                    }
+                    if (killed && hEndAt == float.MaxValue) { hEndAt = t + f.helperEndAfter; length = Mathf.Max(aLen, clock + helperRest); }
+                    if (!hIdle && H.HasIdle && t >= hEndAt)
+                    {
+                        // back into the graph for its end clip (from its start), where the attack left the body
+                        hIdle = true; hIdleAt = clock;
+                        hIdleFrom = helper.transform.position;
+                        hIdleShift = Hips(H.anim) - hIdleFrom; hIdleShift.y = 0f;
+                        H.idle.SetTime(0); H.idle.Play(); H.Idle(1f);
+                    }
+                    if (hIdle)
+                    {
+                        float w = Mathf.SmoothStep(0f, 1f, (clock - hIdleAt) / 0.35f);
+                        H.Weight(w);
+                        helper.transform.position = hIdleFrom + hIdleShift * w;
+                    }
+                    if (!hFading && t >= hEndAt + f.helperFadeDelay)
+                    {
+                        hFading = true;
+                        ghosts[helper] = UnitGhost.FadeOut(helper, f.helperFadeSeconds);
+                    }
+                }
+            }
             if (arrow == null && f.stabArrow && !killed && t >= f.stabArrowTime && vAnim != null)
             {
                 Transform aim = vAnim.GetBoneTransform(f.stabArrowBone) ?? vAnim.GetBoneTransform(HumanBodyBones.Spine);
@@ -427,10 +546,11 @@ public static class FinisherCutscene
                 else { struck = true; strike?.Invoke(); }
                 if (arrow != null) arrow.Stick(f.stabArrowDepth);                   // in, and it stays there
                 if (Vc != null && f.killVictimClipSpeed != 1f) Vc.Speed(f.killVictimClipSpeed);   // e.g. it drops to the ground fast
+                if (Vc != null && Vc.HasClip2) { vKillShift = Vc.StartClip2(); vKillAt = clock; }
                 if (f.killGroundEffect != null)
                     SkillPresentation.PlayVfx(f.killGroundEffect, victim.transform.position + Vector3.up * 0.05f, Quaternion.identity, f.killGroundEffectScale);
                 SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam);
-                HitEffect(f, victim, attacker);
+                HitEffect(f, victim, helper != null ? helper : attacker);
                 bool shatters = f.killShatter && cam != null && CombatSystem.Instance != null;
                 if (!shatters)
                 {
@@ -483,7 +603,7 @@ public static class FinisherCutscene
 
             // the clip is done: into the idle. Its hips sit at the root, the clip's ended far from it - the transform
             // follows the blend so the body stays where the clip left it
-            if (A.HasIdle && t >= length - f.endIdleBlend * 0.4f)
+            if (A.HasIdle && t >= aLen - f.endIdleBlend * 0.4f)
             {
                 if (!idled) { idled = true; idleAt = clock; Vector3 d = Hips(A.anim) - hipsStart; d.y = 0f; idleShift = d; }
                 float wI = Mathf.SmoothStep(0f, 1f, (clock - idleAt) / Mathf.Max(0.05f, f.endIdleBlend));
@@ -494,6 +614,12 @@ public static class FinisherCutscene
             {
                 float u = Mathf.Clamp01((t - f.airFrom) / (f.airTo - f.airFrom));
                 attacker.transform.position = S + comboShift + Vector3.down * (f.airDrop * Mathf.Sin(u * Mathf.PI));
+            }
+            if (vKillAt >= 0f)
+            {
+                float b = Mathf.SmoothStep(0f, 1f, (clock - vKillAt) / 0.1f);
+                Vc.Mix2(b);
+                victim.transform.position += vKillShift * (b - vKillB); vKillB = b;
             }
             float extraKb = 0f;
             for (int i = 0; i < nHits; i++)
@@ -552,6 +678,7 @@ public static class FinisherCutscene
         }
         Time.timeScale = timeScale0;
         if (arrow != null && !arrow.Stuck) UnityEngine.Object.Destroy(arrow.gameObject);   // never left floating in a fist
+        if (hBow != null) hBow.Fired -= onFired;
         if (!struck) strike?.Invoke();                                             // never leave the victim alive by mistake
 
         // ---- 4. back: the attacker blends out of the clip (its body stays put), walks home; the camera flies back
@@ -659,6 +786,19 @@ public static class FinisherCutscene
             yield return null;
         }
         A.Release();
+        if (H != null) H.Release();
+        if (helper != null)
+        {
+            // back on its tile, faded out: it fades in with the others
+            helper.transform.SetPositionAndRotation(helperHome, helperRot0);
+            if (!ghosts.TryGetValue(helper, out var hg) || hg == null) { hg = UnitGhost.FadeOut(helper, 0.01f); ghosts[helper] = hg; }
+            hg.Snap(0f);
+        }
+        if (left)
+        {
+            // it walked off: it comes back faded in on its tile
+            var g = UnitGhost.FadeOut(attacker, 0.01f); g.Snap(0f); ghosts[attacker] = g;
+        }
         Show(attacker, true);
         attacker.transform.SetPositionAndRotation(P, attackerRot0);
         if (cam != null) { cam.transform.SetPositionAndRotation(camPos0, camRot0); cam.fieldOfView = fov0; }
@@ -805,7 +945,7 @@ public static class FinisherCutscene
         float[] yaws = { 0f, 20f, -20f, 40f, -40f, 60f, -60f, 80f, -80f };
         float[] dists = { 1f, 0.85f, 0.7f };
         float[] heights = { 0f, 0.5f, 1.1f, 2f, 3.5f };
-        Vector3 drift = fwd * 0.25f;
+        Vector3 drift = fwd * f.shotDrift;
         Vector3 best = Vector3.zero; float bestScore = -1f;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         ProbeBegin();
@@ -1109,6 +1249,48 @@ public static class FinisherCutscene
     }
 
     /// <summary>The weapon's impact on the victim at the killing blow (facing the attacker).</summary>
+    /// <summary>Its Animator's attack clip (now or the one it blends into) is past its first hit event (OnHit...).</summary>
+    static bool PastHit(Animator an)
+    {
+        if (an == null) return false;
+        for (int k = 0; k < 2; k++)
+        {
+            bool next = k == 1;
+            if (next && !an.IsInTransition(0)) break;
+            var st = next ? an.GetNextAnimatorStateInfo(0) : an.GetCurrentAnimatorStateInfo(0);
+            var ci = next ? an.GetNextAnimatorClipInfo(0) : an.GetCurrentAnimatorClipInfo(0);
+            if (ci.Length == 0 || ci[0].clip == null) continue;
+            AnimationClip c = ci[0].clip;
+            float hit = float.MaxValue;
+            foreach (var ev in c.events) if (ev.functionName.StartsWith("OnHit") && ev.time < hit) hit = ev.time;
+            if (hit < float.MaxValue && st.normalizedTime * c.length >= hit) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Any of the unit's body meshes inside the camera's view.</summary>
+    static bool InShot(Camera cam, Unit u)
+    {
+        if (cam == null) return false;
+        Plane[] planes = GeometryUtility.CalculateFrustumPlanes(cam);
+        foreach (var r in u.GetComponentsInChildren<SkinnedMeshRenderer>())
+            if (r.enabled && GeometryUtility.TestPlanesAABB(planes, r.bounds)) return true;
+        return false;
+    }
+
+    /// <summary>A living party member (not the attacker) with a humanoid rig, picked at random; null if none.</summary>
+    static Unit PickHelper(Unit attacker, Unit victim)
+    {
+        var list = new List<Unit>();
+        foreach (Unit u in UnityEngine.Object.FindObjectsByType<Unit>(FindObjectsInactive.Exclude))
+        {
+            if (u == attacker || u == victim || u.Team != attacker.Team || !u.IsAlive || !u.gameObject.activeInHierarchy) continue;
+            var an = u.GetComponentInChildren<Animator>();
+            if (an != null && an.isHuman) list.Add(u);
+        }
+        return list.Count == 0 ? null : list[UnityEngine.Random.Range(0, list.Count)];
+    }
+
     static void HitEffect(FinisherData f, Unit victim, Unit attacker)
     {
         if (f.hitEffect == null || victim == null) return;

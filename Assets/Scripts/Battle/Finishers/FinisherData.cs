@@ -264,6 +264,38 @@ public class FinisherData : ScriptableObject
     [Tooltip("Effect on the ground at the victim's feet on the killing blow (a heavy blow down), empty = none.")]
     public GameObject killGroundEffect;
     [Range(0.1f, 4f)] public float killGroundEffectScale = 1f;
+    [Tooltip("Camera shake on the first blow (0 = none, e.g. a spell).")]
+    public float contactShake = 0.06f;
+    [Tooltip("Optional: on the kill the victim goes from its Contact Victim Clip into this one (e.g. thrown back dead).")]
+    public AnimationClip killVictimClip;
+    public float killVictimFrom = 0f;
+    [Tooltip("How far (m) the camera creeps along the action towards the victim over the move.")]
+    public float shotDrift = 0.25f;
+
+    [Header("The attacker walks off (its clip ends out of the shot)")]
+    [Tooltip("When its clip is over it is gone from the shot; it fades in again on its tile at the end.")]
+    public bool attackerLeaves = false;
+    [Tooltip("Clip 2 loops from here (seconds into it) to its end while it walks off (0 = no loop): it keeps walking until it is out of the shot.")]
+    public float clip2LoopFrom = 0f;
+
+    [Header("A helper: another living party member drops in and finishes it")]
+    public bool helperCameo = false;
+    [Tooltip("It drops in from above (a hard landing), kills with its own normal attack (melee or arrow), then plays its end clip and fades away.")]
+    public AnimationClip helperLandClip, helperEndClip;
+    [Tooltip("When it drops in (seconds on the move's timeline).")]
+    public float helperTime = 4.2f;
+    [Tooltip("Its start point (m) in front of the victim; the landing carries it about a metre further in.")]
+    public float helperDistance = 2.45f;
+    [Tooltip("Seconds into the landing clip where its feet hit the ground (dust, thud, shake).")]
+    public float helperLandImpact = 0.65f;
+    public GameObject helperLandEffect;
+    [Range(0.1f, 3f)] public float helperLandEffectScale = 0.8f;
+    public AudioClip helperLandSound;
+    [Tooltip("When it attacks (timeline seconds): its own Animator plays its normal attack; the kill lands on the clip's hit (its arrow's arrival for an archer).")]
+    public float helperAttackAt = 6.2f;
+    [Tooltip("Seconds after the kill it goes into its end clip; it starts fading after Fade Delay, gone after Fade Seconds.")]
+    public float helperEndAfter = 1.1f;
+    public float helperFadeDelay = 0.8f, helperFadeSeconds = 1.8f;
 }
 
 [System.Serializable]

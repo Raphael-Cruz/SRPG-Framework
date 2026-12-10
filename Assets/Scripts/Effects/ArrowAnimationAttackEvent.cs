@@ -55,6 +55,8 @@ public class ArrowAnimationAttackEvent : MonoBehaviour
 
     // True when this character's hit comes from the arrow touching the enemy.
     public bool DrivesHit => hitOnArrowTouch;
+    /// <summary>How fast its arrow flies (m/s).</summary>
+    public float Speed => speed;
 
     [Header("Events")]
     [SerializeField] private UnityEvent onArrowShown;

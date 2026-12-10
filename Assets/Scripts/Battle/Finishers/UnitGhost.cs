@@ -34,6 +34,14 @@ public class UnitGhost : MonoBehaviour
         return g;
     }
 
+    /// <summary>Straight to this see-through (0 = gone) now, no fade.</summary>
+    public void Snap(float alpha)
+    {
+        _alpha = _target = Mathf.Clamp01(alpha);
+        enabled = true;
+        Update();
+    }
+
     public void FadeIn(float seconds)
     {
         _target = 1f; _speed = 1f / Mathf.Max(0.01f, seconds);
