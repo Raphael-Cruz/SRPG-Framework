@@ -83,6 +83,7 @@ public static class FinisherCutscene
         }
 
         public void StartMain(float at = 0f) { main.SetTime(at); main.Play(); }
+        public void Speed(float s) { if (main.IsValid()) main.SetSpeed(s); }
         public bool HasClip2 => main2.IsValid();
         public bool OnClip2 => on2;
         /// <summary>The second clip takes over: it starts where it should be now; returns how far (horizontally) its
@@ -305,6 +306,8 @@ public static class FinisherCutscene
         A.StartMain(); Vi?.StartMain();
         Vector3 hipsStart = Hips(A.anim);
         bool contact = false, contactSounded = false, killed = false, down = false, killSounded = false, trailed = false;
+        int nHits = f.extraHits != null ? f.extraHits.Length : 0, nTrails = f.extraTrails != null ? f.extraTrails.Length : 0;
+        bool[] hitsDone = new bool[nHits], hitSounded = new bool[nHits], trailsDone = new bool[nTrails];
         float strikeAt = float.MaxValue;
         bool[] kneeled = { false };
         bool idled = false; Vector3 idleShift = Vector3.zero; float idleAt = -1f;   // the end of the clip eases into the idle
@@ -342,7 +345,7 @@ public static class FinisherCutscene
                 if (Vi == null && f.contactVictimClip != null)
                 {
                     // from the first blow on the victim plays this clip (e.g. a standing death): it is done for already
-                    Vc = new Actor(victim, null, f.contactVictimClip); Vc.StartMain(f.contactVictimFrom); vcAt = clock;
+                    Vc = new Actor(victim, null, f.contactVictimClip); Vc.StartMain(f.contactVictimFrom); Vc.Speed(f.contactVictimSpeed); vcAt = clock;
                 }
                 else if (Vi == null && visV != null && f.contactKnockback > 0f) visV.TriggerHit();   // it reels from the first blow
                 if (f.contactEffect != null)
@@ -359,6 +362,38 @@ public static class FinisherCutscene
             {
                 trailed = true;
                 Trail(f, A.anim, fwd);
+            }
+            for (int i = 0; i < nTrails; i++)
+            {
+                var tr = f.extraTrails[i];
+                if (trailsDone[i] || tr == null || tr.effect == null || t < tr.time) continue;
+                trailsDone[i] = true;
+                Trail(tr.effect, tr.rotation, tr.tilt, tr.height, tr.forward, tr.scale, tr.speed, tr.cut, A.anim, fwd);
+            }
+            // the combo's blows between the first and the kill
+            for (int i = 0; i < nHits; i++)
+            {
+                var h = f.extraHits[i];
+                if (h == null || hitsDone[i] || killed) continue;
+                if (!hitSounded[i] && t >= h.time - h.soundLead) { hitSounded[i] = true; Play2D(h.sound, f.volume); }
+                if (t < h.time) continue;
+                hitsDone[i] = true;
+                if (!hitSounded[i]) { hitSounded[i] = true; Play2D(h.sound, f.volume); }
+                if (h.effect != null)
+                {
+                    Vector3 to = attacker.transform.position - victim.transform.position; to.y = 0f;
+                    SkillPresentation.PlayVfx(h.effect, victim.transform.position + Vector3.up * h.effectHeight,
+                        to.sqrMagnitude > 0.001f ? Quaternion.LookRotation(to) : Quaternion.identity, h.effectScale);
+                }
+                if (Vc != null)
+                {
+                    if (h.restartVictimClip) Vc.StartMain(f.contactVictimFrom);
+                    Vc.Speed(h.victimClipSpeed);
+                }
+                else if (visV != null) visV.TriggerHit();
+                cinema.Exposure(cam, h.exposure, f.killExposureSeconds);
+                shake = 0.22f; shakeAmp = Mathf.Max(0.04f, h.shake);
+                yield return HitStop(h.hitStop, cam, h.shake);
             }
             if (arrow == null && f.stabArrow && !killed && t >= f.stabArrowTime && vAnim != null)
             {
@@ -389,6 +424,9 @@ public static class FinisherCutscene
                 if (Vi == null && f.victimImpactSeconds > 0f && visV != null) { visV.TriggerHit(); strikeAt = t + f.victimImpactSeconds; }
                 else { struck = true; strike?.Invoke(); }
                 if (arrow != null) arrow.Stick(f.stabArrowDepth);                   // in, and it stays there
+                if (Vc != null && f.killVictimClipSpeed != 1f) Vc.Speed(f.killVictimClipSpeed);   // e.g. it drops to the ground fast
+                if (f.killGroundEffect != null)
+                    SkillPresentation.PlayVfx(f.killGroundEffect, victim.transform.position + Vector3.up * 0.05f, Quaternion.identity, f.killGroundEffectScale);
                 SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam);
                 HitEffect(f, victim, attacker);
                 bool shatters = f.killShatter && cam != null && CombatSystem.Instance != null;
@@ -455,13 +493,20 @@ public static class FinisherCutscene
                 float u = Mathf.Clamp01((t - f.airFrom) / (f.airTo - f.airFrom));
                 attacker.transform.position = S + comboShift + Vector3.down * (f.airDrop * Mathf.Sin(u * Mathf.PI));
             }
-            if ((contact && (f.contactKnockback > 0f || f.contactLift > 0f)) || (killed && f.victimKnockback > 0f))
+            float extraKb = 0f;
+            for (int i = 0; i < nHits; i++)
+                if (hitsDone[i] && f.extraHits[i] != null && f.extraHits[i].knockback != 0f)
+                {
+                    float u = Mathf.Clamp01((t - f.extraHits[i].time) / 0.25f);
+                    extraKb += f.extraHits[i].knockback * (1f - (1f - u) * (1f - u));
+                }
+            if ((contact && (f.contactKnockback > 0f || f.contactLift > 0f)) || (killed && f.victimKnockback > 0f) || extraKb != 0f)
             {
                 float kc = contact ? Mathf.Clamp01((t - f.contactTime) / 0.25f) : 0f;
                 kc = 1f - (1f - kc) * (1f - kc);
                 float ku = killed ? Mathf.Clamp01((t - killAt) / Mathf.Max(0.05f, f.victimKnockbackSeconds)) : 0f;
                 float kb = 1f - (1f - ku) * (1f - ku);
-                Vector3 vp = V + fwd * (f.contactKnockback * kc + kbDist * kb);
+                Vector3 vp = V + fwd * (f.contactKnockback * kc + extraKb + kbDist * kb);
                 bool flies = f.contactLift > 0f || (killed && f.victimFlyHeight > 0f);
                 if (!flies) vp.y = victim.transform.position.y;
                 else if (!killed) vp.y = V.y + (contact ? LiftAt(f, t - f.contactTime) : 0f);
@@ -1017,16 +1062,19 @@ public static class FinisherCutscene
     }
 
     /// <summary>The swing trail: oriented on the attacker's facing, it rides along with its hips while it plays.</summary>
-    static void Trail(FinisherData f, Animator a, Vector3 fwd)
+    static void Trail(FinisherData f, Animator a, Vector3 fwd) =>
+        Trail(f.trailEffect, f.trailRotation, f.trailTilt, f.trailHeight, 0f, f.trailScale, f.trailSpeed, f.trailCut, a, fwd);
+
+    static void Trail(GameObject fx, Vector3 rotation, float tilt, float height, float ahead, float scale, float speed, float cut, Animator a, Vector3 fwd)
     {
-        if (a == null) return;
+        if (a == null || fx == null) return;
         Transform hips = a.GetBoneTransform(HumanBodyBones.Hips);
         Vector3 feet = a.transform.position;
-        Func<Vector3> at = () => { Vector3 h = hips != null ? hips.position : feet; return new Vector3(h.x, feet.y + f.trailHeight, h.z); };
-        var go = SkillPresentation.PlayVfx(f.trailEffect, at(), Quaternion.LookRotation(fwd) * Quaternion.AngleAxis(f.trailTilt, Vector3.forward) * Quaternion.Euler(f.trailRotation), f.trailScale);
+        Func<Vector3> at = () => { Vector3 h = hips != null ? hips.position : feet; return new Vector3(h.x, feet.y + height, h.z) + fwd * ahead; };
+        var go = SkillPresentation.PlayVfx(fx, at(), Quaternion.LookRotation(fwd) * Quaternion.AngleAxis(tilt, Vector3.forward) * Quaternion.Euler(rotation), scale);
         if (go == null) return;
-        foreach (var ps in go.GetComponentsInChildren<ParticleSystem>()) { var m = ps.main; m.simulationSpeed *= f.trailSpeed; }
-        if (CombatSystem.Instance != null) CombatSystem.Instance.StartCoroutine(Follow(go, at, f.trailCut));
+        foreach (var ps in go.GetComponentsInChildren<ParticleSystem>()) { var m = ps.main; m.simulationSpeed *= speed; }
+        if (CombatSystem.Instance != null) CombatSystem.Instance.StartCoroutine(Follow(go, at, cut));
     }
 
     // rides along; after 'cut' seconds (game time, like the clip) the trail fades out over a few frames

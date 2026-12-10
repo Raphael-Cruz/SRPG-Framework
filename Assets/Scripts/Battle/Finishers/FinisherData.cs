@@ -249,4 +249,57 @@ public class FinisherData : ScriptableObject
     public AudioClip shatterSound;
     [Tooltip("Unlit material template for the pieces (build-safe shader), e.g. Shatter_Opaque.")]
     public Material shatterMaterial;
+
+    [Header("A combo: more blows between the first and the kill")]
+    [Tooltip("Each lands at its time (seconds on the move's timeline): sound, effect, push, hit-stop; it can restart the Contact Victim Clip.")]
+    public FinisherHit[] extraHits;
+    [Tooltip("Contact Victim Clip: its playback speed from the first blow on.")]
+    public float contactVictimSpeed = 1f;
+    [Tooltip("Contact Victim Clip: its playback speed from the killing blow on (e.g. 3 = it drops to the ground fast).")]
+    public float killVictimClipSpeed = 1f;
+    [Tooltip("More swing trails (one per swing of a combo), same settings as the Weapon trail above.")]
+    public FinisherTrail[] extraTrails;
+    [Tooltip("Effect on the ground at the victim's feet on the killing blow (a heavy blow down), empty = none.")]
+    public GameObject killGroundEffect;
+    [Range(0.1f, 4f)] public float killGroundEffectScale = 1f;
+}
+
+[System.Serializable]
+public class FinisherHit
+{
+    [Tooltip("Seconds on the move's timeline when the blow lands.")]
+    public float time = 1f;
+    [Tooltip("The blow pushes the victim back this far (m, along the attacker's line).")]
+    public float knockback = 0f;
+    public GameObject effect;
+    public float effectHeight = 1.2f;
+    [Range(0.1f, 3f)] public float effectScale = 1f;
+    public AudioClip sound;
+    [Range(0f, 1f)] public float soundLead = 0f;
+    [Tooltip("Real seconds of the freeze on the blow (0 = none).")]
+    public float hitStop = 0.07f;
+    [Tooltip("How hard the screen shakes during the freeze (m).")]
+    public float shake = 0.05f;
+    [Range(0f, 4f)] public float exposure = 0f;
+    [Tooltip("The Contact Victim Clip starts over from Contact Victim From (it is hit again).")]
+    public bool restartVictimClip = true;
+    [Tooltip("Its playback speed from this blow on.")]
+    public float victimClipSpeed = 1f;
+}
+
+[System.Serializable]
+public class FinisherTrail
+{
+    public GameObject effect;
+    [Tooltip("Seconds on the move's timeline when it starts.")]
+    public float time = 1f;
+    [Tooltip("As FinisherData.trailRotation: X 90 = flat clockwise seen from above, X -90 = flat anticlockwise; Y -90 = upright in the forward plane.")]
+    public Vector3 rotation = new Vector3(90f, 0f, 0f);
+    public float tilt = 0f;
+    public float height = 1f;
+    [Tooltip("Its centre this far (m) ahead of the attacker's hips (e.g. an overhead chop arcs in front of the body).")]
+    public float forward = 0f;
+    [Range(0.1f, 4f)] public float scale = 1.6f;
+    [Range(0.05f, 3f)] public float speed = 1f;
+    public float cut = 0f;
 }
