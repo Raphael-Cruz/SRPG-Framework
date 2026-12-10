@@ -295,6 +295,8 @@ public class FinisherData : ScriptableObject
     public float helperAttackAt = 6.2f;
     [Tooltip("Seconds after the kill it goes into its end clip; it starts fading after Fade Delay, gone after Fade Seconds.")]
     public float helperEndAfter = 1.1f;
+    [Tooltip("A melee helper steps in (or back) during its wind-up so the middle of its weapon at the hit (measured from its attack clip) is this far (m) short of the victim's root.")]
+    public float helperStrikeGap = 0.47f;
     public float helperFadeDelay = 0.8f, helperFadeSeconds = 1.8f;
 }
 

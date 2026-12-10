@@ -72,7 +72,7 @@ public static class SupportSkills
         }
 
         UnitVisual v = caster.Visual;
-        if (v != null) v.TriggerAttack(a.Presentation);
+        if (v != null) { if (a.Presentation != null) v.TriggerAttack(a.Presentation); else v.TriggerSpell(); }
         yield return new WaitForSeconds(0.9f);          // the staff rises...
 
         var prefab = Resources.Load<GameObject>(HealVfx);

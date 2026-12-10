@@ -348,7 +348,7 @@ public static class FinisherCutscene
         Vector3 loopShift = Vector3.zero;
         Actor H = null; Vector3 helperRoot = Vector3.zero, hShift = Vector3.zero, hIdleFrom = Vector3.zero, hIdleShift = Vector3.zero;
         bool hLanded = false, hAttacked = false, hIdle = false, hFading = false; float hAt = 0f, hIdleAt = 0f, hEndAt = float.MaxValue;
-        Vector3 hFrom = Vector3.zero; ArrowAnimationAttackEvent hBow = null; bool[] hFired = { false }; System.Action onFired = () => hFired[0] = true;
+        Vector3 hFrom = Vector3.zero, hSlide = Vector3.zero; bool hMeasured = false; float hHit = 0.5f; ArrowAnimationAttackEvent hBow = null; bool[] hFired = { false }; System.Action onFired = () => hFired[0] = true;
         Vector3 vKillShift = Vector3.zero; float vKillAt = -1f, vKillB = 0f;       // the victim into its kill clip
         Vector3 comboShift = Vector3.zero; float comboAt = -1f;                    // the combo's second clip: the body carries on
         float liftAtKill = 0f, kbDist = f.victimKnockback, landDy = 0f;
@@ -466,8 +466,9 @@ public static class FinisherCutscene
                         UnitVisual hv = helper.GetComponentInChildren<UnitVisual>();
                         if (hv != null)
                         {
-                            Transform chest = vAnim != null ? vAnim.GetBoneTransform(HumanBodyBones.Chest) : null;
-                            hv.AttackTarget = chest != null ? chest : victim.transform;
+                            // an arrow goes in at the bow's height (the neck), not into the belly
+                            Transform aimAt = vAnim != null ? (vAnim.GetBoneTransform(HumanBodyBones.Neck) ?? vAnim.GetBoneTransform(HumanBodyBones.Chest)) : null;
+                            hv.AttackTarget = aimAt != null ? aimAt : victim.transform;
                             hv.TriggerAttack();
                         }
                         hBow = helper.GetComponentInChildren<ArrowAnimationAttackEvent>(true);
@@ -477,7 +478,17 @@ public static class FinisherCutscene
                     {
                         float b = Mathf.SmoothStep(0f, 1f, (clock - hAt) / 0.25f);
                         H.Weight(1f - b);
-                        helper.transform.position = hFrom + hShift * b;
+                        // melee: once its attack clip is known, it steps in during the wind-up to where its weapon reaches
+                        if (!hMeasured && hBow == null && AttackHit(H.anim, out AnimationClip atk, out float hitT))
+                        {
+                            hMeasured = true; hHit = hitT;
+                            float reach = WeaponReach(helper, H.anim, atk, hitT, fwd);
+                            Vector3 want = victim.transform.position - fwd * (reach + f.helperStrikeGap);
+                            hSlide = Vector3.Project(want - (hFrom + hShift), fwd);
+                            Debug.Log($"[Finisher] helper {helper.name}: {atk.name} hit {hitT:F2}s reach {reach:F2} m -> stands {reach + f.helperStrikeGap:F2} m off, steps {Vector3.Dot(hSlide, fwd):F2}");
+                        }
+                        float sl = hMeasured ? Mathf.SmoothStep(0f, 1f, (clock - hAt) / Mathf.Max(0.15f, hHit * 0.8f)) : 0f;
+                        helper.transform.position = hFrom + hShift * b + hSlide * sl;
                         if (!killed && killAt == float.MaxValue)
                         {
                             // the kill: on the attack clip's hit - an archer's arrow: when it gets there
@@ -486,8 +497,8 @@ public static class FinisherCutscene
                                 if (hFired[0])
                                 {
                                     Transform hand = H.anim.GetBoneTransform(HumanBodyBones.RightHand);
-                                    Transform chest = vAnim != null ? vAnim.GetBoneTransform(HumanBodyBones.Chest) : victim.transform;
-                                    killAt = t + (hand != null ? Vector3.Distance(hand.position, chest.position) : 1.4f) / Mathf.Max(1f, hBow.Speed);
+                                    Transform aimAt = helper.GetComponentInChildren<UnitVisual>()?.AttackTarget ?? victim.transform;
+                                    killAt = t + (hand != null ? Vector3.Distance(hand.position, aimAt.position) : 1.4f) / Mathf.Max(1f, hBow.Speed);
                                 }
                             }
                             else if (PastHit(H.anim)) killAt = t;
@@ -499,7 +510,7 @@ public static class FinisherCutscene
                     {
                         // back into the graph for its end clip (from its start), where the attack left the body
                         hIdle = true; hIdleAt = clock;
-                        hIdleFrom = helper.transform.position;
+                        hIdleFrom = helper.transform.position;   // (the step in stays: it is where the body is)
                         hIdleShift = Hips(H.anim) - hIdleFrom; hIdleShift.y = 0f;
                         H.idle.SetTime(0); H.idle.Play(); H.Idle(1f);
                     }
@@ -1249,6 +1260,46 @@ public static class FinisherCutscene
     }
 
     /// <summary>The weapon's impact on the victim at the killing blow (facing the attacker).</summary>
+    /// <summary>The attack clip its Animator plays now (or blends into) and the time of its first hit event (OnHit...).</summary>
+    static bool AttackHit(Animator an, out AnimationClip clip, out float hit)
+    {
+        clip = null; hit = 0f;
+        if (an == null) return false;
+        for (int k = 0; k < 2; k++)
+        {
+            if (k == 1 && !an.IsInTransition(0)) break;
+            var ci = k == 1 ? an.GetNextAnimatorClipInfo(0) : an.GetCurrentAnimatorClipInfo(0);
+            if (ci.Length == 0 || ci[0].clip == null) continue;
+            float h = float.MaxValue;
+            foreach (var ev in ci[0].clip.events) if (ev.functionName.StartsWith("OnHit") && ev.time < h) h = ev.time;
+            if (h < float.MaxValue) { clip = ci[0].clip; hit = h; return true; }
+        }
+        return false;
+    }
+
+    /// <summary>How far (m, along fwd from the unit's root) the middle of its weapon (the meshes under the right hand)
+    /// is at clip time t - where a blade meets the body. Samples the clip on the rig for a moment: the Animator puts its
+    /// own pose back the same frame.</summary>
+    static float WeaponReach(Unit u, Animator an, AnimationClip clip, float t, Vector3 fwd)
+    {
+        Transform at = an.transform; Vector3 lp = at.localPosition; Quaternion lr = at.localRotation;
+        clip.SampleAnimation(an.gameObject, t);
+        at.localPosition = lp; at.localRotation = lr;
+        Transform hand = an.GetBoneTransform(HumanBodyBones.RightHand);
+        Vector3 root = u.transform.position;
+        if (hand == null) return 0.9f;
+        float best = Vector3.Dot(hand.position - root, fwd) + 0.25f;          // no weapon mesh: a fist / short blade
+        bool any = false;
+        foreach (var mf in hand.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null || !mf.gameObject.activeInHierarchy) continue;
+            var r = mf.GetComponent<Renderer>(); if (r == null || !r.enabled) continue;
+            float d = Vector3.Dot(mf.transform.TransformPoint(mf.sharedMesh.bounds.center) - root, fwd);
+            best = any ? Mathf.Max(best, d) : d; any = true;
+        }
+        return best;
+    }
+
     /// <summary>Its Animator's attack clip (now or the one it blends into) is past its first hit event (OnHit...).</summary>
     static bool PastHit(Animator an)
     {

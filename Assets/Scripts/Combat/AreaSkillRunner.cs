@@ -76,7 +76,7 @@ public static class AreaSkillRunner
         if (user.Visual != null)
         {
             user.Visual.AttackTarget = aim;
-            if (p != null) user.Visual.TriggerAttack(p); else user.Visual.TriggerAttack();
+            if (p != null) user.Visual.TriggerAttack(p); else user.Visual.TriggerSpell();
         }
         // the upper body aims at the projectile's angle (e.g. into the sky), from the chosen frame
         SkillChargeEffect.Begin(user, p, aim);           // a charge-and-release effect on the user, if the skill has one

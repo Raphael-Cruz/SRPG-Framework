@@ -163,6 +163,22 @@ public class UnitVisual : MonoBehaviour
         }
     }
 
+    /// <summary>A spell (a heal, a blessing): the Animator's "Spell" trigger when it has one (e.g. Einer: his normal
+    /// attack is a staff blow, his spells the casting clip); without it the attack as before.</summary>
+    public void TriggerSpell()
+    {
+        if (animator != null)
+            foreach (AnimatorControllerParameter p in animator.parameters)
+                if (p.name == "Spell" && p.type == AnimatorControllerParameterType.Trigger)
+                {
+                    lastAttackTrigger = "Spell";
+                    RememberStateBeforeTrigger();
+                    animator.SetTrigger("Spell");
+                    return;
+                }
+        TriggerAttack();
+    }
+
     // ---- Stage locomotion bools (run to the enemy / walk back) ----
     [Header("Stage Movement")]
     [Tooltip("Animator Bool for the run toward the enemy. If missing, IsWalking is used.")]
