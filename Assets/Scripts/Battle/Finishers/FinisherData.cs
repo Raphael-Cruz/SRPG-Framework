@@ -25,6 +25,13 @@ public class FinisherData : ScriptableObject
 {
     [Header("Clips (humanoid, played together)")]
     public AnimationClip attackerClip;
+    [Tooltip("Optional: a second attacker clip that follows the first (a combo). From 'Clip 2 At' (seconds into the first) " +
+             "it blends into this one, starting 'Clip 2 From' seconds into it; the body carries on from where the first left it. " +
+             "The moments below after Clip 2 At are on the joined timeline: Clip 2 At + (seconds into clip 2 - Clip 2 From).")]
+    public AnimationClip attackerClip2;
+    public float clip2At = 1.2f, clip2From = 1.1f;
+    [Tooltip("Seconds of the blend from the first clip into the second.")]
+    public float clip2Blend = 0.2f;
     [Tooltip("Empty = the victim keeps its own animations: it stands, and dies its normal death at the killing blow.")]
     public AnimationClip victimClip;
     [Tooltip("No victim clip: at the killing blow the victim plays its Impact (hit reaction), and its death this many seconds later (0 = it dies at once).")]
@@ -33,6 +40,8 @@ public class FinisherData : ScriptableObject
     public AnimationClip stepClip;
     [Tooltip("Metres the step clip covers per second (its root speed).")]
     public float stepSpeed = 1.07f;
+    [Tooltip("After the move the attacker walks back home with the Step Clip (backwards, facing the victim) instead of gliding.")]
+    public bool returnWalk = false;
     [Tooltip("Optional: after the move the attacker jumps back home with this in-place jump (played once) instead of " +
              "gliding; it moves across the ground only while in the air (Takeoff → Land, seconds into the clip).")]
     public AnimationClip returnJumpClip;
@@ -78,6 +87,10 @@ public class FinisherData : ScriptableObject
     public float sideOffset = 0f;
     [Tooltip("The killing blow pushes the victim back this far (m) along the attacker's line (its own death then plays from there).")]
     public float victimKnockback = 0f;
+    [Tooltip("Seconds the killing blow's push takes (a long flight for a big knockback).")]
+    public float victimKnockbackSeconds = 0.35f;
+    [Tooltip("The victim flies back in an arc this high (m) above the straight line to where it lands (0 = it slides).")]
+    public float victimFlyHeight = 0f;
 
     [Tooltip("A jump too high for the victims: the attacker is lowered by this much (m) at the top of its jump, easing in " +
              "and out between Air From and Air To (seconds into its clip; the feet are off the ground then).")]
@@ -89,6 +102,10 @@ public class FinisherData : ScriptableObject
     public float contactTime = 1.33f;
     [Tooltip("The first blow (Contact Time) pushes the victim back this far (m); a victim with no clip of its own also reels (its Impact).")]
     public float contactKnockback = 0f;
+    [Tooltip("The first blow throws the victim up this high (m, the top of its arc; 0 = it stays on the ground) ...")]
+    public float contactLift = 0f;
+    [Tooltip("... reached this many clip seconds after the blow; then it falls back the same way (the killing blow catches it in the air).")]
+    public float contactLiftPeak = 0.6f;
     [Tooltip("Hit effect on the first blow (empty = none), this high above the victim's feet.")]
     public GameObject contactEffect;
     public float contactEffectHeight = 1.5f;
@@ -214,4 +231,16 @@ public class FinisherData : ScriptableObject
     public float killHitStop = 0f;
     [Tooltip("How hard the screen shakes on the killing blow (m).")]
     public float killShake = 0.035f;
+
+    [Header("Screen crack on the killing blow")]
+    [Tooltip("The screen cracks like glass around the victim and the pieces burst away (FinisherShatter).")]
+    public bool killShatter = false;
+    [Tooltip("Radius of the cracked circle, as a part of the screen height.")]
+    [Range(0.05f, 0.6f)] public float shatterRadius = 0.22f;
+    [Range(6, 60)] public int shatterShards = 26;
+    [Tooltip("Seconds the cracks hold before the pieces burst.")]
+    public float shatterCrackSeconds = 0.4f;
+    public AudioClip shatterSound;
+    [Tooltip("Unlit material template for the pieces (build-safe shader), e.g. Shatter_Opaque.")]
+    public Material shatterMaterial;
 }

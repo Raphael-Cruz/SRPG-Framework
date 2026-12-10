@@ -50,22 +50,30 @@ public static class FinisherCutscene
     class Actor
     {
         public Unit unit; public Animator anim; public PlayableGraph graph; public AnimationPlayableOutput output;
-        public AnimationMixerPlayable mixer; public AnimationClipPlayable step, main, idle, ret; bool rootMotion;
+        public AnimationMixerPlayable mixer; public AnimationClipPlayable step, main, idle, ret, main2; bool rootMotion;
+        float c2At, c2From, b2; bool on2;                                     // a combo: the second clip (input 4)
 
-        public Actor(Unit u, AnimationClip stepClip, AnimationClip mainClip, AnimationClip idleClip = null, AnimationClip returnClip = null)
+        public Actor(Unit u, AnimationClip stepClip, AnimationClip mainClip, AnimationClip idleClip = null, AnimationClip returnClip = null,
+                     AnimationClip mainClip2 = null, float clip2At = 0f, float clip2From = 0f)
         {
             unit = u; anim = u.GetComponentInChildren<Animator>();
             rootMotion = anim.applyRootMotion; anim.applyRootMotion = false;
             graph = PlayableGraph.Create("Finisher_" + u.name);
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             output = AnimationPlayableOutput.Create(graph, "Finisher", anim);
-            mixer = AnimationMixerPlayable.Create(graph, 4);
+            mixer = AnimationMixerPlayable.Create(graph, 5);
             if (stepClip != null) { step = AnimationClipPlayable.Create(graph, stepClip); graph.Connect(step, 0, mixer, 0); }
             main = AnimationClipPlayable.Create(graph, mainClip);
             main.SetApplyFootIK(true);
             graph.Connect(main, 0, mixer, 1);
             if (idleClip != null) { idle = AnimationClipPlayable.Create(graph, idleClip); graph.Connect(idle, 0, mixer, 2); mixer.SetInputWeight(2, 0f); }
             if (returnClip != null) { ret = AnimationClipPlayable.Create(graph, returnClip); graph.Connect(ret, 0, mixer, 3); mixer.SetInputWeight(3, 0f); }
+            if (mainClip2 != null)
+            {
+                main2 = AnimationClipPlayable.Create(graph, mainClip2); main2.SetApplyFootIK(true);
+                graph.Connect(main2, 0, mixer, 4); mixer.SetInputWeight(4, 0f); main2.Pause();
+                c2At = clip2At; c2From = clip2From;
+            }
             mixer.SetInputWeight(0, stepClip != null ? 1f : 0f);
             mixer.SetInputWeight(1, stepClip != null ? 0f : 1f);
             main.Pause(); main.SetTime(0);
@@ -75,25 +83,63 @@ public static class FinisherCutscene
         }
 
         public void StartMain() { main.SetTime(0); main.Play(); }
+        public bool HasClip2 => main2.IsValid();
+        public bool OnClip2 => on2;
+        /// <summary>The second clip takes over: it starts where it should be now; returns how far (horizontally) its
+        /// hips sit from the first clip's now - move the transform by that to keep the body in place.</summary>
+        public Vector3 StartClip2()
+        {
+            if (!main2.IsValid() || on2) return Vector3.zero;
+            Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+            Vector3 h1 = hips != null ? hips.position : anim.transform.position;
+            main2.SetTime(c2From + Mathf.Max(0f, (float)main.GetTime() - c2At)); main2.Play();
+            on2 = true;
+            float w1 = mixer.GetInputWeight(1);
+            mixer.SetInputWeight(1, 0f); mixer.SetInputWeight(4, w1);
+            graph.Evaluate(0f);
+            Vector3 h2 = hips != null ? hips.position : anim.transform.position;
+            mixer.SetInputWeight(1, w1); mixer.SetInputWeight(4, 0f);
+            b2 = 0f;
+            Vector3 d = h1 - h2; d.y = 0f;
+            return d;
+        }
+        /// <summary>The blend from the first clip into the second (0..1).</summary>
+        public void Mix2(float b) { if (!on2) return; float w = mixer.GetInputWeight(1) + mixer.GetInputWeight(4); b2 = b; SetMain(w); }
+        void SetMain(float w) { mixer.SetInputWeight(1, w * (1f - b2)); if (main2.IsValid()) mixer.SetInputWeight(4, w * b2); }
         public void RestartStep() { if (step.IsValid()) { step.SetTime(0); step.Play(); } }
         /// <summary>The way home (a jump back): held at clip time t, weight w over whatever was playing.</summary>
         public void ReturnAt(float t, float w)
         {
             if (!graph.IsValid() || !ret.IsValid()) return;
-            if (!retStarted) { retStarted = true; w1 = mixer.GetInputWeight(1); w2 = idle.IsValid() ? mixer.GetInputWeight(2) : 0f; ret.Pause(); }
+            if (!retStarted) { retStarted = true; w1 = mixer.GetInputWeight(1); w4 = main2.IsValid() ? mixer.GetInputWeight(4) : 0f; w2 = idle.IsValid() ? mixer.GetInputWeight(2) : 0f; ret.Pause(); }
             ret.SetTime(Mathf.Max(0f, t));
             mixer.SetInputWeight(0, 0f); mixer.SetInputWeight(1, w1 * (1f - w));
+            if (main2.IsValid()) mixer.SetInputWeight(4, w4 * (1f - w));
             if (idle.IsValid()) mixer.SetInputWeight(2, w2 * (1f - w));
             mixer.SetInputWeight(3, w);
         }
         public bool HasReturn => ret.IsValid();
-        bool retStarted; float w1, w2;
-        public float MainTime => (float)main.GetTime();
+        bool retStarted; float w1, w2, w4;
+        /// <summary>The way home walking (the return clip = a walk backwards, looped by hand at clip time t), weight w over whatever was playing.</summary>
+        public void WalkHome(float t, float w)
+        {
+            if (!graph.IsValid() || !ret.IsValid()) return;
+            if (!walkStarted) { walkStarted = true; w1 = mixer.GetInputWeight(1); w4 = main2.IsValid() ? mixer.GetInputWeight(4) : 0f; w2 = idle.IsValid() ? mixer.GetInputWeight(2) : 0f; ret.Pause(); }
+            float len = Mathf.Max(0.05f, ret.GetAnimationClip().length);
+            ret.SetTime(Mathf.Repeat(Mathf.Max(0f, t), len));
+            mixer.SetInputWeight(0, 0f); mixer.SetInputWeight(3, w); mixer.SetInputWeight(1, w1 * (1f - w));
+            if (main2.IsValid()) mixer.SetInputWeight(4, w4 * (1f - w));
+            if (idle.IsValid()) mixer.SetInputWeight(2, w2 * (1f - w));
+        }
+        bool walkStarted;
+        /// <summary>Seconds on the move's timeline (with a combo: Clip 2 At + time into clip 2 - Clip 2 From).</summary>
+        public float MainTime => on2 ? c2At + ((float)main2.GetTime() - c2From) : (float)main.GetTime();
+        public float RawMainTime => (float)main.GetTime();
         public void Weight(float w) { if (graph.IsValid()) output.SetWeight(w); }
-        public void Blend(float toMain) { if (!graph.IsValid()) return; mixer.SetInputWeight(0, 1f - toMain); mixer.SetInputWeight(1, toMain); }
+        public void Blend(float toMain) { if (!graph.IsValid()) return; mixer.SetInputWeight(0, 1f - toMain); SetMain(toMain); }
         public bool HasIdle => idle.IsValid();
         /// <summary>From the end of the main clip into the idle (0..1).</summary>
-        public void Idle(float w) { if (!graph.IsValid() || !idle.IsValid()) return; mixer.SetInputWeight(0, 0f); mixer.SetInputWeight(1, 1f - w); mixer.SetInputWeight(2, w); }
+        public void Idle(float w) { if (!graph.IsValid() || !idle.IsValid()) return; mixer.SetInputWeight(0, 0f); SetMain(1f - w); mixer.SetInputWeight(2, w); }
 
         public void Release()
         {
@@ -181,7 +227,9 @@ public static class FinisherCutscene
 
         // ---- the actors
         FinishingBlow.ReleaseKneel(victim);
-        var A = new Actor(attacker, tele ? f.teleportClip : stepClip, f.attackerClip, f.endIdleClip, tele ? null : f.returnJumpClip);
+        var A = new Actor(attacker, tele ? f.teleportClip : stepClip, f.attackerClip, f.endIdleClip,
+                          tele ? null : f.returnJumpClip != null ? f.returnJumpClip : f.returnWalk ? f.stepClip : null,
+                          f.attackerClip2, f.clip2At, f.clip2From);
         bool vanished = false, appeared = false, teleStarted = false;
         var Vi = f.victimClip != null ? new Actor(victim, null, f.victimClip) : null;   // null: its own animator (idle, then its death)
 
@@ -262,13 +310,22 @@ public static class FinisherCutscene
         Animator vAnim = victim.GetComponentInChildren<Animator>();
         FinisherStabArrow arrow = null;
         float killAt = f.killTime, releasedAt = 0f;                                  // a bow shot moves the kill with its release
-        float length = f.attackerClip.length;
+        float length = f.attackerClip2 != null ? f.clip2At + f.attackerClip2.length - f.clip2From : f.attackerClip.length;
+        Vector3 comboShift = Vector3.zero; float comboAt = -1f;                    // the combo's second clip: the body carries on
+        float liftAtKill = 0f, kbDist = f.victimKnockback, landDy = 0f;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * 0.25f;                                               // the shot creeps along with the action
         float clock = 0f;
         while (clock < length + f.holdAfter)
         {
             clock += Time.deltaTime;                                               // game time: follows the slow motion
+            if (A.HasClip2 && !A.OnClip2 && A.RawMainTime >= f.clip2At) { comboShift = A.StartClip2(); comboAt = clock; }
+            if (A.OnClip2 && !idled)
+            {
+                float b = Mathf.SmoothStep(0f, 1f, (clock - comboAt) / Mathf.Max(0.01f, f.clip2Blend));
+                A.Mix2(b);
+                attacker.transform.position = S + comboShift * b;
+            }
             float t = A.MainTime;
             HideNewUI(hiddenCanvases);
             if (!contactSounded && f.contactTime >= 0f && t >= f.contactTime - f.contactSoundLead)
@@ -327,11 +384,35 @@ public static class FinisherCutscene
                 if (arrow != null) arrow.Stick(f.stabArrowDepth);                   // in, and it stays there
                 SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam);
                 HitEffect(f, victim, attacker);
-                cinema.Flash(f.killFlash);
-                cinema.Exposure(cam, f.killExposure, f.killExposureSeconds);
-                cinema.Vignette(f.killVignette);
-                shake = f.killHitStop > 0f ? 0.3f : 0.18f; shakeAmp = f.killShake;
-                yield return HitStop(f.killHitStop);
+                bool shatters = f.killShatter && cam != null && CombatSystem.Instance != null;
+                if (!shatters)
+                {
+                    cinema.Flash(f.killFlash);
+                    cinema.Exposure(cam, f.killExposure, f.killExposureSeconds);
+                    cinema.Vignette(f.killVignette);
+                }
+                // a big knockback: never through a wall, and it lands on the ground where it lands
+                if (f.contactLift > 0f && f.contactTime >= 0f) liftAtKill = LiftAt(f, t - f.contactTime);
+                if (f.victimKnockback > 0.5f) KnockbackRoom(attacker, victim, fwd, f.victimKnockback, V.y, out kbDist, out landDy);
+                if (shatters)
+                {
+                    Animator va = victim.GetComponentInChildren<Animator>();
+                    Transform chest = va != null ? va.GetBoneTransform(HumanBodyBones.Chest) : null;
+                    Vector3 sp = cam.WorldToScreenPoint(chest != null ? chest.position : victim.transform.position + Vector3.up * f.hitEffectHeight);
+                    if (sp.z > 0f)
+                        CombatSystem.Instance.StartCoroutine(FinisherShatter.Play(cam, sp, f.shatterRadius, f.shatterMaterial, f.shatterSound,
+                            f.volume, f.shatterCrackSeconds, 0.9f, f.shatterShards, Time.frameCount));
+                }
+                if (shatters)
+                {
+                    // the glass takes this frame as it is (clean): the flash and the exposure come on the next one, over the cracks
+                    yield return null;
+                    cinema.Flash(f.killFlash);
+                    cinema.Exposure(cam, f.killExposure, f.killExposureSeconds);
+                    cinema.Vignette(f.killVignette);
+                }
+                shake = Mathf.Max(f.killHitStop > 0f ? 0.3f : 0.18f, f.killHitStop * 0.6f + 0.2f); shakeAmp = f.killShake;
+                yield return HitStop(f.killHitStop, cam, f.killShake);
                 slowLeft = f.killSlowSeconds;
             }
             if (killed && !struck && t >= strikeAt)
@@ -360,20 +441,24 @@ public static class FinisherCutscene
                 if (!idled) { idled = true; idleAt = clock; Vector3 d = Hips(A.anim) - hipsStart; d.y = 0f; idleShift = d; }
                 float wI = Mathf.SmoothStep(0f, 1f, (clock - idleAt) / Mathf.Max(0.05f, f.endIdleBlend));
                 A.Idle(wI);
-                attacker.transform.position = S + idleShift * wI;
+                attacker.transform.position = Vector3.Lerp(S + comboShift, S + idleShift, wI);
             }
             else if (f.airDrop > 0f && f.airTo > f.airFrom)
             {
                 float u = Mathf.Clamp01((t - f.airFrom) / (f.airTo - f.airFrom));
-                attacker.transform.position = S + Vector3.down * (f.airDrop * Mathf.Sin(u * Mathf.PI));
+                attacker.transform.position = S + comboShift + Vector3.down * (f.airDrop * Mathf.Sin(u * Mathf.PI));
             }
-            if ((contact && f.contactKnockback > 0f) || (killed && f.victimKnockback > 0f))
+            if ((contact && (f.contactKnockback > 0f || f.contactLift > 0f)) || (killed && f.victimKnockback > 0f))
             {
                 float kc = contact ? Mathf.Clamp01((t - f.contactTime) / 0.25f) : 0f;
                 kc = 1f - (1f - kc) * (1f - kc);
-                float kb = killed ? Mathf.Clamp01((t - killAt) / 0.35f) : 0f;
-                kb = 1f - (1f - kb) * (1f - kb);
-                Vector3 vp = V + fwd * (f.contactKnockback * kc + f.victimKnockback * kb); vp.y = victim.transform.position.y;
+                float ku = killed ? Mathf.Clamp01((t - killAt) / Mathf.Max(0.05f, f.victimKnockbackSeconds)) : 0f;
+                float kb = 1f - (1f - ku) * (1f - ku);
+                Vector3 vp = V + fwd * (f.contactKnockback * kc + kbDist * kb);
+                bool flies = f.contactLift > 0f || (killed && f.victimFlyHeight > 0f);
+                if (!flies) vp.y = victim.transform.position.y;
+                else if (!killed) vp.y = V.y + (contact ? LiftAt(f, t - f.contactTime) : 0f);
+                else vp.y = V.y + Mathf.Lerp(liftAtKill, landDy, ku * ku) + f.victimFlyHeight * 4f * ku * (1f - ku);   // up a little, then down hard
                 victim.transform.position = vp;
             }
 
@@ -423,7 +508,7 @@ public static class FinisherCutscene
         Vector3 r1 = shotNow + side * 1.8f + Vector3.up * 1.6f, r2 = camPos0 + Vector3.up * 1.8f + side * 1.0f;
         ClearPath(shotNow, ref r1, ref r2, camPos0, look);
         Vi?.Keep();
-        bool jumpHome = !tele && A.HasReturn;                                      // a jump back home instead of gliding
+        bool jumpHome = !tele && A.HasReturn && f.returnJumpClip != null;                                      // a jump back home instead of gliding
         float back = Mathf.Max(f.returnSeconds, 0.9f);
         // a long way home: more time in the air (never faster than 5 m/s across the ground), the clip's flight stretched to it
         float clipAir = Mathf.Max(0.05f, f.returnJumpLand - f.returnJumpTakeoff), air = clipAir;
@@ -432,6 +517,14 @@ public static class FinisherCutscene
             Vector3 from = S + e2; from.y = P.y;
             air = Mathf.Max(clipAir, Vector3.Distance(from, P) / 5f);
             back = Mathf.Max(back, f.returnJumpEnd + (air - clipAir) + 0.45f);
+        }
+        bool walkHome = !tele && !jumpHome && f.returnWalk && A.HasReturn;           // walks back home (backwards) instead of gliding
+        float walkSecs = 0f;
+        if (walkHome)
+        {
+            Vector3 from = idled ? S + e2 : S + comboShift; from.y = P.y;
+            walkSecs = Mathf.Max(0.3f, Vector3.Distance(from, P) / Mathf.Max(0.1f, f.stepSpeed));
+            back = Mathf.Max(back, walkSecs + 0.75f);
         }
         float tBlend = 0.25f, tVanish = tBlend + clipVanish, tAppear = tVanish + f.teleportGap;
         if (tele) { back = Mathf.Max(back, tAppear + 0.35f); A.RestartStep(); }
@@ -480,9 +573,21 @@ public static class FinisherCutscene
                 float u = Mathf.Clamp01((e - f.returnJumpTakeoff) / air);              // 0 = takeoff, 1 = landing
                 float ct = e <= f.returnJumpTakeoff ? e : e < f.returnJumpTakeoff + air ? f.returnJumpTakeoff + u * clipAir : e - (air - clipAir);
                 A.ReturnAt(ct, into);
-                Vector3 body = idled ? S + e2 : S + e2 * (1f - into);
+                Vector3 body = idled ? S + e2 : Vector3.Lerp(S + comboShift, S + e2, into);
                 attacker.transform.position = Vector3.Lerp(body, P, u);
                 float settle = Mathf.SmoothStep(0f, 1f, (ct - f.returnJumpEnd) / 0.4f);
+                A.Weight(1f - settle);
+                attacker.transform.rotation = Quaternion.Slerp(faceA, attackerRot0, settle);
+            }
+            else if (walkHome)
+            {
+                // it walks back home (the step clip, backwards, still facing the fallen victim), then turns into its own idle
+                Vector3 body = idled ? S + e2 : S + comboShift;
+                float into = Mathf.SmoothStep(0f, 1f, (e - 0.1f) / 0.3f);
+                float u = Mathf.Clamp01((e - 0.25f) / walkSecs);
+                A.WalkHome(Mathf.Max(0f, e - 0.1f), into * (1f - Mathf.SmoothStep(0f, 1f, (e - 0.25f - walkSecs + 0.15f) / 0.3f)));
+                attacker.transform.position = Vector3.Lerp(body, P, u);
+                float settle = Mathf.SmoothStep(0f, 1f, (e - 0.25f - walkSecs) / 0.4f);
                 A.Weight(1f - settle);
                 attacker.transform.rotation = Quaternion.Slerp(faceA, attackerRot0, settle);
             }
@@ -491,7 +596,7 @@ public static class FinisherCutscene
                 // blend out over the first 0.4 s: transform + pose offset keep the body where it is
                 float w = 1f - Mathf.SmoothStep(0f, 1f, e / 0.4f);
                 A.Weight(w);
-                Vector3 body = idled ? S + e2 : S + e2 * (1f - w);   // in the idle the transform already stands there
+                Vector3 body = idled ? S + e2 : Vector3.Lerp(S + e2, S + comboShift, w);   // in the idle the transform already stands there
                 // then home to its tile
                 float home = Mathf.SmoothStep(0f, 1f, (e - 0.35f) / Mathf.Max(0.2f, back - 0.45f));
                 attacker.transform.position = Vector3.Lerp(body, P, home);
@@ -856,13 +961,52 @@ public static class FinisherCutscene
         done?.Invoke();
     }
 
-    static IEnumerator HitStop(float seconds)
+    static IEnumerator HitStop(float seconds, Camera cam = null, float shake = 0f)
     {
         if (seconds <= 0f) yield break;
         float before = Time.timeScale;
         Time.timeScale = 0.02f;
-        yield return new WaitForSecondsRealtime(seconds);
+        if (cam == null || shake <= 0f) yield return new WaitForSecondsRealtime(seconds);
+        else
+        {
+            // the world stands still, the screen shakes (a heavy blow)
+            Vector3 p0 = cam.transform.position;
+            for (float e = 0f; e < seconds; e += Time.unscaledDeltaTime)
+            {
+                float a = shake * (1f - 0.5f * e / seconds);
+                cam.transform.position = p0 + cam.transform.right * (Mathf.PerlinNoise(Time.unscaledTime * 45f, 3f) - 0.5f) * 2f * a
+                                            + cam.transform.up * (Mathf.PerlinNoise(3f, Time.unscaledTime * 45f) - 0.5f) * 2f * a;
+                yield return null;
+            }
+            cam.transform.position = p0;
+        }
         Time.timeScale = before;
+    }
+
+    /// <summary>The first blow's throw (FinisherData.contactLift): height above the ground dt clip seconds after it.</summary>
+    static float LiftAt(FinisherData f, float dt)
+    {
+        float tp = Mathf.Max(0.05f, f.contactLiftPeak), q = (dt - tp) / tp;
+        return dt <= 0f ? 0f : Mathf.Max(0f, f.contactLift * (1f - q * q));
+    }
+
+    /// <summary>How far the victim can fly back (stops short of a wall) and how high the ground is where it lands.</summary>
+    static void KnockbackRoom(Unit attacker, Unit victim, Vector3 fwd, float want, float groundY, out float dist, out float landDy)
+    {
+        dist = want; landDy = 0f;
+        bool Ours(Collider c) => c.isTrigger || c.GetComponentInParent<Unit>() != null;
+        Vector3 from = victim.transform.position + Vector3.up * 1.0f;
+        float best = float.MaxValue;
+        foreach (var h in Physics.SphereCastAll(from, 0.25f, fwd, want + 0.4f, ~0, QueryTriggerInteraction.Ignore))
+            if (!Ours(h.collider) && h.distance > 0.01f && h.distance < best) best = h.distance;
+        if (best < float.MaxValue) dist = Mathf.Max(0f, best - 0.4f);
+        Vector3 land = victim.transform.position + fwd * dist;
+        var tile = GridManager.Instance != null ? GridManager.Instance.GetTileFromWorldPosition(land) : null;
+        if (tile != null) { landDy = tile.transform.position.y - groundY; if (Mathf.Abs(landDy) <= 1.5f) return; landDy = 0f; }
+        float bestY = float.MaxValue;
+        foreach (var h in Physics.RaycastAll(land + Vector3.up * 2.5f, Vector3.down, 5f, ~0, QueryTriggerInteraction.Ignore))
+            if (!Ours(h.collider) && h.distance < bestY) { bestY = h.distance; landDy = h.point.y - groundY; }
+        if (Mathf.Abs(landDy) > 1.5f) landDy = 0f;
     }
 
     /// <summary>The swing trail: oriented on the attacker's facing, it rides along with its hips while it plays.</summary>
