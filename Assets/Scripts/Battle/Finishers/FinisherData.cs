@@ -102,6 +102,8 @@ public class FinisherData : ScriptableObject
     public float contactTime = 1.33f;
     [Tooltip("The first blow (Contact Time) pushes the victim back this far (m); a victim with no clip of its own also reels (its Impact).")]
     public float contactKnockback = 0f;
+    [Tooltip("Blood on the first blow (Blood prefab below; 1 = the prefab as it is, 0 = none).")]
+    [Range(0f, 2f)] public float contactBlood = 0f;
     [Tooltip("Optional (no Victim Clip): from the first blow on the victim plays this humanoid clip (e.g. a standing death), " +
              "starting this many seconds into it, and keeps its last pose when it is over.")]
     public AnimationClip contactVictimClip;
@@ -281,6 +283,8 @@ public class FinisherHit
     [Tooltip("How hard the screen shakes during the freeze (m).")]
     public float shake = 0.05f;
     [Range(0f, 4f)] public float exposure = 0f;
+    [Tooltip("Blood on this blow (Blood prefab of the finisher; 1 = the prefab as it is, 0 = none).")]
+    [Range(0f, 2f)] public float blood = 0f;
     [Tooltip("The Contact Victim Clip starts over from Contact Victim From (it is hit again).")]
     public bool restartVictimClip = true;
     [Tooltip("Its playback speed from this blow on.")]

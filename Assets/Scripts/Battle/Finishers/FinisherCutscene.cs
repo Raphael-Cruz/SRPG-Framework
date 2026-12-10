@@ -355,6 +355,7 @@ public static class FinisherCutscene
                         to.sqrMagnitude > 0.001f ? Quaternion.LookRotation(to) : Quaternion.identity, f.contactEffectScale);
                 }
                 cinema.Exposure(cam, f.contactExposure, f.killExposureSeconds);
+                if (f.contactBlood > 0f) SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam, f.contactBlood, f.bloodGroundSize * 0.6f);
                 shake = 0.22f; shakeAmp = 0.06f;
                 yield return HitStop(f.contactHitStop);
             }
@@ -392,6 +393,7 @@ public static class FinisherCutscene
                 }
                 else if (visV != null) visV.TriggerHit();
                 cinema.Exposure(cam, h.exposure, f.killExposureSeconds);
+                if (h.blood > 0f) SpawnBlood(f, A, victim.GetComponentInChildren<Animator>(), fwd, cam, h.blood, f.bloodGroundSize * 0.6f);
                 shake = 0.22f; shakeAmp = Mathf.Max(0.04f, h.shake);
                 yield return HitStop(h.hitStop, cam, h.shake);
             }
@@ -1116,7 +1118,7 @@ public static class FinisherCutscene
         SkillPresentation.PlayVfx(f.hitEffect, at, d.sqrMagnitude > 0.001f ? Quaternion.LookRotation(d) : Quaternion.identity, f.hitEffectScale);
     }
 
-    static void SpawnBlood(FinisherData f, Actor a, Animator va, Vector3 fwd, Camera cam)
+    static void SpawnBlood(FinisherData f, Actor a, Animator va, Vector3 fwd, Camera cam, float amount = -1f, float ground = -1f)
     {
         if (f.bloodPrefab == null) return;
         if (va == null) return;
@@ -1127,8 +1129,8 @@ public static class FinisherCutscene
         Vector3 across = hand != null ? Vector3.ProjectOnPlane(hand.position - bone.position, Vector3.up) : Vector3.zero;
         Vector3 toCam = cam != null ? Vector3.ProjectOnPlane(cam.transform.position - bone.position, Vector3.up).normalized : Vector3.zero;
         Vector3 dir = (-fwd * 0.55f + toCam * 0.6f + Vector3.up * 0.3f + across.normalized * 0.15f).normalized;   // out of the throat, towards the lens
-        var b = BloodSpurt.Spawn(f.bloodPrefab, bone, Vector3.up * f.bloodUp - fwd * 0.05f, dir, f.bloodAmount);
-        if (b != null) b.SplatOnGround(f.bloodGroundSize, f.bloodGroundReach, f.bloodGroundDelay, va.gameObject);
+        var b = BloodSpurt.Spawn(f.bloodPrefab, bone, Vector3.up * f.bloodUp - fwd * 0.05f, dir, amount > 0f ? amount : f.bloodAmount);
+        if (b != null) b.SplatOnGround(ground >= 0f ? ground : f.bloodGroundSize, f.bloodGroundReach, f.bloodGroundDelay, va.gameObject);
     }
 
     static void FadeOthersInView(Camera cam, Unit a, Unit v, Dictionary<Unit, UnitGhost> ghosts)
