@@ -204,6 +204,10 @@ public class FinisherData : ScriptableObject
     [Range(0.05f, 1f)] public float killSlowMo = 0.3f;
     [Tooltip("Real seconds the slow motion lasts.")]
     public float killSlowSeconds = 0.55f;
+    [Tooltip("Slow motion from the first blow to the kill (1 = none): the moves between the two read.")]
+    [Range(0.05f, 1f)] public float contactSlowMo = 1f;
+    [Tooltip("Clip seconds before the first blow where the slow motion starts easing in.")]
+    public float contactSlowLead = 0.12f;
     [Tooltip("Real seconds of the freeze on the first blow.")]
     public float contactHitStop = 0.07f;
     [Tooltip("Real seconds of the freeze on the killing blow (0 = none).")]

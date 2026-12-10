@@ -386,6 +386,12 @@ public static class FinisherCutscene
                 push = Mathf.MoveTowards(push, 1f, Time.unscaledDeltaTime * 4f);
             }
             else if (killed) Time.timeScale = timeScale0;
+            else if (f.contactSlowMo < 1f && f.contactTime >= 0f && t >= f.contactTime - f.contactSlowLead)
+            {
+                // from the first blow to the kill everything slows (eases in just before the blow)
+                float u = Mathf.SmoothStep(0f, 1f, (t - (f.contactTime - f.contactSlowLead)) / Mathf.Max(0.01f, f.contactSlowLead));
+                Time.timeScale = timeScale0 * Mathf.Lerp(1f, f.contactSlowMo, u);
+            }
             cinema.Vignette(killed ? Mathf.MoveTowards(cinema.VignetteLevel, 0.35f, Time.unscaledDeltaTime * 0.8f) : 0f);
 
             if (cam != null)
