@@ -62,7 +62,7 @@ public class ShopUI : MonoBehaviour
     [Tooltip("Only for the window made by Tools > Shop > Create Shop UI: resizes it to the proportions of its Frame picture. Leave OFF for a window you laid out yourself.")]
     [SerializeField] private bool autoFitWindow = false;
     [Tooltip("TEST ONLY: starting money used when nothing has set the player's money yet (0 = none).")]
-    [SerializeField] private int testMoney = 2350;
+    [SerializeField] private int testMoney = 0;
     public UnityEvent onOpened;
     public UnityEvent onClosed;
 
