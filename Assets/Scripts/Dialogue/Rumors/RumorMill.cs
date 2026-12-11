@@ -99,6 +99,7 @@ public class RumorMill : MonoBehaviour
                 foreach (Transform child in g.transform)
                 {
                     if (!child.gameObject.activeInHierarchy || child.GetComponentInChildren<Animator>() == null) continue;
+                    if (_book.silentNpcs.Contains(child.name)) continue;
                     if (!_npcs.TryGetValue(child, out Npc n)) { n = Make(child); _npcs[child] = n; }
                     if (n != null) list.Add(n);
                 }

@@ -14,6 +14,8 @@ public class RumorBook : ScriptableObject
 {
     [Tooltip("Children of a scene root with one of these names are the NPCs that spread rumors.")]
     public List<string> npcRoots = new List<string> { "NPC`S" };
+    [Tooltip("NPCs (by object name) under those roots that never get a rumor bubble.")]
+    public List<string> silentNpcs = new List<string>();
     [Tooltip("Two NPCs at most this far apart (metres) talk to each other: one of them gets a conversation for both.")]
     public float pairDistance = 4.5f;
     [Tooltip("Seconds each bubble line stays (plus a little per letter).")]
