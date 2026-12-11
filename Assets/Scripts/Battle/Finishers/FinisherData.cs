@@ -277,6 +277,14 @@ public class FinisherData : ScriptableObject
     public bool attackerLeaves = false;
     [Tooltip("Clip 2 loops from here (seconds into it) to its end while it walks off (0 = no loop): it keeps walking until it is out of the shot.")]
     public float clip2LoopFrom = 0f;
+    [Tooltip("Seconds of cross-fade at each loop of clip 2 (0 = a straight jump back to Clip 2 Loop From).")]
+    public float clip2LoopBlend = 0.2f;
+    [Tooltip("Optional: at Clip 2 Loop From, clip 2 cuts to this walk cycle (an in-place loop) on the same step, turned to face where clip 2's body faces, instead of looping clip 2.")]
+    public AnimationClip leaveWalkClip;
+    [Tooltip("How fast (m/s) the transform carries an in-place walk cycle off (0 for a walk that moves on its own).")]
+    public float leaveWalkSpeed = 1.2f;
+    [Tooltip("Playback speed of the walk cycle (match its steps to Leave Walk Speed so the feet don't slide).")]
+    public float leaveWalkPlaySpeed = 0.87f;
 
     [Header("A helper: another living party member drops in and finishes it")]
     public bool helperCameo = false;

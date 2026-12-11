@@ -61,7 +61,7 @@ public static class FinisherCutscene
             graph = PlayableGraph.Create("Finisher_" + u.name);
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
             output = AnimationPlayableOutput.Create(graph, "Finisher", anim);
-            mixer = AnimationMixerPlayable.Create(graph, 5);
+            mixer = AnimationMixerPlayable.Create(graph, 7);
             if (stepClip != null) { step = AnimationClipPlayable.Create(graph, stepClip); graph.Connect(step, 0, mixer, 0); }
             main = AnimationClipPlayable.Create(graph, mainClip);
             main.SetApplyFootIK(true);
@@ -105,8 +105,129 @@ public static class FinisherCutscene
             return d;
         }
         /// <summary>The blend from the first clip into the second (0..1).</summary>
-        public void Mix2(float b) { if (!on2) return; float w = mixer.GetInputWeight(1) + mixer.GetInputWeight(4); b2 = b; SetMain(w); }
-        void SetMain(float w) { mixer.SetInputWeight(1, w * (1f - b2)); if (main2.IsValid()) mixer.SetInputWeight(4, w * b2); }
+        public void Mix2(float b) { if (!on2) return; float w = mixer.GetInputWeight(1) + mixer.GetInputWeight(4) + mixer.GetInputWeight(6) + (walk.IsValid() ? mixer.GetInputWeight(5) : 0f); b2 = b; SetMain(w); }
+        void SetMain(float w)
+        {
+            mixer.SetInputWeight(1, w * (1f - b2));
+            float m = w * b2 * (1f - bw);
+            if (main2.IsValid()) mixer.SetInputWeight(cur2, m * (1f - lf2));
+            if (alt2.IsValid()) mixer.SetInputWeight(cur2 == 4 ? 6 : 4, m * lf2);
+            if (walk.IsValid()) mixer.SetInputWeight(5, w * b2 * bw);
+        }
+        AnimationClipPlayable alt2; int cur2 = 4; float lf2; Vector3 loopD, loopShiftWas; bool fading2;   // clip 2 looping into a second copy of itself
+        /// <summary>Clip 2 loops back to 'from' with a cross-fade (xf seconds) into a second copy of itself, so a tail
+        /// shorter than one stride still loops without a pop. Returns this frame's move for the transform (the copy
+        /// starts a stride back: the transform walks it forward as the fade goes).</summary>
+        public Vector3 LoopClip2Blend(float from, float xf)
+        {
+            if (!on2) return Vector3.zero;
+            float len = main2.GetAnimationClip().length, now = (float)main2.GetTime();
+            float w = mixer.GetInputWeight(1) + mixer.GetInputWeight(4) + mixer.GetInputWeight(6) + (walk.IsValid() ? mixer.GetInputWeight(5) : 0f);
+            if (!fading2)
+            {
+                if (now < len - xf) return Vector3.zero;
+                int other = cur2 == 4 ? 6 : 4;
+                if (!alt2.IsValid()) { alt2 = AnimationClipPlayable.Create(graph, main2.GetAnimationClip()); alt2.SetApplyFootIK(true); graph.Connect(alt2, 0, mixer, other); }
+                Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+                float wc = mixer.GetInputWeight(cur2);
+                // the stride between the two matching frames: clip 2 at its end, the copy at 'from'
+                main2.SetTime(len); graph.Evaluate(0f); Vector3 h1 = hips.position;
+                main2.SetTime(now);
+                alt2.SetTime(from); alt2.Play();
+                mixer.SetInputWeight(cur2, 0f); mixer.SetInputWeight(other, wc); graph.Evaluate(0f);
+                Vector3 h2 = hips.position;
+                alt2.SetTime(from - xf);                                     // fades in so it is at 'from' when clip 2 hits its end
+                mixer.SetInputWeight(cur2, wc); mixer.SetInputWeight(other, 0f); graph.Evaluate(0f);
+                loopD = h1 - h2; loopD.y = 0f;
+                fading2 = true; lf2 = 0f; loopShiftWas = Vector3.zero;
+            }
+            lf2 = Mathf.Clamp01(((float)alt2.GetTime() - (from - xf)) / Mathf.Max(0.01f, xf));
+            float sm = Mathf.SmoothStep(0f, 1f, lf2);
+            Vector3 shiftNow;
+            float oldT = (float)main2.GetTime();
+            if (sm >= 1f || oldT >= len)
+            {
+                // the last frame: the ending clip is held at its end - carry it on by its own last step, onto the copy alone
+                Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+                float over = Mathf.Max(0f, oldT - len), back = Mathf.Max(over, 1f / 60f);
+                lf2 = 0f; SetMain(w);
+                main2.SetTime(len); graph.Evaluate(0f); Vector3 a = hips.position;
+                main2.SetTime(len - back); graph.Evaluate(0f); Vector3 b = hips.position;
+                main2.SetTime(oldT);
+                lf2 = 1f; SetMain(w); graph.Evaluate(0f); Vector3 c = hips.position;
+                shiftNow = a + (a - b) * (over / back) - c; shiftNow.y = 0f;
+                sm = 1f;
+            }
+            else
+            {
+                // the humanoid blend doesn't move the body linearly: keep it where the ending clip alone would put it
+                Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+                lf2 = 0f; SetMain(w); graph.Evaluate(0f); Vector3 hOld = hips.position;
+                lf2 = sm; SetMain(w); graph.Evaluate(0f); Vector3 hMix = hips.position;
+                shiftNow = hOld - hMix; shiftNow.y = 0f;
+            }
+            lf2 = sm; SetMain(w);
+            Vector3 step = shiftNow - loopShiftWas; loopShiftWas = shiftNow;
+            if (sm >= 1f)
+            {
+                looped += (float)main2.GetTime() - (float)alt2.GetTime();   // the timeline carries on
+                var old = main2; main2 = alt2; alt2 = old; alt2.Pause();
+                cur2 = cur2 == 4 ? 6 : 4; lf2 = 0f; fading2 = false; SetMain(w);
+            }
+            return step;
+        }
+        AnimationClipPlayable walk; float bw, walkT0, walkMain0; int walkCycle;
+        /// <summary>A walk cycle that moves on its own (root motion kept in the pose) jumps back a stride each loop:
+        /// returns how far to move the transform so the body carries on (zero for an in-place walk).</summary>
+        public Vector3 WalkLoopShift()
+        {
+            if (!walk.IsValid()) return Vector3.zero;
+            float len = Mathf.Max(0.05f, walk.GetAnimationClip().length), t = (float)walk.GetTime();
+            int c = Mathf.FloorToInt(t / len);
+            if (c == walkCycle) return Vector3.zero;
+            walkCycle = c;
+            Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips);
+            walk.SetTime(c * len - 0.001f); graph.Evaluate(0f); Vector3 h1 = hips.position;
+            walk.SetTime(c * len); graph.Evaluate(0f); Vector3 h2 = hips.position;
+            walk.SetTime(t); graph.Evaluate(0f);
+            Vector3 d = h1 - h2; d.y = 0f;
+            return d;
+        }
+        public bool Walking => walk.IsValid();
+        /// <summary>Clip 2 cuts to a walk cycle (in place) on the same step: the same foot forward, the unit turned so the
+        /// walk faces where clip 2's body faces (a cross-fade can't: humanoid poses this far apart in yaw collapse mid-blend).
+        /// Returns how far (horizontally) to move the transform so the hips stay put; dir = the way the body now faces.</summary>
+        public Vector3 StartWalk(AnimationClip clip, float speed, out Vector3 dir)
+        {
+            dir = Vector3.zero;
+            if (!on2 || walk.IsValid() || clip == null) return Vector3.zero;
+            float w = mixer.GetInputWeight(1) + mixer.GetInputWeight(4);
+            Transform hips = anim.GetBoneTransform(HumanBodyBones.Hips), lf = anim.GetBoneTransform(HumanBodyBones.LeftFoot), rf = anim.GetBoneTransform(HumanBodyBones.RightFoot);
+            Quaternion Facing() { Vector3 v = Vector3.ProjectOnPlane(hips.forward, Vector3.up); return Quaternion.LookRotation(v.sqrMagnitude > 1e-4f ? v : unit.transform.forward); }
+            graph.Evaluate(0f);
+            Vector3 h1 = hips.position; Quaternion y1 = Facing(); float foot1 = Mathf.Min(lf.position.y, rf.position.y);
+            Vector3 legs = Quaternion.Inverse(y1) * (lf.position - rf.position);
+            float main0 = MainTime;
+            walk = AnimationClipPlayable.Create(graph, clip); walk.SetApplyFootIK(true);
+            graph.Connect(walk, 0, mixer, 5);
+            mixer.SetInputWeight(1, 0f); mixer.SetInputWeight(4, 0f); mixer.SetInputWeight(5, 1f);
+            float best = 0f, bestD = float.MaxValue, len = clip.length;
+            for (int i = 0; i < 30; i++)                                   // the same leg forward as clip 2 now
+            {
+                walk.SetTime(len * i / 30f); graph.Evaluate(0f);
+                float d = ((Quaternion.Inverse(Facing()) * (lf.position - rf.position)) - legs).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = len * i / 30f; }
+            }
+            walk.SetTime(best); graph.Evaluate(0f);
+            unit.transform.rotation = (y1 * Quaternion.Inverse(Facing())) * unit.transform.rotation;
+            graph.Evaluate(0f);
+            Vector3 h2 = hips.position; dir = Facing() * Vector3.forward;
+            float foot2 = Mathf.Min(lf.position.y, rf.position.y);
+            walk.SetSpeed(speed); walk.Play();
+            walkT0 = best; walkMain0 = main0; walkCycle = 0; bw = 1f; SetMain(w);
+            Vector3 d2 = h1 - h2; d2.y = foot1 - foot2;                     // a walk with its hips higher would float: feet down to where they were
+            return d2;
+        }
         public void RestartStep() { if (step.IsValid()) { step.SetTime(0); step.Play(); } }
         /// <summary>The way home (a jump back): held at clip time t, weight w over whatever was playing.</summary>
         public void ReturnAt(float t, float w)
@@ -116,6 +237,8 @@ public static class FinisherCutscene
             ret.SetTime(Mathf.Max(0f, t));
             mixer.SetInputWeight(0, 0f); mixer.SetInputWeight(1, w1 * (1f - w));
             if (main2.IsValid()) mixer.SetInputWeight(4, w4 * (1f - w));
+            mixer.SetInputWeight(6, 0f);
+            if (walk.IsValid()) mixer.SetInputWeight(5, 0f);
             if (idle.IsValid()) mixer.SetInputWeight(2, w2 * (1f - w));
             mixer.SetInputWeight(3, w);
         }
@@ -130,11 +253,12 @@ public static class FinisherCutscene
             ret.SetTime(Mathf.Repeat(Mathf.Max(0f, t), len));
             mixer.SetInputWeight(0, 0f); mixer.SetInputWeight(3, w); mixer.SetInputWeight(1, w1 * (1f - w));
             if (main2.IsValid()) mixer.SetInputWeight(4, w4 * (1f - w));
+            mixer.SetInputWeight(6, 0f);
             if (idle.IsValid()) mixer.SetInputWeight(2, w2 * (1f - w));
         }
         bool walkStarted;
         /// <summary>Seconds on the move's timeline (with a combo: Clip 2 At + time into clip 2 - Clip 2 From).</summary>
-        public float MainTime => on2 ? c2At + ((float)main2.GetTime() - c2From) + looped : (float)main.GetTime();
+        public float MainTime => walk.IsValid() ? walkMain0 + ((float)walk.GetTime() - walkT0) / Mathf.Max(0.01f, (float)walk.GetSpeed()) * 1f : on2 ? c2At + ((float)main2.GetTime() - c2From) + looped : (float)main.GetTime();
         float looped;
         /// <summary>Clip 2 loops back to 'from' at its end (a walk on and on): returns how far to move the transform so
         /// the body carries on from where it got to. The timeline (MainTime) keeps running.</summary>
@@ -354,6 +478,7 @@ public static class FinisherCutscene
         float liftAtKill = 0f, kbDist = f.victimKnockback, landDy = 0f;
         float shake = 0f, shakeAmp = 0f, push = 0f, slowLeft = 0f;
         Vector3 drift = fwd * f.shotDrift;                                               // the shot creeps along with the action
+        Vector3 walkShift = Vector3.zero, walkDir = -fwd; float walkAt = 0f, walkGone = 0f;   // the walk off after clip 2's turn
         float clock = 0f;
         while (clock < length + f.holdAfter)
         {
@@ -363,8 +488,13 @@ public static class FinisherCutscene
             {
                 float b = Mathf.SmoothStep(0f, 1f, (clock - comboAt) / Mathf.Max(0.01f, f.clip2Blend));
                 A.Mix2(b);
-                if (f.clip2LoopFrom > 0f && !left) loopShift += A.LoopClip2(f.clip2LoopFrom);
-                attacker.transform.position = S + comboShift * b + loopShift;
+                if (f.leaveWalkClip != null && f.clip2LoopFrom > 0f && !A.Walking && A.MainTime - f.clip2At + f.clip2From >= f.clip2LoopFrom)
+                { walkShift = A.StartWalk(f.leaveWalkClip, f.leaveWalkPlaySpeed, out walkDir); walkAt = clock;
+                  }
+                else if (f.clip2LoopFrom > 0f && !left && !A.Walking)
+                    loopShift += f.clip2LoopBlend > 0f ? A.LoopClip2Blend(f.clip2LoopFrom, f.clip2LoopBlend) : A.LoopClip2(f.clip2LoopFrom);
+                if (A.Walking) { walkGone += f.leaveWalkSpeed * Time.deltaTime; loopShift += A.WalkLoopShift(); }
+                attacker.transform.position = S + comboShift * b + loopShift + walkShift + walkDir * walkGone;
             }
             float t = A.MainTime;
             Vc?.Weight(Mathf.SmoothStep(0f, 1f, (clock - vcAt) / 0.08f));
