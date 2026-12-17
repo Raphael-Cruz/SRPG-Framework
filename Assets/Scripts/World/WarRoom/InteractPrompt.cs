@@ -6,7 +6,8 @@ using UnityEngine;
 /// It is always faintly visible (so the player sees where things are) and lights up while the player can use it.
 /// Whoever owns the action (RestBed, SceneDoor, WarRoomSpot) calls SetActive(true / false).
 ///
-/// The look is the prefab Resources/UI/WarRoom/InteractPrompt (a small world-space Canvas; edit it freely - parts
+/// In play it shows as a screen overlay copy (screenSpace, prefab Resources/UI/Prompts/ScreenPrompt - see
+/// ScreenPromptFollow); the world look is the prefab Resources/UI/WarRoom/InteractPrompt (a small world-space Canvas; edit it freely - parts
 /// are found by name: Plate, Label, DPad, DPad/Key, DPadGlow). It is the action banner: the button icon (DPad), the
 /// leather strip (Plate) and the action name (Label). DPadGlow lights up and pulses while the action can be used.
 ///
@@ -41,8 +42,14 @@ public class InteractPrompt : MonoBehaviour
     [Tooltip("Keyboard: the blank badge; the key's letter goes in the DPad/Key text.")]
     public Sprite keyBadge;
     public string keyboardKey = "E";
+    [Header("Screen copy")]
+    [Tooltip("Show the prompt as a screen overlay over this spot (prefab Resources/UI/Prompts/ScreenPrompt): same size at " +
+             "any distance, never cut by walls. Off = the old world-space canvas of this object.")]
+    public bool screenSpace = true;
 
     CanvasGroup _group;
+    Transform _parts;                // where the parts are: this object, or its screen copy
+    ScreenPromptFollow _screen;
     TMP_Text _label;
     UnityEngine.UI.Image _plate, _glow, _icon;
     TMP_Text _key;
@@ -53,7 +60,13 @@ public class InteractPrompt : MonoBehaviour
 
     void Awake()
     {
-        _group = GetComponentInChildren<CanvasGroup>(true);
+        _parts = transform;
+        Sprite handPlate = null;
+        var worldPlate = Find("Plate")?.GetComponent<UnityEngine.UI.Image>();
+        if (worldPlate != null && worldPlate.sprite != null && worldPlate.sprite != plateIdle && worldPlate.sprite != plateActive) handPlate = worldPlate.sprite;
+        if (screenSpace && Application.isPlaying) MakeScreenCopy();
+        _group = _screen != null ? _screen.GetComponent<CanvasGroup>() : GetComponentInChildren<CanvasGroup>(true);
+        if (_screen != null && handPlate != null) { var sp = Find("Plate")?.GetComponent<UnityEngine.UI.Image>(); if (sp != null) sp.sprite = handPlate; }
         _label = Find("Label")?.GetComponent<TMP_Text>();
         _plate = Find("Plate")?.GetComponent<UnityEngine.UI.Image>();
         _glow = Find("DPadGlow")?.GetComponent<UnityEngine.UI.Image>();
@@ -67,11 +80,26 @@ public class InteractPrompt : MonoBehaviour
 
     Transform Find(string path)
     {
-        Transform t = transform.Find(path);
+        Transform t = _parts.Find(path);
         if (t != null) return t;
-        foreach (Transform c in transform) { t = c.Find(path); if (t != null) return t; }   // under the Canvas child
+        foreach (Transform c in _parts) { t = c.Find(path); if (t != null) return t; }   // under the Canvas / Prompt child
         return null;
     }
+
+    // the screen overlay copy; the world canvas is switched off (kept, so turning screenSpace off brings it back)
+    void MakeScreenCopy()
+    {
+        var prefab = Resources.Load<ScreenPromptFollow>("UI/Prompts/ScreenPrompt");
+        if (prefab == null) return;
+        _screen = Instantiate(prefab);
+        _screen.name = "ScreenPrompt (" + name + ")";
+        _screen.target = transform;
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(_screen.gameObject, gameObject.scene);
+        foreach (Canvas c in GetComponentsInChildren<Canvas>(true)) c.enabled = false;
+        _parts = _screen.transform;
+    }
+
+    void OnDestroy() { if (_screen != null) Destroy(_screen.gameObject); }
 
     void OnEnable() { LocalizationManager.OnLanguageChanged += OnLanguage; InputGlyphs.Changed += RefreshIcon; Refresh(); }
     void OnDisable() { LocalizationManager.OnLanguageChanged -= OnLanguage; InputGlyphs.Changed -= RefreshIcon; }
@@ -127,6 +155,7 @@ public class InteractPrompt : MonoBehaviour
         if (_alpha < 0f) _alpha = target;
         _alpha = Mathf.MoveTowards(_alpha, target, fadeTime > 0f ? Time.unscaledDeltaTime / fadeTime : 1f);
         if (_group != null) _group.alpha = _alpha;
+        if (_screen != null) _screen.lit = _active && !_hidden;
         Sprite plate = _active ? plateActive : plateIdle;
         if (!_ownArt && _plate != null && plate != null && _plate.sprite != plate) _plate.sprite = plate;
         if (_glow != null)

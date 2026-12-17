@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Limits where the player can walk in the exploration map (the "road"): the player keeps its depth movement
 // (W/S) but can never leave the road.
@@ -79,9 +80,13 @@ public class RoadBounds : MonoBehaviour
         Vector3 best = position;
         float bestSqr = float.MaxValue;
 
+        // only the road of the district the player is in: another district's pieces (the War Room's, kept loaded
+        // and partly active while away) never pull him over there
+        Scene here = ExplorationDistrict.Current != null ? ExplorationDistrict.Current.gameObject.scene : default;
         foreach (RoadBounds piece in Pieces)
         {
             if (piece == null) continue;
+            if (here.IsValid() && piece.gameObject.scene != here) continue;
 
             Vector3 nearest = piece.NearestInside(position);
             float sqr = (nearest - position).sqrMagnitude;

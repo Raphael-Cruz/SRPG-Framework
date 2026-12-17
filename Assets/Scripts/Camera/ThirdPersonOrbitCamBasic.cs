@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 // This class corresponds to the 3rd person camera features.
 public class ThirdPersonOrbitCamBasic : MonoBehaviour 
@@ -36,6 +37,53 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 		[Tooltip("Segundos para chegar neste preset (usado quando a camera ENTRA nele).")]
 		public float blendTime = 1f;
 	}
+
+	// ------------------------------------------------------------------
+	// CAMERA STYLE. Zones = the camera zones of the map decide the view (fixed points, side view, behind the back):
+	// used indoors (War Room, interiors). FreeOrbit = a free third-person camera turned with the mouse / right stick:
+	// used in the open city (Kirkestrand, Industrial). The district the player is in sets it (ExplorationDistrict).
+	// In FreeOrbit the camera zones are ignored, except the ones marked "Use In Free Camera".
+	// ------------------------------------------------------------------
+	public enum Style { Zones, FreeOrbit }
+
+	[System.Serializable]
+	public class FreeOrbitSettings
+	{
+		[Tooltip("Distancia normal da camera ate o personagem (m).")]
+		public float distance = 3.6f;
+		[Tooltip("Zoom com a roda do mouse: mais perto / mais longe (m).")]
+		public float minDistance = 1.8f, maxDistance = 6f;
+		[Tooltip("Altura do ponto que a camera mira (a partir dos pes).")]
+		public float pivotHeight = 1.55f;
+		[Tooltip("Deslocamento por cima do ombro (+ = personagem um pouco a esquerda da tela).")]
+		public float shoulder = 0.35f;
+		[Tooltip("Inclinacao minima / maxima (graus). Negativo = camera embaixo olhando para cima.")]
+		public float minPitch = -30f, maxPitch = 65f;
+		[Tooltip("Inclinacao ao entrar no modo livre.")]
+		public float startPitch = 14f;
+		[Tooltip("Graus por pixel do mouse.")]
+		public float mouseSensitivity = 0.07f;
+		[Tooltip("Graus por segundo com o analogico direito no fim do curso.")]
+		public float stickSpeed = 120f;
+		[Tooltip("Suavidade do giro (segundos): a camera chega ao angulo pedido com um leve amortecimento, sem trancos.")]
+		public float lookSmoothTime = 0.06f;
+		public bool invertY = false;
+		public float fov = 55f;
+		[Tooltip("Segundos sem mexer na camera para ela voltar devagar para as costas do personagem enquanto ele anda. 0 = nunca.")]
+		public float recenterDelay = 2.2f;
+		[Tooltip("Velocidade dessa volta (graus por segundo).")]
+		public float recenterSpeed = 60f;
+		[Tooltip("Raio da colisao da camera com paredes (m).")]
+		public float collisionRadius = 0.22f;
+		[Tooltip("Suavidade da altura (escadas, degraus) em segundos.")]
+		public float heightSmoothTime = 0.12f;
+		[Tooltip("Prende e esconde o cursor do mouse enquanto o jogador explora (solta em janelas e dialogos).")]
+		public bool lockCursor = true;
+	}
+
+	[Header("Camera style")]
+	public Style style = Style.Zones;
+	public FreeOrbitSettings free = new FreeOrbitSettings();
 
 	[Header("Side View (2D-style)")]
 	public bool sideView = true;
@@ -376,8 +424,147 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	void LateUpdate()
 	{
 		if (!sideView) return;
+		UpdateCursor();
 		if (Time.unscaledTime < snapUntil) { SnapNow(); return; }
+		if (FreeActive()) { FreeOrbitUpdate(false); return; }
+		freeInitialized = false;
 		SideViewUpdate();
+	}
+
+	void OnDisable()
+	{
+		// a cutscene / battle takes the camera: give the mouse back
+		if (cursorLocked) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; cursorLocked = false; }
+	}
+
+	/// <summary>Switches between the zone cameras and the free third-person camera (called by the district).</summary>
+	public void SetStyle(Style newStyle)
+	{
+		if (style == newStyle) return;
+		style = newStyle;
+		freeInitialized = false;
+		ViewChangeId++;
+	}
+
+	// ---- free third-person camera
+
+	private bool freeInitialized;
+	private float freeYawTarget, freePitchTarget, freeYawVel, freePitchVel;
+	private float freeYaw, freePitch, freeDistance, freeCurrentDistance, freeLastLook, freePivotYVel;
+	private Vector3 freePivot;
+	private bool cursorLocked;
+
+	// the free camera runs unless a zone marked for it takes over (a special view in the open city)
+	private bool FreeActive()
+	{
+		if (style != Style.FreeOrbit) return false;
+		CameraZone activeZone = zones.Count > 0 ? zones[zones.Count - 1] : null;
+		return activeZone == null || !activeZone.UseInFreeCamera;
+	}
+
+	private static bool PlayerBusy()
+	{
+		return UIFocus.Blocked || (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive);
+	}
+
+	private void UpdateCursor()
+	{
+		bool want = style == Style.FreeOrbit && free.lockCursor && FreeActive() && !UIFocus.AnyOpen
+			&& !(DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) && Application.isFocused;
+		if (want == cursorLocked) return;
+		cursorLocked = want;
+		Cursor.lockState = want ? CursorLockMode.Locked : CursorLockMode.None;
+		Cursor.visible = !want;
+	}
+
+	private void FreeOrbitUpdate(bool snap)
+	{
+		Camera c = cam.GetComponent<Camera>();
+		if (playerBody == null) playerBody = player.GetComponent<Rigidbody>();
+		Vector3 target = player.position + Vector3.up * free.pivotHeight;
+		if (!freeInitialized || snap)
+		{
+			if (!freeInitialized || snap) { freeYaw = freeYawTarget = player.eulerAngles.y; freePitch = freePitchTarget = free.startPitch; freeYawVel = freePitchVel = 0f; }
+			if (!freeInitialized) freeDistance = free.distance;
+			freeCurrentDistance = freeDistance;
+			freePivot = target; freePivotYVel = 0f;
+			freeLastLook = Time.time;
+			freeInitialized = true;
+			snap = true;
+		}
+
+		// look: mouse (pixels) and right stick (rate)
+		if (!PlayerBusy())
+		{
+			Vector2 look = Vector2.zero;
+			if (Mouse.current != null && cursorLocked) look += Mouse.current.delta.ReadValue() * free.mouseSensitivity;
+			if (Gamepad.current != null)
+			{
+				Vector2 stick = Gamepad.current.rightStick.ReadValue();
+				if (stick.sqrMagnitude > 0.02f) look += stick * free.stickSpeed * Time.deltaTime;
+			}
+			if (look.sqrMagnitude > 0.0001f) freeLastLook = Time.time;
+			freeYawTarget += look.x;
+			freePitchTarget += (free.invertY ? look.y : -look.y);
+			// zoom: mouse wheel
+			if (Mouse.current != null)
+			{
+				float wheel = Mouse.current.scroll.ReadValue().y;
+				if (Mathf.Abs(wheel) > 0.01f) freeDistance = Mathf.Clamp(freeDistance - Mathf.Sign(wheel) * 0.4f, free.minDistance, free.maxDistance);
+			}
+		}
+		freePitchTarget = Mathf.Clamp(freePitchTarget, free.minPitch, free.maxPitch);
+
+		// walking on without touching the camera: it drifts back behind his back (not when he walks towards it)
+		if (free.recenterDelay > 0f && Time.time - freeLastLook > free.recenterDelay && playerBody != null)
+		{
+			Vector3 v = playerBody.linearVelocity; v.y = 0f;
+			if (v.magnitude > 1.5f)
+			{
+				float moveYaw = Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg;
+				if (Mathf.Abs(Mathf.DeltaAngle(freeYaw, moveYaw)) < 60f)   // walking away from it, not sideways
+					freeYawTarget = Mathf.MoveTowardsAngle(freeYawTarget, moveYaw, free.recenterSpeed * Time.deltaTime);
+			}
+		}
+		if (snap) { freeYaw = freeYawTarget; freePitch = freePitchTarget; }
+		else
+		{
+			freeYaw = Mathf.SmoothDampAngle(freeYaw, freeYawTarget, ref freeYawVel, Mathf.Max(0.001f, free.lookSmoothTime));
+			freePitch = Mathf.SmoothDamp(freePitch, freePitchTarget, ref freePitchVel, Mathf.Max(0.001f, free.lookSmoothTime));
+		}
+
+		// the pivot follows at once sideways, softly up and down (steps, stairs)
+		if (snap) freePivot = target;
+		else
+		{
+			freePivot.x = target.x; freePivot.z = target.z;
+			freePivot.y = Mathf.SmoothDamp(freePivot.y, target.y, ref freePivotYVel, Mathf.Max(0.01f, free.heightSmoothTime));
+		}
+
+		Quaternion rot = Quaternion.Euler(freePitch, freeYaw, 0f);
+		Vector3 origin = freePivot + rot * Vector3.right * free.shoulder;
+		Vector3 back = -(rot * Vector3.forward);
+
+		// walls between the pivot and the camera: come in at once, go back out softly
+		float allowed = freeDistance;
+		Vector3 fromPivot = origin - freePivot;
+		float sideClear = fromPivot.magnitude;
+		if (sideClear > 0.001f && Physics.SphereCast(freePivot, free.collisionRadius, fromPivot / sideClear, out RaycastHit sideHit, sideClear, ~0, QueryTriggerInteraction.Ignore) && !sideHit.transform.IsChildOf(player))
+			origin = freePivot + fromPivot / sideClear * Mathf.Max(0f, sideHit.distance - 0.05f);
+		foreach (RaycastHit hit in Physics.SphereCastAll(origin, free.collisionRadius, back, freeDistance, ~0, QueryTriggerInteraction.Ignore))
+		{
+			if (hit.transform.IsChildOf(player) || hit.transform == transform || hit.distance <= 0f) continue;
+			allowed = Mathf.Min(allowed, Mathf.Max(0.3f, hit.distance - 0.08f));
+		}
+		if (snap || allowed < freeCurrentDistance) freeCurrentDistance = allowed;
+		else freeCurrentDistance = Mathf.MoveTowards(freeCurrentDistance, allowed, 3f * Time.deltaTime);
+
+		cam.position = origin + back * freeCurrentDistance;
+		cam.rotation = rot;
+		cFov = snap ? free.fov : Mathf.Lerp(c.fieldOfView, free.fov, 1f - Mathf.Exp(-4f * Time.deltaTime));
+		c.fieldOfView = cFov;
+		angleH = freeYaw;
+		wasFixed = true;    // leaving the free camera for a zone view glides instead of snapping
 	}
 
 	// ---- cuts: behind a black screen the camera goes straight to where it belongs (no glide across the map)
@@ -396,6 +583,7 @@ public class ThirdPersonOrbitCamBasic : MonoBehaviour
 	public void SnapNow()
 	{
 		if (cam == null || player == null) return;
+		if (FreeActive()) { FreeOrbitUpdate(true); return; }
 		CameraZone activeZone = zones.Count > 0 ? zones[zones.Count - 1] : stickyZone;
 		// clear every glide: the next update starts from rest
 		sideVelocity = Vector3.zero; wasFixed = false; returnUntil = 0f; tpEnterUntil = 0f; tpYawVelocity = 0f; lookAheadCurrent = 0f;

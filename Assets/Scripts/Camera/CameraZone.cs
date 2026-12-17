@@ -112,6 +112,9 @@ public class CameraZone : MonoBehaviour
     private ZoneView Current => (useEntrySides && enteredRed) ? redSide : null;
 
     public ThirdPersonOrbitCamBasic.SideViewPreset Preset => Current != null ? Current.preset : preset;
+    [Tooltip("Normalmente as zonas sao ignoradas onde a camera e livre (Kirkestrand, Industrial). Marque para esta zona valer mesmo la (um angulo especial).")]
+    [SerializeField] private bool useInFreeCamera = false;
+    public bool UseInFreeCamera => useInFreeCamera;
     public bool IsFixed => (Current != null ? Current.mode : mode) == ZoneMode.FixedPoint;
     public bool IsThirdPerson => (Current != null ? Current.mode : mode) == ZoneMode.ThirdPerson;
     public ThirdPersonSettings ThirdPerson => Current != null ? Current.thirdPerson : thirdPerson;

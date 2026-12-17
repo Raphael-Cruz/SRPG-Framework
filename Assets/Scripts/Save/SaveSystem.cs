@@ -47,6 +47,7 @@ public static class SaveSystem
         public int gold; public bool goldSet;
         public List<PartyInventory.Entry> inventory = new List<PartyInventory.Entry>();
         public List<PartyInventory.Entry> chest = new List<PartyInventory.Entry>();
+        public List<KeyItemBag.Entry> keyItems = new List<KeyItemBag.Entry>();   // the BAG tab (quest items, collectibles)
         public List<PartyEquipment.SavedSlot> equipment = new List<PartyEquipment.SavedSlot>();
         public List<UnitSave> units = new List<UnitSave>();
     }
@@ -121,6 +122,7 @@ public static class SaveSystem
         };
         if (auto) KeepPlace(d);
         d.inventory = PartyInventory.Snapshot();   // every character's bag (Entry.owner)
+        d.keyItems = KeyItemBag.Snapshot();
         foreach (var e in PartyStorage.Items) d.chest.Add(new PartyInventory.Entry { itemName = e.itemName, quantity = e.quantity });
         foreach (UnitData u in GameDatabase.Party) if (u != null) d.units.Add(new UnitSave { unit = u.name, level = u.Level, exp = u.Exp });
 
@@ -222,6 +224,7 @@ public static class SaveSystem
         if (d.goldSet) PlayerWallet.Set(d.gold);
         PartyInventory.ReplaceAll(d.inventory);
         PartyStorage.ReplaceAll(d.chest);
+        KeyItemBag.ReplaceAll(d.keyItems);
         foreach (UnitSave u in d.units) { UnitData data = GameDatabase.Unit(u.unit); if (data != null) UnitProgress.Set(data, u.level, u.exp); }
         PartyEquipment.Import(d.equipment, GameDatabase.Unit);
         QuestLog.StartFollowUps();

@@ -108,6 +108,8 @@ Assets/JMO Assets
 Assets/JMO Assets.meta
 Assets/LeartesStudios
 Assets/LeartesStudios.meta
+Assets/Invector-3rdPersonController_LITE
+Assets/Invector-3rdPersonController_LITE.meta
 Assets/MeshyImports
 Assets/MeshyImports.meta
 Assets/TerrainTextures
@@ -133,3 +135,14 @@ Assets/_Recovery.meta
 # trailer recordings (Unity Recorder clips and edit outputs; the edit script stays in git)
 /Recordings/**/*.mp4
 /Recordings/Trailer/_edit/
+# third-party packs (backed up outside git)
+Assets/Advance Studios
+Assets/Advance Studios.meta
+Assets/Old Sea Port
+Assets/Old Sea Port.meta
+# backups
+LightingBackups/
+TerrainBackups/
+# generated mesh assets over GitHub's 100 MB limit (backed up outside git)
+Assets/Prefabs/Structures/WorkersDistrict/WorkersDistrict_Phase4_Meshes.asset
+Assets/Prefabs/Structures/Merged/Kirkestrand_Workers_District_Houses__Kitbash_.asset

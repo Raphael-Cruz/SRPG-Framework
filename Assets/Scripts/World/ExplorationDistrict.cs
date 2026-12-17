@@ -27,6 +27,11 @@ public class ExplorationDistrict : MonoBehaviour
     [Tooltip("When the player is in ANOTHER district, every object of this scene is switched off (performance), " +
              "except the Keep Active list.")]
     public bool deactivateWhenAway = false;
+    [Tooltip("Districts that share the SAME space as this one (e.g. Kirkestrand and Kirkestrand_Industrial: one map split " +
+             "in two scenes). Going to one of them never switches this district off, so its objects stay in view.")]
+    public List<string> sharesSpaceWith = new List<string>();
+    [Tooltip("Camera here: Zones = the map's camera zones (interiors, War Room); FreeOrbit = free third-person camera (open city).")]
+    public ThirdPersonOrbitCamBasic.Style cameraStyle = ThirdPersonOrbitCamBasic.Style.Zones;
 
     [Tooltip("Objects of this scene that stay on while the player is in another district (light, global volume, " +
              "EventSystem, menus...).")]
@@ -36,12 +41,17 @@ public class ExplorationDistrict : MonoBehaviour
              "middle of another district).")]
     public List<GameObject> onlyWhenHere = new List<GameObject>();
 
+    [Tooltip("Objects of this scene that go off while the player is in a district of Shares Space With (the same map), " +
+             "because they are far away and never seen from there (e.g. the slums while in Kirkestrand_Industrial). " +
+             "They come back on when the player returns here.")]
+    public List<GameObject> offWhileSharing = new List<GameObject>();
+
     static readonly List<ExplorationDistrict> _all = new List<ExplorationDistrict>();
     public static ExplorationDistrict Current { get; private set; }
     public static bool Any => _all.Count > 0;
 
     readonly List<GameObject> _switchedOff = new List<GameObject>();
-    bool _away;
+    bool _away, _asleep;
 
     void OnEnable() { if (!_all.Contains(this)) _all.Add(this); }
     void OnDestroy() { _all.Remove(this); if (Current == this) Current = null; }
@@ -49,7 +59,7 @@ public class ExplorationDistrict : MonoBehaviour
     void Start()
     {
         if (startHere && Current == null) { Current = this; Arrive(); }
-        else if (Current != this) GoAway();
+        else if (Current != this) GoAway(Current);
     }
 
     public static ExplorationDistrict Of(Scene scene)
@@ -72,14 +82,19 @@ public class ExplorationDistrict : MonoBehaviour
     {
         if (Current == this) return;
         Switching?.Invoke(Current, this);
-        if (Current != null) Current.GoAway();
+        if (Current != null) Current.GoAway(this);
+        // a district left awake because it shares space with the one we came from goes to sleep now, unless it
+        // shares space with this one too
+        foreach (ExplorationDistrict d in _all) if (d != null && d != this && d._away && !d._asleep && !d.SharesSpace(this)) d.Sleep();
         Current = this;
         Arrive();
     }
 
     void Arrive()
     {
-        _away = false;
+        _away = false; _asleep = false;
+        var orbit = FindFirstObjectByType<ThirdPersonOrbitCamBasic>(FindObjectsInactive.Include);
+        if (orbit != null) orbit.SetStyle(cameraStyle);
         foreach (GameObject go in _switchedOff) if (go != null) go.SetActive(true);
         _switchedOff.Clear();
         foreach (GameObject go in onlyWhenHere) if (go != null) go.SetActive(true);
@@ -87,12 +102,31 @@ public class ExplorationDistrict : MonoBehaviour
         if (gameObject.scene.isLoaded) SceneManager.SetActiveScene(gameObject.scene);
     }
 
-    void GoAway()
+    bool SharesSpace(ExplorationDistrict other)
+    {
+        if (other == null) return false;
+        return sharesSpaceWith.Contains(other.gameObject.scene.name) || other.sharesSpaceWith.Contains(gameObject.scene.name);
+    }
+
+    void GoAway(ExplorationDistrict next)
     {
         if (_away) return;
         _away = true;
         foreach (GameObject go in onlyWhenHere) if (go != null) go.SetActive(false);
-        if (!deactivateWhenAway) return;
+        if (!SharesSpace(next)) { Sleep(); return; }
+        // the same map: its objects stay in view, except the far parts never seen from there
+        foreach (GameObject go in offWhileSharing)
+        {
+            if (go == null || !go.activeSelf) continue;
+            go.SetActive(false);
+            _switchedOff.Add(go);
+        }
+    }
+
+    void Sleep()
+    {
+        if (_asleep || !deactivateWhenAway) return;
+        _asleep = true;
         foreach (GameObject root in gameObject.scene.GetRootGameObjects())
         {
             if (root == gameObject || !root.activeSelf || keepActiveWhenAway.Contains(root)) continue;

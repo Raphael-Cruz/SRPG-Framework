@@ -1,0 +1,17 @@
+import sys, numpy as np
+from PIL import Image
+src=r"D:/Unity/SRPG/SRPG/Assets/LeartesStudios/DemonicVillage/Art/Textures/Lansdscape/"
+gain=float(sys.argv[1]); out=sys.argv[2]
+c=np.asarray(Image.open(src+"T_Mudpile_C.PNG").convert("RGB")).astype(np.float32)/255
+o=np.asarray(Image.open(src+"T_Mudpile_ORMH.PNG").convert("RGBA")).astype(np.float32)/255
+lin=np.where(c<=0.04045,c/12.92,((c+0.055)/1.055)**2.4)
+lum=(lin*[0.2126,0.7152,0.0722]).sum(2)
+m=lum.mean(); det=(lum/m)**1.15            # keep the dirt's detail, a touch more contrast
+tint=np.array([1.06,0.95,1.08])                # the pile's cool near-black
+alb=np.clip(det[...,None]*tint*gain*m/ m,0,1) * 1.0
+ao=1-0.54*(1-o[...,0])
+alb=np.clip(det[...,None]*tint*gain*ao[...,None],0,1)
+srgb=np.where(alb<=0.0031308,alb*12.92,1.055*alb**(1/2.4)-0.055)
+rough=0.17+(0.70-0.17)*o[...,1]; smooth=(1-rough)*float(sys.argv[3]) if len(sys.argv)>3 else 1-rough
+img=np.dstack([srgb,smooth]); Image.fromarray((np.clip(img,0,1)*255+0.5).astype(np.uint8),"RGBA").save(out)
+print("mean lin",alb.mean(),"smooth",smooth.mean())

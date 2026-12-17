@@ -82,6 +82,7 @@ namespace InGameMenu.UI
             Vector2Int d = ReadDirection(kb, pad);
             bool confirm = (kb != null && kb.eKey.wasPressedThisFrame) || (pad != null && pad.buttonSouth.wasPressedThisFrame);
             if (SystemShown) { systemPanel.Tick(d, confirm); return; }      // the SYSTEM tab has the keys
+            if (BagShown) { bagPanel.Tick(d, confirm); return; }            // the BAG tab has the keys
             if (_popup != null && _popup.IsOpen)
             {
                 if (d.y != 0) _popup.Move(-d.y);
@@ -262,6 +263,11 @@ namespace InGameMenu.UI
         public SystemPanelUI systemPanel;
         bool SystemShown => systemPanel != null && systemPanel.gameObject.activeInHierarchy;
 
+        [Header("BAG tab")]
+        [Tooltip("The BAG tab's panel (key items: quest items, collectibles). Empty = found under the menu.")]
+        public BagPanelUI bagPanel;
+        bool BagShown => bagPanel != null && bagPanel.gameObject.activeInHierarchy;
+
         [Header("Item details (description field in the inventory frame)")]
         [Tooltip("The description field. Empty = found under the menu.")]
         public ItemDetailsUI itemDetails;
@@ -304,6 +310,7 @@ namespace InGameMenu.UI
             if (characterPanel == null) characterPanel = menuRoot.GetComponentInChildren<CharacterPanelUI>(true);
             if (itemDetails == null) itemDetails = menuRoot.GetComponentInChildren<ItemDetailsUI>(true);
             if (systemPanel == null) systemPanel = menuRoot.GetComponentInChildren<SystemPanelUI>(true);
+            if (bagPanel == null) bagPanel = menuRoot.GetComponentInChildren<BagPanelUI>(true);
             _trading = false;
             UIFocus.Push(this);
             if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= OnCancel; InputManager.Instance.CancelPressed += OnCancel; }
@@ -458,6 +465,7 @@ namespace InGameMenu.UI
             { "CLASS", new LocalizedText("CLASS", "CLASSE") }, { "SQUAD", new LocalizedText("SQUAD", "GRUPO") },
             { "INVENTORY", new LocalizedText("INVENTORY", "INVENTÁRIO") }, { "CODEX", new LocalizedText("CODEX", "CÓDICE") },
             { "SYSTEM", new LocalizedText("SYSTEM", "SISTEMA") }, { "MAP", new LocalizedText("MAP", "MAPA") },
+            { "BAG", new LocalizedText("BAG", "BOLSA") },
         };
 
         // the language was changed in the SYSTEM tab: the header and the tab names follow at once
@@ -669,7 +677,7 @@ namespace InGameMenu.UI
 
         [Header("Tabs")]
         [Tooltip("The tabs that can be used (by name, as in the menu manager). The others are switched off.")]
-        public List<string> usableTabs = new List<string> { "INVENTORY", "CODEX" };
+        public List<string> usableTabs = new List<string> { "INVENTORY", "BAG", "CODEX", "SYSTEM" };
         [Tooltip("Name of the tab that shows the quest codex.")]
         public string codexTab = "CODEX";
         static readonly LocalizedText CodexTitle = new LocalizedText("QUESTS", "MISSÕES");
@@ -729,6 +737,7 @@ namespace InGameMenu.UI
             if (_popup != null && _popup.IsOpen) { ClosePopup(); return; }   // Cancel closes the popup first
             if (_trading) { UiSounds.Cancel(); EndTrade(); return; }
             if (SystemShown && systemPanel.Back()) return;                  // options -> categories
+            if (BagShown && bagPanel.Back()) return;                        // grid -> categories
             Close();
         }
 

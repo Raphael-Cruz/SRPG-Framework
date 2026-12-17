@@ -26,8 +26,12 @@ public class PlayerController : MonoBehaviour
     public float deceleration = 32f;
     [Tooltip("How fast the WALKING direction turns (degrees per second): he runs in a curve instead of snapping sideways.")]
     public float moveTurnSpeed = 600f;
-    [Tooltip("How fast the BODY turns to face the walking direction (degrees per second).")]
+    [Tooltip("Top speed the BODY turns to face the walking direction (degrees per second).")]
     public float turnSpeed = 720f;
+    [Tooltip("Seconds the body takes to settle into a new facing (eased in and out, no snap). Higher = softer turns.")]
+    public float turnSmoothTime = 0.11f;
+    [Tooltip("Seconds the WALKING direction takes to follow the stick (eased). Higher = wider, smoother curves.")]
+    public float moveTurnSmoothTime = 0.09f;
     [Tooltip("Speed on stairs, compared with the normal speed (a person slows down on steps).")]
     [Range(0.4f, 1f)] public float stairsSpeedFactor = 0.75f;
 
@@ -50,6 +54,24 @@ public class PlayerController : MonoBehaviour
     public float maxSlope = 50f;
     [Tooltip("Highest step / curb / bump he walks onto without stopping (m).")]
     public float stepHeight = 0.35f;
+    [Tooltip("A step's top must be at least this deep (m) to be stepped onto: fence rails, wall copings, crate edges and thin stones never count as steps.")]
+    public float minStepDepth = 0.3f;
+
+    [Header("Height guard")]
+    [Tooltip("He never goes up except by walking up walkable ground, a step or stairs: a collider that pushes him up (a fence, a slanted rock) is undone. No jumping, no climbing.")]
+    public bool lockHeight = true;
+
+    [Header("Edges")]
+    [Tooltip("He never walks off a drop deeper than this (m): quay edges, the canal, roofs. He slides along the edge instead. Stairs and slopes are fine.")]
+    public float maxDrop = 1.1f;
+    [Tooltip("If he still falls (a hole in the ground), after this many metres he is put back on the last firm ground.")]
+    public float fallRescueDepth = 5f;
+
+    [Header("Walls")]
+    [Tooltip("Running into a wall head-on he stops (idle) instead of running on the spot. Below this angle (degrees between the way he runs and the wall) he slides along it instead.")]
+    [Range(10f, 80f)] public float wallStopAngle = 50f;
+    [Tooltip("Gap kept to walls (m).")]
+    public float wallSkin = 0.04f;
 
     static readonly int SpeedHash = Animator.StringToHash("Speed");
     static readonly int AnimSpeedHash = Animator.StringToHash("MoveAnimSpeed");
@@ -73,6 +95,22 @@ public class PlayerController : MonoBehaviour
     bool _onStairs;
     Vector3 _groundNormal = Vector3.up;
     float _lastGroundedTime;
+
+    // height guard
+    Vector3 _lastPos;
+    bool _hasLastPos;
+    float _climbBudget;           // height a step-up may still add (set when a real step is found)
+    string _wallHitName;
+    float _actualSpeed;           // how fast the body really moved (m/s): the feet follow this, not the input
+    float _yawVelocity;           // body turn easing
+    float _heldBackFor;
+    Vector3 _safePos;             // last firm ground he stood on (fall rescue)
+    bool _hasSafePos;
+    float _safeTimer;
+    public bool AtEdge { get; private set; }
+    public bool BlockedByWall { get; private set; }
+    /// <summary>Debug: what the wall check saw last.</summary>
+    public string WallDebug { get; private set; }
 
     // walking direction kept across camera cuts
     int _lastViewId = -1;
@@ -127,7 +165,7 @@ public class PlayerController : MonoBehaviour
     void OnDisable()
     {
         // switched off by a window / dialogue / cutscene: stand still
-        _input = Vector2.zero; _velocity = Vector3.zero; _speed = 0f;
+        _input = Vector2.zero; _velocity = Vector3.zero; _speed = 0f; _hasLastPos = false; _actualSpeed = 0f; _hasSafePos = false;
         if (_body != null && !_body.isKinematic) _body.linearVelocity = new Vector3(0f, Mathf.Min(0f, _body.linearVelocity.y), 0f);
         if (_anim != null) { _anim.SetFloat(SpeedHash, 0f); _anim.SetFloat(HHash, 0f); _anim.SetFloat(VHash, 0f); }
     }
@@ -141,7 +179,11 @@ public class PlayerController : MonoBehaviour
                || (Gamepad.current != null && (Gamepad.current.leftStickButton.isPressed || Gamepad.current.rightTrigger.isPressed));
 
         if (_anim == null) return;
+        // the feet follow what the body really does: pushed against something he idles, never runs on the spot
         float speed = _velocity.magnitude;
+        // held back by something for a moment (not just setting off): the feet follow the real speed
+        if (speed > 0.8f && _actualSpeed < speed * 0.5f) _heldBackFor += Time.deltaTime; else _heldBackFor = 0f;
+        if (_heldBackFor > 0.25f) speed = Mathf.Max(_actualSpeed, 0f);
         float normalized = speed / Mathf.Max(0.01f, runSpeed);
         // smoothed while moving (soft walk/run blend); straight to 0 when he stops, so the idle starts at once
         if (speed < 0.05f) _anim.SetFloat(SpeedHash, 0f);
@@ -162,9 +204,11 @@ public class PlayerController : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (_body.isKinematic) return;
+        if (_body.isKinematic) { _hasLastPos = false; _hasSafePos = false; return; }
         float dt = Time.fixedDeltaTime;
+        GuardHeight(dt);
         CheckGround();
+        FallRescue(dt);
 
         // where the input points, relative to the camera
         Vector3 want = Vector3.zero;
@@ -191,21 +235,77 @@ public class PlayerController : MonoBehaviour
             else
             {
                 float angle = Vector3.Angle(_moveDir, wantDir);
-                // a sharp turn slows him down first, like a person turning on the spot
-                if (angle > 100f) wantSpeed *= 0.35f;
-                _moveDir = Vector3.RotateTowards(_moveDir, wantDir, moveTurnSpeed * Mathf.Deg2Rad * dt, 0f).normalized;
+                // a sharp turn eases off the speed a little while he comes round (no sudden brake)
+                if (angle > 120f) wantSpeed *= Mathf.Lerp(1f, 0.55f, (angle - 120f) / 60f);
+                // eased: big changes turn fast at first and settle softly; never slower than moveTurnSpeed * 0.3
+                float step = Mathf.Max(angle * (1f - Mathf.Exp(-dt / Mathf.Max(0.01f, moveTurnSmoothTime))), moveTurnSpeed * 0.3f * dt);
+                _moveDir = Vector3.RotateTowards(_moveDir, wantDir, Mathf.Min(step, moveTurnSpeed * dt) * Mathf.Deg2Rad, 0f).normalized;
             }
         }
         float rate = wantSpeed > _speed ? acceleration : deceleration;
         _speed = Mathf.MoveTowards(_speed, wantSpeed, rate * dt);
         _velocity = _moveDir * _speed;
 
-        // face the walking direction
+        // walls: head-on he stops, at an angle he slides along; a real step in front is climbed instead
+        BlockedByWall = false;
+        AtEdge = false;
+        bool stepping = false;
+        if (_velocity.sqrMagnitude > 0.0001f && _grounded && maxDrop > 0f)
+        {
+            // a drop ahead: turn along the edge (the closest direction that still has ground), or stop
+            Vector3 dir0 = _velocity.normalized;
+            float look = _speed * dt;
+            if (DropAhead(dir0, look))
+            {
+                AtEdge = true;
+                Vector3 bestDir = Vector3.zero; float bestCos = 0.2f;
+                foreach (float a in new[] { 20f, -20f, 40f, -40f })   // head-on (more than 40 deg off) = stop, like a wall
+                {
+                    Vector3 d = Quaternion.Euler(0f, a, 0f) * dir0;
+                    float cos = Mathf.Cos(a * Mathf.Deg2Rad);
+                    if (cos > bestCos && !DropAhead(d, look)) { bestCos = cos; bestDir = d; }
+                }
+                if (bestDir != Vector3.zero) { _velocity = bestDir * (_speed * bestCos); }
+                else { _velocity = Vector3.zero; _speed = 0f; }
+            }
+        }
+        if (_velocity.sqrMagnitude > 0.0001f && _grounded)
+        {
+            Vector3 dir = _velocity.normalized;
+            if (StepAhead(dir, out float rise)) { stepping = true; _climbBudget = Mathf.Max(_climbBudget, rise + 0.05f); }
+            else if (WallAhead(dir, _speed * dt + 0.25f, out Vector3 wallNormal, out float wallDist)
+                     && wallDist - wallSkin < _speed * dt + 0.01f)
+            {
+                Vector3 slide = _velocity - wallNormal * Vector3.Dot(_velocity, wallNormal);
+                float angleToWall = 90f - Vector3.Angle(-dir, wallNormal);    // 90 = head-on, 0 = grazing
+#if UNITY_EDITOR
+                WallDebug = $"dir {dir:F2} n {wallNormal:F2} angle {angleToWall:F0} slide {slide.magnitude:F2} {_wallHitName}";
+#endif
+                if (angleToWall >= wallStopAngle || slide.magnitude < 0.3f)
+                {
+                    BlockedByWall = true;
+                    _velocity = Vector3.zero;
+                    _speed = 0f;
+                }
+                else
+                {
+                    _velocity = slide;
+                    _speed = slide.magnitude;
+                    _moveDir = slide.normalized;
+                }
+            }
+        }
+
+        // face the walking direction (against a wall: keep facing the way he wanted to go)
         if (_speed > 0.05f) _lastDirection = _moveDir;
+        else if (BlockedByWall && want.sqrMagnitude > 0.0001f) _lastDirection = want.normalized;
         if (_lastDirection.sqrMagnitude > 0.0001f)
         {
-            Quaternion target = Quaternion.LookRotation(_lastDirection);
-            _body.MoveRotation(Quaternion.RotateTowards(_body.rotation, target, turnSpeed * dt));
+            // eased turn (SmoothDamp): starts and ends softly, so the body never snaps between angles
+            float current = _body.rotation.eulerAngles.y;
+            float targetYaw = Mathf.Atan2(_lastDirection.x, _lastDirection.z) * Mathf.Rad2Deg;
+            float yaw = Mathf.SmoothDampAngle(current, targetYaw, ref _yawVelocity, Mathf.Max(0.01f, turnSmoothTime), turnSpeed, dt);
+            _body.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
         }
 
         // move: on the ground along its slope (no take-off at slope ends), in the air keep falling
@@ -218,8 +318,8 @@ public class PlayerController : MonoBehaviour
             {
                 Vector3 along = Vector3.ProjectOnPlane(_velocity, _groundNormal).normalized * _velocity.magnitude;
                 v = along - _groundNormal * 0.6f;    // pressed to the ground over small bumps
-                // a low step / curb / bump in front: climb onto it instead of stopping against it
-                if (StepAhead(_velocity.normalized, out float rise)) v.y = Mathf.Max(v.y, Mathf.Clamp(rise * 12f, 1.5f, 4f));
+                // a low step / curb in front: climb onto it instead of stopping against it
+                if (stepping && StepAhead(_velocity.normalized, out float rise)) v.y = Mathf.Max(v.y, Mathf.Clamp(rise * 12f, 1.5f, 4f));
             }
             else v = Vector3.zero;
         }
@@ -242,7 +342,122 @@ public class PlayerController : MonoBehaviour
         if (!Physics.Raycast(above, Vector3.down, out RaycastHit top, stepHeight + 0.1f, ~0, QueryTriggerInteraction.Ignore)) return false;
         if (top.collider.transform.IsChildOf(transform) || IsFeetOnly(top.collider) || Vector3.Angle(top.normal, Vector3.up) > maxSlope) return false;
         rise = top.point.y - feet.y;
-        return rise > 0.02f && rise <= stepHeight;
+        if (rise <= 0.02f || rise > stepHeight) return false;
+        // the top must be deep enough to put a foot on: a fence rail or a wall coping is not a step
+        Vector3 deeper = above + dir * minStepDepth;
+        if (!Physics.Raycast(deeper, Vector3.down, out RaycastHit far, stepHeight + 0.1f, ~0, QueryTriggerInteraction.Ignore)) return false;
+        if (far.collider.transform.IsChildOf(transform) || IsFeetOnly(far.collider) || Vector3.Angle(far.normal, Vector3.up) > maxSlope) return false;
+        if (Mathf.Abs(far.point.y - top.point.y) > 0.12f) return false;
+        // and there must be room for the body above it
+        float r = radius * 0.9f, h = _capsule.height * transform.lossyScale.y;
+        Vector3 b = new Vector3(top.point.x, top.point.y + r + 0.05f, top.point.z), t = b + Vector3.up * Mathf.Max(0f, h - 2f * r - 0.05f);
+        foreach (var c in Physics.OverlapCapsule(b, t, r, ~0, QueryTriggerInteraction.Ignore))
+            if (!c.transform.IsChildOf(transform) && !IsFeetOnly(c)) return false;
+        return true;
+    }
+
+    // something he can't walk onto in the way of the body (feet to head)
+    bool WallAhead(Vector3 dir, float distance, out Vector3 normal, out float hitDistance)
+    {
+        normal = Vector3.zero; hitDistance = float.MaxValue;
+        float sxz = Mathf.Max(transform.lossyScale.x, transform.lossyScale.z), sy = transform.lossyScale.y;
+        float r = _capsule.radius * sxz * 0.95f;
+        float h = _capsule.height * sy;
+        Vector3 c = _body.position + _body.rotation * Vector3.Scale(_capsule.center, transform.lossyScale);
+        // the bottom sphere sits a little above the ground so the floor itself is not a wall
+        Vector3 p1 = new Vector3(c.x, _body.position.y + r + 0.08f, c.z);
+        Vector3 p2 = new Vector3(c.x, c.y + h * 0.5f - r, c.z);
+        if (p2.y < p1.y) p2 = p1;
+        float best = float.MaxValue;
+        foreach (var hit in Physics.CapsuleCastAll(p1, p2, r, dir, distance, ~0, QueryTriggerInteraction.Ignore))
+        {
+            var col = hit.collider;
+            if (col.transform.IsChildOf(transform) || IsFeetOnly(col) || col.isTrigger) continue;
+            Vector3 n = hit.normal;
+            if (hit.distance <= 0f)
+            {
+                // already touching: which way does it push us out?
+                if (!Physics.ComputePenetration(_capsule, _body.position, _body.rotation, col, col.transform.position, col.transform.rotation, out Vector3 outDir, out float _)) continue;
+                n = outDir;
+            }
+            if (Vector3.Angle(n, Vector3.up) <= maxSlope) continue;      // walkable: a ramp, not a wall
+            n.y = 0f;
+            if (n.sqrMagnitude < 0.0001f) continue;
+            n.Normalize();
+            if (Vector3.Dot(n, dir) > -0.05f) continue;                // behind or beside: not in the way
+            if (hit.distance < best) { best = hit.distance; normal = n; _wallHitName = col.name + "@" + hit.distance.ToString("F2"); }
+        }
+        hitDistance = best;
+        return best < float.MaxValue;
+    }
+
+    // he never rises unless walkable ground, a real step or stairs take him up: any other lift (a collider
+    // pushing him up, landing on a fence) is undone at once. Going down is always free.
+    // is there no ground within Max Drop just ahead of the feet in this direction?
+    bool DropAhead(Vector3 dir, float extra)
+    {
+        float radius = _capsule.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.z);
+        Vector3 probe = _body.position + dir * (radius + 0.25f + extra) + Vector3.up * (stepHeight + 0.1f);
+        // the highest thing under the probe decides: water (or nothing) = a drop
+        float top = float.MinValue; bool water = false;
+        foreach (var hit in Physics.RaycastAll(probe, Vector3.down, stepHeight + 0.1f + maxDrop, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.transform.IsChildOf(transform) || hit.point.y <= top) continue;
+            bool isWater = hit.collider.GetComponent<WaterSurface>() != null;
+            if (!isWater && IsFeetOnly(hit.collider) && hit.collider.GetComponent<StairsRamp>() == null) continue;
+            top = hit.point.y; water = isWater;
+        }
+        return top == float.MinValue || water;
+    }
+
+    // remember firm ground; a real fall (a hole) puts him back there
+    void FallRescue(float dt)
+    {
+        if (_grounded && !AtEdge && Vector3.Angle(_groundNormal, Vector3.up) < 30f)
+        {
+            _safeTimer += dt;
+            if (_safeTimer > 0.3f) { _safePos = _body.position; _hasSafePos = true; _safeTimer = 0f; }
+        }
+        else _safeTimer = 0f;
+        // only a local fall: the firm ground must be near (a teleport to another place never pulls him back)
+        Vector3 off = _body.position - _safePos; off.y = 0f;
+        if (_hasSafePos && off.magnitude > 25f) _hasSafePos = false;
+        if (!_grounded && _hasSafePos && _body.position.y < _safePos.y - fallRescueDepth)
+        {
+            _body.linearVelocity = Vector3.zero;
+            _body.position = _safePos + Vector3.up * 0.05f;
+            transform.position = _body.position;
+            _velocity = Vector3.zero; _speed = 0f; _hasLastPos = false;
+            _hasSafePos = false;     // one rescue per fall: he must stand on ground again before the next
+            if (_camScript != null) _camScript.SnapFor(0.2f);
+        }
+    }
+
+    void GuardHeight(float dt)
+    {
+        Vector3 pos = _body.position;
+        if (!_hasLastPos) { _lastPos = pos; _hasLastPos = true; return; }
+        Vector3 flat = pos - _lastPos; float rise = flat.y; flat.y = 0f;
+        // teleports (doors, cutscenes, spawn) reset the guard
+        if (flat.magnitude > 2f || Mathf.Abs(rise) > 1.5f)
+        {
+            // a teleport (door, cutscene, district): forget the old firm ground, it may be in another place
+            if (flat.magnitude > 2f || rise > 1.5f) { _hasSafePos = false; _safeTimer = 0f; }
+            _lastPos = pos; _climbBudget = 0f; return;
+        }
+        _actualSpeed = Mathf.Lerp(_actualSpeed, flat.magnitude / Mathf.Max(0.0001f, dt), 0.2f);
+        if (!lockHeight) { _lastPos = pos; return; }
+        float allowed = flat.magnitude * Mathf.Tan(maxSlope * Mathf.Deg2Rad) + 0.02f + _climbBudget;
+        if (rise > allowed)
+        {
+            pos.y = _lastPos.y + allowed;
+            _body.position = pos;
+            var v = _body.linearVelocity; if (v.y > 0f) { v.y = 0f; _body.linearVelocity = v; }
+            rise = allowed;
+        }
+        _climbBudget = Mathf.Max(0f, _climbBudget - Mathf.Max(0f, rise));
+        _climbBudget = Mathf.MoveTowards(_climbBudget, 0f, dt * 0.5f);
+        _lastPos = pos;
     }
 
     void CheckGround()
