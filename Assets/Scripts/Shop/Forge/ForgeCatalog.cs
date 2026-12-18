@@ -76,8 +76,8 @@ public class ForgeCatalog : ScriptableObject
     [Tooltip("Head and shield pieces pay this part of the gold and materials (rounded up, at least 1).")]
     [Range(0.1f, 1f)] public float smallPieceFactor = 0.5f;
 
-    [Header("The blacksmith's writ (quest reward)")]
-    [ItemSearch] public string writItem = "Blacksmith's Writ";
+    [Header("Favor of the Forge (the blacksmith's quest reward, formerly his writ)")]
+    [ItemSearch] public string writItem = "Favor of the Forge";
     [Tooltip("The writ pays a WEAPON's whole reforge up to this tier.")] public int writMaxTier = 2;
 
     [Header("Workshop upgrades (one per piece)")]

@@ -20,6 +20,8 @@ public class PlayerController : MonoBehaviour
     [Header("Speed (m/s)")]
     public float runSpeed = 4.6f;
     public float sprintSpeed = 6.8f;
+    [Tooltip("Top speed where the district says 'walk only' (indoors): the walk animation's pace.")]
+    public float walkOnlySpeed = 1.4f;   // = the Walking threshold (0.30 x runSpeed): pure walk, no run blend
     [Tooltip("How fast he gets to full speed (m/s per second). 14 = about a third of a second, like a person.")]
     public float acceleration = 14f;
     [Tooltip("How fast he stops (m/s per second). High = stops on the spot.")]
@@ -40,8 +42,12 @@ public class PlayerController : MonoBehaviour
     public float animationRunSpeed = 4.6f;
     [Tooltip("The body speed at which the walk animation's feet match the ground (the blend walk -> run starts here).")]
     public float animationWalkSpeed = 1.5f;
-    [Tooltip("Smoothing of the animation speed (seconds): the walk/run blend follows the body softly.")]
+    [Tooltip("Smoothing of the animation speed (seconds), only while slowing down: the walk/run blend follows the body softly. Speeding up is followed at once, so the feet move from the first step.")]
     public float animationDamping = 0.06f;
+
+    [Header("Quick taps")]
+    [Tooltip("From standing, a key / stick held shorter than this (seconds) only turns him on the spot - he does not set off. Stops the body sliding in the idle pose on a quick tap. 0 = off.")]
+    public float tapTurnTime = 0.1f;
 
     [Header("Camera cuts")]
     [Tooltip("When the camera cuts to a new view while a key is held, keep walking the same way until the key is released or turned.")]
@@ -104,6 +110,8 @@ public class PlayerController : MonoBehaviour
     float _actualSpeed;           // how fast the body really moved (m/s): the feet follow this, not the input
     float _yawVelocity;           // body turn easing
     float _heldBackFor;
+    float _inputHeldFor;          // how long the movement input has been held (quick taps only turn him)
+    bool _tapGate;                // still inside a quick tap from standing: turn, don't move
     Vector3 _safePos;             // last firm ground he stood on (fall rescue)
     bool _hasSafePos;
     float _safeTimer;
@@ -125,7 +133,12 @@ public class PlayerController : MonoBehaviour
     public float GetH => _input.x;
     public float GetV => _input.y;
     public bool IsMoving() => _input.sqrMagnitude > 0.0001f;
-    public bool IsSprinting() => _sprint && IsMoving();
+    public bool IsSprinting() => _sprint && IsMoving() && !WalkOnly;
+
+    /// <summary>The district the player is in lets him only walk (tavern and other interiors).</summary>
+    public static bool WalkOnly => ExplorationDistrict.Current != null && ExplorationDistrict.Current.walkOnly;
+
+    float TopSpeed() => WalkOnly ? walkOnlySpeed : (_sprint ? sprintSpeed : runSpeed);
     public bool IsGrounded() => _grounded;
     /// <summary>The current horizontal speed (m/s).</summary>
     public float Speed => _velocity.magnitude;
@@ -166,6 +179,7 @@ public class PlayerController : MonoBehaviour
     {
         // switched off by a window / dialogue / cutscene: stand still
         _input = Vector2.zero; _velocity = Vector3.zero; _speed = 0f; _hasLastPos = false; _actualSpeed = 0f; _hasSafePos = false;
+        _inputHeldFor = 0f; _tapGate = false;
         if (_body != null && !_body.isKinematic) _body.linearVelocity = new Vector3(0f, Mathf.Min(0f, _body.linearVelocity.y), 0f);
         if (_anim != null) { _anim.SetFloat(SpeedHash, 0f); _anim.SetFloat(HHash, 0f); _anim.SetFloat(VHash, 0f); }
     }
@@ -185,8 +199,10 @@ public class PlayerController : MonoBehaviour
         if (speed > 0.8f && _actualSpeed < speed * 0.5f) _heldBackFor += Time.deltaTime; else _heldBackFor = 0f;
         if (_heldBackFor > 0.25f) speed = Mathf.Max(_actualSpeed, 0f);
         float normalized = speed / Mathf.Max(0.01f, runSpeed);
-        // smoothed while moving (soft walk/run blend); straight to 0 when he stops, so the idle starts at once
+        // speeding up: followed at once (the walk starts with the body, no slide in the idle pose); slowing down:
+        // smoothed (soft run/walk blend); straight to 0 when he stops, so the idle starts at once
         if (speed < 0.05f) _anim.SetFloat(SpeedHash, 0f);
+        else if (normalized >= _anim.GetFloat(SpeedHash)) _anim.SetFloat(SpeedHash, normalized);
         else _anim.SetFloat(SpeedHash, normalized, animationDamping, Time.deltaTime);
         if (_hasAnimSpeed)
         {
@@ -212,7 +228,19 @@ public class PlayerController : MonoBehaviour
 
         // where the input points, relative to the camera
         Vector3 want = Vector3.zero;
-        if (IsMoving())
+        SideScrollRoom side = SideScrollRoom.Active;
+        if (side != null)
+        {
+            // side-scrolling room: only left / right along the room, and a turn is instant (no curve off the line)
+            if (Mathf.Abs(_input.x) > 0.1f)
+            {
+                want = side.Axis * Mathf.Sign(_input.x) * Mathf.Clamp01(Mathf.Abs(_input.x)) * TopSpeed();
+                if (Vector3.Dot(_moveDir, want) <= 0f) { _moveDir = want.normalized; _speed *= 0.3f; }
+                float along = side.Along(_body.position);
+                if ((along <= side.walkMinX && _input.x < 0f) || (along >= side.walkMaxX && _input.x > 0f)) want = Vector3.zero;
+            }
+        }
+        else if (IsMoving())
         {
             Vector3 forward = playerCamera != null ? playerCamera.forward : Vector3.forward;
             forward.y = 0f;
@@ -221,9 +249,25 @@ public class PlayerController : MonoBehaviour
             Vector3 right = new Vector3(forward.z, 0f, -forward.x);
             want = (forward * _input.y + right * _input.x);
             float amount = Mathf.Clamp01(want.magnitude);
-            if (want.sqrMagnitude > 0.0001f) want = want.normalized * amount * (_sprint ? sprintSpeed : runSpeed);
+            if (want.sqrMagnitude > 0.0001f) want = want.normalized * amount * TopSpeed();
         }
         else ApplyDirectionHold(_lastForward, Vector2.zero);
+
+        // a quick tap from standing only turns him on the spot: the body would otherwise slide a few cm in the idle
+        // pose before the walk animation can start. Held a little longer, he sets off as usual.
+        if (want.sqrMagnitude > 0.0001f)
+        {
+            if (_inputHeldFor == 0f) _tapGate = tapTurnTime > 0f && _speed < 0.05f;
+            _inputHeldFor += dt;
+            if (_tapGate && _inputHeldFor < tapTurnTime)
+            {
+                _lastDirection = new Vector3(want.x, 0f, want.z).normalized;
+                _moveDir = _lastDirection;
+                want = Vector3.zero;
+            }
+            else _tapGate = false;
+        }
+        else { _inputHeldFor = 0f; _tapGate = false; }
 
         // the direction turns in a curve (no sideways snap); from standing he just sets off the new way
         float wantSpeed = want.magnitude;
@@ -297,7 +341,8 @@ public class PlayerController : MonoBehaviour
         }
 
         // face the walking direction (against a wall: keep facing the way he wanted to go)
-        if (_speed > 0.05f) _lastDirection = _moveDir;
+        if (_tapGate) { }                       // quick tap: already facing the way it pointed
+        else if (_speed > 0.05f) _lastDirection = _moveDir;
         else if (BlockedByWall && want.sqrMagnitude > 0.0001f) _lastDirection = want.normalized;
         if (_lastDirection.sqrMagnitude > 0.0001f)
         {
@@ -326,6 +371,13 @@ public class PlayerController : MonoBehaviour
         else
         {
             v.x = _velocity.x; v.z = _velocity.z;
+        }
+        if (side != null)
+        {
+            // held on the walk line: nothing sideways, and any drift is pulled back
+            Vector3 a = side.Axis; Vector3 n = new Vector3(-a.z, 0f, a.x);
+            v -= n * Vector3.Dot(v, n);
+            v += n * Mathf.Clamp(-side.Offset(_body.position) * 10f, -3f, 3f);
         }
         _body.linearVelocity = v;
     }

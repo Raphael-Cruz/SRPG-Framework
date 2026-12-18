@@ -47,6 +47,7 @@ public class QuestPresence : MonoBehaviour
         foreach (GameObject go in targets)
         {
             if (go == null || go.activeSelf == want) continue;
+            if (!want && go.TryGetComponent(out CutsceneTrigger ct) && ct.testMode) continue;   // a cutscene in test mode stays
             if (!unseen && notInFrontOfThePlayer && OnScreen(go, want)) { pending = true; continue; }
             go.SetActive(want);
         }

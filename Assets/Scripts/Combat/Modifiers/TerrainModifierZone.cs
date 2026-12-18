@@ -21,8 +21,10 @@ public class TerrainModifierZone : MonoBehaviour
     [Tooltip("Efeito no movimento: -1 = entrar num tile deste terreno custa 1 de movimento a mais (aparece como 'Mov -1'). 0 = nenhum.")]
     [SerializeField] private int movement = 0;
 
-    [Header("Ícone (terrain info)")]
-    [Tooltip("Ícone do terreno no painel (a imagem TerrainIcon). Vazio = a imagem que está na UI.")]
+    [Header("Tipo de terreno (ícone do terrain info)")]
+    [Tooltip("O tipo deste terreno: escolhe o ícone da folha de ícones (Resources/UI/TerrainIcons). Unknown = adivinhado pelo nome em inglês (Forest, Dense Forest, Grassland...).")]
+    [SerializeField] private TerrainKind kind = TerrainKind.Unknown;
+    [Tooltip("Opcional: um ícone próprio, no lugar do ícone do tipo.")]
     [SerializeField] private Sprite icon;
 
     [Header("Textos mostrados na interface (terrain info)")]
@@ -40,7 +42,10 @@ public class TerrainModifierZone : MonoBehaviour
     public CombatModifierType ModifierType => type;
     public float ModifierValue => value;
     public int Movement => movement;
-    public Sprite Icon => icon;
+    /// <summary>The terrain's kind: the one set, or guessed from its English name.</summary>
+    public TerrainKind Kind => kind != TerrainKind.Unknown ? kind : TerrainIcons.Guess(displayName.en);
+    /// <summary>Its own icon if it has one, else the icon of its kind.</summary>
+    public Sprite Icon => icon != null ? icon : TerrainIcons.Get(Kind);
 
     /// <summary>Extra movement cost to ENTER a tile of this terrain (0 = normal).</summary>
     public int ExtraMoveCost => Mathf.Max(0, -movement);

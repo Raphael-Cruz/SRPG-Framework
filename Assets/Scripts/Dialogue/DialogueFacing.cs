@@ -160,6 +160,7 @@ public class DialogueFacing : MonoBehaviour
         Vector3 d = point - who.position; d.y = 0f;
         if (d.sqrMagnitude < 0.01f) return;
         if (_player != null && who == _player.transform) { _player.SetLastDirection(d.normalized); return; }   // the controller turns him
+        if (who.GetComponentInParent<SeatedNPC>() != null || who.GetComponentInChildren<SeatedNPC>() != null) return;   // sitting: stays on the seat
         Turn(who, Quaternion.LookRotation(d.normalized));
     }
 

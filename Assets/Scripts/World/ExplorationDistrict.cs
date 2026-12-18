@@ -32,6 +32,8 @@ public class ExplorationDistrict : MonoBehaviour
     public List<string> sharesSpaceWith = new List<string>();
     [Tooltip("Camera here: Zones = the map's camera zones (interiors, War Room); FreeOrbit = free third-person camera (open city).")]
     public ThirdPersonOrbitCamBasic.Style cameraStyle = ThirdPersonOrbitCamBasic.Style.Zones;
+    [Tooltip("Indoors (tavern, shop...): the player only walks here, no running or sprinting.")]
+    public bool walkOnly = false;
 
     [Tooltip("Objects of this scene that stay on while the player is in another district (light, global volume, " +
              "EventSystem, menus...).")]

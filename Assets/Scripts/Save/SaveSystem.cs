@@ -100,7 +100,7 @@ public static class SaveSystem
             if (!busy) break;
             yield return null;
         }
-        if (Save(AutoSlot, true)) QuestLog.Notify(HAutoSaved.Current, string.Format(TAutoSaved.Current, AutoSlot + 1));
+        if (Save(AutoSlot, true)) AutoSaveIndicator.Pulse();   // the corner mark (the old "GAME SAVED" toast: HAutoSaved / TAutoSaved)
     }
 
     public static bool Save(int slot) => Save(slot, false);

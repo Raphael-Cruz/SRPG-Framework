@@ -138,6 +138,7 @@ public static class QuestLog
         Message?.Invoke(HNewQuest.Current, q.title.Current);
         Changed?.Invoke(q);
         AnnounceStage(q, 0, false);
+        GiveStageItem(q, 0);
         if (q.autoSaveOnStart) SaveSystem.AutoSaveSoon();
     }
 
@@ -169,6 +170,7 @@ public static class QuestLog
         {
             p.stage = QuestCondition.Completed;
             p.stageDay = GameCalendar.Day;
+            TakeQuestItems(q);
             GiveRewards(q);
             Message?.Invoke(HQuestDone.Current, q.title.Current);
             Changed?.Invoke(q);
@@ -177,6 +179,27 @@ public static class QuestLog
         }
         Changed?.Invoke(q);
         AnnounceStage(q, p.stage, true);
+        GiveStageItem(q, p.stage);
+    }
+
+    /// <summary>The stage's QUEST ITEM (QuestStage.receiveKeyItem) goes to the Bag, with the 'Acquired' banner (it waits
+    /// until the battle / loading / talk in front is over).</summary>
+    static void GiveStageItem(QuestData q, int stageIndex)
+    {
+        QuestStage s = q.StageAt(stageIndex);
+        if (s == null || string.IsNullOrEmpty(s.receiveKeyItem) || KeyItemBag.Has(s.receiveKeyItem)) return;
+        KeyItemData item = KeyItemBag.Find(s.receiveKeyItem);
+        if (item == null) { Debug.LogWarning("[QuestLog] key item not found: " + s.receiveKeyItem); return; }
+        KeyItemBag.Add(s.receiveKeyItem);
+        ItemPickupBanner.Show(item);
+    }
+
+    /// <summary>Quest items are kept until they are delivered: completing the quest takes them from the Bag.</summary>
+    static void TakeQuestItems(QuestData q)
+    {
+        foreach (QuestStage s in q.stages)
+            if (s != null && !string.IsNullOrEmpty(s.receiveKeyItem))
+                KeyItemBag.Remove(s.receiveKeyItem, KeyItemBag.Count(s.receiveKeyItem));
     }
 
     /// <summary>A new day (GameCalendar): quests past their last day expire, then quests may become available.</summary>

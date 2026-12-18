@@ -67691,8 +67691,8 @@
 			"axis": ""
 		},
 		{
-			"name": "Blacksmith's Writ",
-			"description": "The Kirkestrand blacksmith's promise, in writing: one weapon reforged to the next tier (up to Tier 2) at no cost.",
+			"name": "Favor of the Forge",
+			"description": "A document bearing the Kirkestrand blacksmith's seal: he will reforge one weapon to the next tier (up to Tier 2) at no cost. Kept until it is used at his forge.",
 			"price": 0,
 			"class": [],
 			"slot": "",
@@ -67725,11 +67725,11 @@
 			"bonusInitiative": 0,
 			"bonusEvasion": 0,
 			"bonusCrit": 0,
-			"namePT": "Ordem do Ferreiro",
+			"namePT": "Favor da Forja",
 			"tier": 2,
-			"descriptionPT": "A promessa do ferreiro de Kirkestrand, por escrito: uma arma reforjada para o próximo tier (até o Tier 2) sem custo.",
+			"descriptionPT": "Um documento com o selo do ferreiro de Kirkestrand: ele reforja uma arma para o próximo tier (até o Tier 2) sem custo. Guardado até ser usado na forja dele.",
 			"family": "",
-			"formerName": "",
+			"formerName": "Blacksmith's Writ",
 			"material": "",
 			"materialPT": "",
 			"axis": ""

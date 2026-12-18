@@ -50,7 +50,7 @@ public class ForgeUI : MonoBehaviour
     static readonly LocalizedText TNothingInstalled = new LocalizedText("Installed: none (one upgrade per piece)", "Instalada: nenhuma (uma melhoria por peça)");
     static readonly LocalizedText TNoUpgrades = new LocalizedText("No upgrade of this blacksmith fits this piece.", "Nenhuma melhoria deste ferreiro serve nesta peça.");
     static readonly LocalizedText TKeepsUpgrade = new LocalizedText("The installed upgrade stays on the reforged piece.", "A melhoria instalada continua na peça reforjada.");
-    static readonly LocalizedText TWrit = new LocalizedText("The blacksmith's writ pays this reforge.", "A ordem do ferreiro paga esta reforja.");
+    static readonly LocalizedText TWrit = new LocalizedText("The Favor of the Forge pays this reforge.", "O Favor da Forja paga esta reforja.");
     static readonly LocalizedText TAskReforge = new LocalizedText("Reforge {0} into {1}?", "Reforjar {0} em {1}?");
     static readonly LocalizedText TAskUpgrade = new LocalizedText("Fit {0} on {1}?", "Instalar {0} em {1}?");
     static readonly LocalizedText TAskReplace = new LocalizedText("Fit {0} on {1}?\n{2} will be removed and lost.", "Instalar {0} em {1}?\n{2} será removida e perdida.");

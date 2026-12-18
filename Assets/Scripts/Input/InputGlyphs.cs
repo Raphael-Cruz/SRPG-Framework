@@ -13,6 +13,7 @@ using UnityEngine.InputSystem;
 /// Two ways to use it:
 ///  - Tokens inside any text (tips, hints): "{CONFIRM} Continue" -> "E Continue" / "A Continue". Resolve(text).
 ///      {CONFIRM} {BACK} {CANCEL} {MENU} {SKIP} {UP_DOWN} {LEFT_RIGHT} {NAV} {PREV} {NEXT} {PREV_NEXT} {TABS}
+///      {INFO} (hold: unit plates) {CAM_TURN} {CAM_TILT} (battle camera)
 ///  - Bind(label, () => UsingPad ? padText : keysText): the label is filled now and again every time the device
 ///    or the language changes (while the label exists).
 /// The buttons match GameInput.
@@ -107,6 +108,9 @@ public class InputGlyphs : MonoBehaviour
             case "NEXT": return UsingPad ? (ps ? "R1" : "RB") : "2";
             case "PREV_NEXT": return UsingPad ? (ps ? "L1/R1" : "LB/RB") : "Z/C";
             case "TABS": return UsingPad ? (ps ? "L2/R2" : "LT/RT") : "1-5";
+            case "INFO": return UsingPad ? (ps ? "L2" : "LT") : "Shift";                     // hold: unit plates (GameInput.InfoHeld)
+            case "CAM_TURN": return UsingPad ? (Pt ? "analógico direito para os lados" : "right stick left/right") : (Pt ? "setas esquerda/direita" : "Left/Right arrows");
+            case "CAM_TILT": return UsingPad ? (Pt ? "analógico direito para cima/baixo" : "right stick up/down") : (Pt ? "setas cima/baixo" : "Up/Down arrows");
             default: return null;
         }
     }

@@ -85,9 +85,14 @@ public class QuestData : ScriptableObject
     [Min(0)] public int interludeRestLockAfterDays = 0;
     [Tooltip("Why resting is locked during the interlude (shown to the player). Empty = a generic line.")]
     public LocalizedText interludeRestLockText;
+    [Tooltip("Shown at the start of the day once the interlude locks resting (e.g. 'MADS IS WAITING FOR YOU'), with the " +
+             "Interlude Rest Lock Text under it. Empty = no morning notice.")]
+    public LocalizedText interludeRestLockNotice;
 
     [Header("Rewards (when the last stage is done)")]
     public int rewardGold;
+    [Tooltip("Items given to the party inventory and listed in the QUEST COMPLETE window. A quest item (e.g. Favor of " +
+             "the Forge) stays in the inventory until it is used or delivered.")]
     [ItemSearch] public List<string> rewardItems = new List<string>();
 
     public QuestStage StageAt(int i) => i >= 0 && i < stages.Count ? stages[i] : null;
@@ -109,6 +114,14 @@ public class QuestStage
     [Min(0)] public int restLockAfterDays = 0;
     [Tooltip("Why resting is locked (shown to the player). Empty = a generic line.")]
     public LocalizedText restLockText;
+    [Tooltip("Shown at the start of the day once resting is locked (e.g. 'MADS IS WAITING FOR YOU'), with the Rest Lock " +
+             "Text under it. Empty = no morning notice.")]
+    public LocalizedText restLockNotice;
+
+    [Tooltip("QUEST ITEM the party receives when this stage STARTS (a KeyItemData id in Resources/KeyItems, e.g. the " +
+             "recovered shipment). It goes to the Bag with the 'Acquired' banner and stays there until it is DELIVERED: " +
+             "it is taken away when the quest is completed. Empty = none.")]
+    public string receiveKeyItem = "";
 }
 
 [Serializable]

@@ -125,6 +125,9 @@ public class SceneDoor : MonoBehaviour
         var off = new List<GameObject>(objectsToDeactivate);
         float hold = holdTime, inTime = fadeInTime;
 
+        // the music of where we are fades out with the picture (when the other side has its own track)
+        MusicManager music = !string.IsNullOrEmpty(target) ? MusicManager.Get() : null;
+        if (music != null) music.FadeOutForScene(target, fadeOutTime);
         yield return SceneFader.Fade(1f, fadeOutTime, fadeColor);
 
         // another district of the city, already loaded: switch to it (nothing is loaded or destroyed, so both keep

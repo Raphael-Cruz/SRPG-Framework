@@ -67,9 +67,20 @@ public class ItemPickupBanner : MonoBehaviour
         if (_group != null) _group.alpha = 0f;
     }
 
+    // something else is in front: a battle (a quest item won there shows back in the city), a black screen, a
+    // loading screen, a talk, the victory / quest complete windows
+    static bool Busy()
+    {
+        if (BattleManager.Instance != null || VictoryScreenUI.IsShowing || QuestCompleteUI.IsOpen) return true;
+        if (SceneFader.IsCovering || LoadingScreen.IsShowing || SceneVisit.Busy) return true;
+        if (DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return true;
+        return false;
+    }
+
     IEnumerator Run()
     {
         _running = true;
+        for (float settle = 0f; settle < 0.4f; settle = Busy() ? 0f : settle + Time.unscaledDeltaTime) yield return null;
         UIFocus.Push(this);                                   // the player waits while it is up
         while (_queue.Count > 0)
         {

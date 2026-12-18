@@ -75,6 +75,12 @@ public class CutsceneTrigger : MonoBehaviour
     [Tooltip("ON: the cutscene plays only once - remembered in the save file (WorldMemory), so loading a save made after it " +
              "does not play it again; OFF: it can be triggered again.")] public bool playOnlyOnce = true;
 
+    [Header("Test")]
+    [Tooltip("TEST MODE: the cutscene plays EVERY time the player walks into the collider (leave it and come back in). " +
+             "Nothing is remembered in the save, and the quest never hides this object while it is on. Switch it OFF " +
+             "before a build.")]
+    public bool testMode = false;
+
     [Header("Events")]
     public UnityEvent onFinished;
 
@@ -96,12 +102,12 @@ public class CutsceneTrigger : MonoBehaviour
     }
 
     // the world remembers that it was seen (saved with the game)
-    string SeenKey => WorldMemory.KeyOf(this, "seen");
+    public string SeenKey => WorldMemory.KeyOf(this, "seen");
 
     void OnTriggerEnter(Collider other)
     {
         if (_started) return;
-        if (playOnlyOnce && WorldMemory.Has(SeenKey)) return;   // seen before this save was loaded
+        if (!testMode && playOnlyOnce && WorldMemory.Has(SeenKey)) return;   // seen before this save was loaded
         var b = other.GetComponentInParent<PlayerController>();
         if (b == null) return;
         _started = true;
@@ -118,7 +124,7 @@ public class CutsceneTrigger : MonoBehaviour
         yield return new WaitForEndOfFrame();
         _pending = false;
         if (!isActiveAndEnabled) { _started = false; yield break; }
-        if (playOnlyOnce) WorldMemory.Set(SeenKey);
+        if (playOnlyOnce && !testMode) WorldMemory.Set(SeenKey);
         yield return Run();
     }
 
@@ -285,7 +291,7 @@ public class CutsceneTrigger : MonoBehaviour
         _locked.Clear();
         if (_player != null && _player.GetRigidBody != null) _player.GetRigidBody.isKinematic = false;
         SetPlayerVisible(true);
-        _started = playOnlyOnce;   // ON: it never plays again; OFF: it can be triggered again
+        _started = playOnlyOnce && !testMode;   // ON: it never plays again; OFF (or test mode): it can be triggered again
     }
 
     // ------------------------------------------------------------------ setup

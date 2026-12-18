@@ -31,6 +31,8 @@ public class MusicManager : MonoBehaviour
     {
         public string sceneName;
         public AudioClip track;
+        [Tooltip("Where the track starts when the player walks in (s): skips a quiet intro. Loops go back to 0.")]
+        public float startAt;
     }
 
     public List<SceneTrack> playlist;
@@ -102,6 +104,13 @@ public class MusicManager : MonoBehaviour
 
     // ------------------------------------------------------------------ scene playlist
 
+    float StartFor(string sceneName)
+    {
+        if (playlist == null) return 0f;
+        foreach (var item in playlist) if (item != null && item.sceneName == sceneName) return item.startAt;
+        return 0f;
+    }
+
     AudioClip TrackFor(string sceneName)
     {
         if (playlist == null) return null;
@@ -114,17 +123,29 @@ public class MusicManager : MonoBehaviour
     /// Whoever sets it calls PlayActiveSceneTrack() when done.</summary>
     public static bool HoldSceneTracks;
 
+    /// <summary>A door is about to take the player to this scene: if it plays another track, the current one fades
+    /// out now, together with the door's fade to black, so the new track starts as soon as the player is there
+    /// (instead of fading the old one out only after arriving).</summary>
+    public void FadeOutForScene(string sceneName, float seconds)
+    {
+        if (HoldSceneTracks || audioSource == null || !audioSource.isPlaying) return;
+        var t = TrackFor(sceneName);
+        if (t == null || IsPlaying(t)) return;
+        SetVolume(0f, seconds);
+    }
+
     /// <summary>Plays the playlist track of the active scene (or, for a part of the city with no track of its own,
     /// of the first loaded scene that has one).</summary>
     public void PlayActiveSceneTrack()
     {
-        var t = TrackFor(SceneManager.GetActiveScene().name);
+        string from = SceneManager.GetActiveScene().name;
+        var t = TrackFor(from);
         for (int i = 0; t == null && i < SceneManager.sceneCount; i++)
         {
             var s = SceneManager.GetSceneAt(i);
-            if (s.isLoaded && ExplorationDistrict.Of(s) != null) t = TrackFor(s.name);
+            if (s.isLoaded && ExplorationDistrict.Of(s) != null) { t = TrackFor(s.name); from = s.name; }
         }
-        if (t != null) PlayTrack(t);
+        if (t != null) PlayTrack(t, StartFor(from));
     }
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -134,7 +155,7 @@ public class MusicManager : MonoBehaviour
         // player walks in (it becomes the active scene then)
         if (mode == LoadSceneMode.Additive && SceneManager.GetActiveScene() != scene && ExplorationDistrict.Of(scene) != null) return;
         var t = TrackFor(scene.name);
-        if (t != null) PlayTrack(t);
+        if (t != null) PlayTrack(t, StartFor(scene.name));
     }
 
     // A battle loaded on top of another scene becomes the ACTIVE scene; when it is unloaded the scene below is active
@@ -143,7 +164,7 @@ public class MusicManager : MonoBehaviour
     {
         if (this != instance || HoldSceneTracks) return;
         var t = TrackFor(newScene.name);
-        if (t != null) PlayTrack(t);
+        if (t != null) PlayTrack(t, StartFor(newScene.name));
         // walking into another part of the city (the War Room, another district) that has no track of its own: the
         // city's music goes on
         else if (ExplorationDistrict.Of(newScene) != null && ExplorationDistrict.Of(oldScene) != null) return;
@@ -166,13 +187,18 @@ public class MusicManager : MonoBehaviour
         if (newTrack == null || audioSource == null) return;
         if (IsPlaying(newTrack) && fadeCoroutine == null) return;
         float secs = 1f / Mathf.Max(0.05f, fadeSpeed);
-        Play(newTrack, playlistVolume, secs, startTime, true, secs);
+        // nothing audible playing (e.g. faded out with a door's fade): the new track comes in quickly
+        bool silent = audioSource == null || !audioSource.isPlaying || level < 0.15f * playlistVolume;
+        Play(newTrack, playlistVolume, silent ? Mathf.Min(secs, 0.75f) : secs, startTime, true, secs);
     }
 
     IEnumerator PlayRoutine(AudioClip clip, float volume, float fadeIn, float startTime, bool loop, float fadeOut)
     {
         bool same = IsPlaying(clip);
-        if (!same && audioSource.isPlaying && level > 0.001f) yield return FadeLevel(0f, fadeOut);
+        // the fade-out takes as long as the level left needs (a track already almost silent, e.g. faded with a door,
+        // does not hold the new one back for the whole fade time)
+        if (!same && audioSource.isPlaying && level > 0.001f)
+            yield return FadeLevel(0f, fadeOut * Mathf.Clamp01(level / Mathf.Max(0.05f, playlistVolume)));
         if (!same)
         {
             audioSource.Stop();

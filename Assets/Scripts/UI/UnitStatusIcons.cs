@@ -3,7 +3,7 @@ using TMPro;
 using UnityEngine;
 
 // A row of status icons floating over a unit (buffs green, debuffs red), each
-// with the turns it has left. Added automatically to every unit by Unit.Awake,
+// with the turns it has left (a badge on its corner). Added automatically to every unit by Unit.Awake,
 // so there is nothing to set up. Hidden while the combat stage is showing.
 public class UnitStatusIcons : MonoBehaviour
 {
@@ -63,13 +63,16 @@ public class UnitStatusIcons : MonoBehaviour
 
     private GameObject BuildIcon(ActiveStatusEffect effect)
     {
+        // the icon object stays at scale 1 (sizes below are in metres); the picture and the badge are its children
         GameObject go = new GameObject("Icon_" + effect.Type);
 
         // Icon image: your sprite if there is one, otherwise a colored circle + label.
         StatusIconLibrary library = StatusIconLibrary.Instance;
         Sprite custom = library != null ? library.Get(effect.Type) : null;
 
-        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        GameObject pic = new GameObject("Picture");
+        pic.transform.SetParent(go.transform, false);
+        SpriteRenderer sr = pic.AddComponent<SpriteRenderer>();
         sr.sortingOrder = 500;
 
         if (custom != null)
@@ -77,24 +80,34 @@ public class UnitStatusIcons : MonoBehaviour
             sr.sprite = custom;
             sr.color = Color.white;
             float size = Mathf.Max(custom.bounds.size.x, custom.bounds.size.y);
-            go.transform.localScale = Vector3.one * (IconSize / Mathf.Max(0.0001f, size));
+            pic.transform.localScale = Vector3.one * (IconSize / Mathf.Max(0.0001f, size));
         }
         else
         {
             sr.sprite = Circle();
             sr.color = StatusEffectVisuals.ColorFor(effect.Type) * 0.85f;
-            go.transform.localScale = Vector3.one * IconSize;
-
-            AddLabel(go.transform, StatusEffectVisuals.Abbreviation(effect.Type), Vector3.zero, 2.2f, Color.white, 501);
+            pic.transform.localScale = Vector3.one * IconSize;
+            AddLabel(go.transform, StatusEffectVisuals.Abbreviation(effect.Type), Vector3.zero, IconSize * 0.7f, Color.white, 501);
         }
 
-        // Turns remaining, bottom-right corner
-        AddLabel(go.transform, effect.RemainingTurns.ToString(), new Vector3(0.38f, -0.38f, 0f), 2.0f, Color.white, 502);
+        // Turns remaining: a dark round badge on the bottom-right corner with the number in it
+        float badge = IconSize * 0.55f;
+        Vector3 corner = new Vector3(IconSize * 0.42f, -IconSize * 0.42f, -0.01f);
+        GameObject bg = new GameObject("TurnsBadge");
+        bg.transform.SetParent(go.transform, false);
+        bg.transform.localPosition = corner;
+        bg.transform.localScale = Vector3.one * badge;
+        SpriteRenderer bsr = bg.AddComponent<SpriteRenderer>();
+        bsr.sprite = Circle();
+        bsr.color = new Color(0.06f, 0.05f, 0.05f, 0.92f);
+        bsr.sortingOrder = 502;
+        AddLabel(go.transform, effect.RemainingTurns.ToString(), corner + new Vector3(0f, 0f, -0.01f), badge * 0.85f, Color.white, 503);
 
         return go;
     }
 
-    private static void AddLabel(Transform parent, string text, Vector3 localPos, float size, Color color, int order)
+    // a world text that fills a square of 'box' metres (auto size, so it is the same in any font)
+    private static void AddLabel(Transform parent, string text, Vector3 localPos, float box, Color color, int order)
     {
         GameObject go = new GameObject("Label");
         go.transform.SetParent(parent, false);
@@ -102,15 +115,18 @@ public class UnitStatusIcons : MonoBehaviour
 
         TextMeshPro t = go.AddComponent<TextMeshPro>();
         t.text = text;
-        t.fontSize = size;
         t.fontStyle = FontStyles.Bold;
         t.alignment = TextAlignmentOptions.Center;
         t.color = color;
         t.textWrappingMode = TextWrappingModes.NoWrap;
-        t.outlineWidth = 0.3f;
+        t.enableAutoSizing = true;
+        t.fontSizeMin = 0.1f;
+        t.fontSizeMax = 50f;
+        t.margin = Vector4.zero;
+        t.outlineWidth = 0.25f;
         t.outlineColor = new Color32(0, 0, 0, 255);
         t.sortingOrder = order;
-        t.rectTransform.sizeDelta = new Vector2(1f, 1f);
+        t.rectTransform.sizeDelta = new Vector2(box, box);
     }
 
     private void LateUpdate()
@@ -125,6 +141,10 @@ public class UnitStatusIcons : MonoBehaviour
         if (hidden) return;
 
         root.position = TopOf(transform) + Vector3.up * HeightAboveHead;
+        // the units are imported at scale ~176: undo the unit's scale so the icons keep their size in metres
+        Vector3 ls = transform.lossyScale;
+        float k = Mathf.Max(0.0001f, Mathf.Abs(ls.y));
+        root.localScale = Vector3.one / k;
 
         Camera cam = ActiveCamera();
         if (cam != null)
