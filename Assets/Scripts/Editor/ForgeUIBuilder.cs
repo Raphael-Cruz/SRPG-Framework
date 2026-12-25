@@ -62,7 +62,6 @@ public static class ForgeUIBuilder
         var hd = T("Header", forge, new Vector2(0f, 410f), new Vector2(600f, 70f), 48f, Gold, FontStyles.Bold | FontStyles.SmallCaps); hd.text = "FORGE";
         var gold = T("Gold", forge, new Vector2(640f, 410f), new Vector2(360f, 50f), 28f, Cream, FontStyles.Bold); gold.alignment = TextAlignmentOptions.Right; gold.text = "2.350 Gold";
         Div(forge, new Vector2(0f, 368f), 1560f, divider);
-        var hint = T("Hint", forge, new Vector2(0f, -420f), new Vector2(1500f, 40f), 22f, Dim, FontStyles.Normal); hint.text = "[W/S] Choose   [A/D] Tab   [E] Confirm   [Q] Back";
 
         // left: pieces
         var pieces = R("Pieces", forge); pieces.anchoredPosition = new Vector2(-560f, -20f); pieces.sizeDelta = new Vector2(520f, 740f);

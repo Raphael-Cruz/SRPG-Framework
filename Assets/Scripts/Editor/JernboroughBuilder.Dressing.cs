@@ -423,7 +423,7 @@ public static partial class JernboroughBuilder
         Talk(sup, 2.4f,
              QE(2, 2, "Supervisor - Arrival", QuestDialogue.Action.CompleteObjective, "meet_supervisor"),
              QE(3, 3, "Supervisor - Investigating"),
-             QE(4, 4, "Supervisor - Report", QuestDialogue.Action.CompleteObjective, "report_supervisor", _intel),
+             QE(4, 4, "Supervisor - Report", QuestDialogue.Action.CompleteObjective, "report_supervisor"),
              QE(5, 999, "Supervisor - The Road East"));
         // the party got off the train with Ivar and waits by the supervisor (they talk about the investigation)
         Talk(Party(g, "Mads", new Vector3(26.2f, y, 33.7f), 150f), 2f,

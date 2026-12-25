@@ -148,6 +148,7 @@ public class NPCDialogueTrigger : MonoBehaviour
         Transform body = transform;
         while (body.parent != null && body.GetComponentInChildren<Animator>() == null) body = body.parent;
         DialogueFacing.Initiator = body;
+        if (questEntry != null && questEntry.interview != null) DialogueFacing.Hold = true;   // questions follow: nobody turns away in between
         DialogueManager.Instance.StartInteractiveDialogue(linesToPlay, OnDialogueEnded);
     }
 

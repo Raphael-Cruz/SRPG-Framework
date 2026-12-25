@@ -12,7 +12,7 @@ using UnityEngine.UI;
 ///
 /// The look is the prefab Resources/UI/Codex/StorageChest (made from the quest codex by Tools > SRPG > UI > Build
 /// Storage Chest; edit it freely - parts are found by name: Panel/Header, Panel/Carried (Title, List/Content +
-/// RowTemplate with Icon, Name, Count; Empty), Panel/Chest (same), Panel/Hint, Panel/Close/Label).
+/// RowTemplate with Icon, Name, Count; Empty), Panel/Chest (same), Panel/Close/Label).
 /// </summary>
 public class StorageChestUI : MonoBehaviour
 {
@@ -28,8 +28,6 @@ public class StorageChestUI : MonoBehaviour
     static readonly LocalizedText TCarriedEmpty = new LocalizedText("Nothing in this bag.", "Nada nesta bolsa.");
     static readonly LocalizedText TChestEmpty = new LocalizedText("The chest is empty.", "O baú está vazio.");
     static readonly LocalizedText TClose = new LocalizedText("CLOSE", "FECHAR");
-    static readonly LocalizedText THintKeys = new LocalizedText("[1/2] Character   [W/S] Choose   [A/D] Side   [E] Move 1   [X] Move all   [Q] Back", "[1/2] Personagem   [W/S] Escolher   [A/D] Lado   [E] Mover 1   [X] Mover tudo   [Q] Voltar");
-    static readonly LocalizedText THintPad = new LocalizedText("[LB/RB] Character   [D-Pad] Choose / Side   [A] Move 1   [Y] Move all   [B] Back", "[LB/RB] Personagem   [D-Pad] Escolher / Lado   [A] Mover 1   [Y] Mover tudo   [B] Voltar");
 
     static StorageChestUI _inst;
 
@@ -41,7 +39,7 @@ public class StorageChestUI : MonoBehaviour
     }
 
     CanvasGroup _group;
-    TMP_Text _header, _hint, _closeLabel;
+    TMP_Text _header, _closeLabel;
     readonly Side[] _sides = { new Side(), new Side() };   // 0 = carried, 1 = chest
     int _side, _sel, _openFrame;
     int _who;                    // whose bag is on the left (index in PartyJoin.Members)
@@ -83,7 +81,6 @@ public class StorageChestUI : MonoBehaviour
         TextFit.All(gameObject);   // every text fits its box (long titles, translations)
         _group = GetComponent<CanvasGroup>();
         _header = Part<TMP_Text>("Panel/Header");
-        _hint = Part<TMP_Text>("Panel/Hint");
         Button close = Part<Button>("Panel/Close");
         if (close != null) { close.onClick.AddListener(Hide); _closeLabel = close.GetComponentInChildren<TMP_Text>(); }
         string[] names = { "Carried", "Chest" };
@@ -121,7 +118,6 @@ public class StorageChestUI : MonoBehaviour
         UIFocus.Push(this);
         if (_header != null) _header.text = THeader.Current;
         if (_closeLabel != null) _closeLabel.text = TClose.Current;
-        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         _who = 0;
         if (_sides[1].title != null) _sides[1].title.text = TChest.Current;
         _side = 0; _sel = 0;

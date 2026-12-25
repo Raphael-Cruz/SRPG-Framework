@@ -57,8 +57,6 @@ public class ForgeUI : MonoBehaviour
     static readonly LocalizedText TFitted = new LocalizedText("(installed)", "(instalada)");
     static readonly LocalizedText TDone = new LocalizedText("Done! {0}", "Pronto! {0}");
     static readonly LocalizedText TGold = new LocalizedText("{0} Gold", "{0} de Ouro");
-    static readonly LocalizedText THintKeys = new LocalizedText("[W/S] Choose   [A/D] Tab   [E] Confirm   [Q] Back", "[W/S] Escolher   [A/D] Aba   [E] Confirmar   [Q] Voltar");
-    static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose / Tab   [A] Confirm   [B] Back", "[D-Pad] Escolher / Aba   [A] Confirmar   [B] Voltar");
 
     static ForgeUI _inst;
 
@@ -68,7 +66,7 @@ public class ForgeUI : MonoBehaviour
     GameObject _services, _forge;
     readonly Button[] _svc = new Button[3];
     readonly TMP_Text[] _svcLabel = new TMP_Text[3];
-    TMP_Text _svcTitle, _header, _gold, _piecesTitle, _hint, _previewTitle, _costTitle, _diff, _message, _confirmLabel, _backLabel;
+    TMP_Text _svcTitle, _header, _gold, _piecesTitle, _previewTitle, _costTitle, _diff, _message, _confirmLabel, _backLabel;
     TMP_Text _fromName, _fromDetail, _toName, _toDetail, _arrow, _reforgeNote, _installed, _workshopNote, _empty;
     Image _fromIcon, _toIcon;
     GameObject _reforgePane, _workshopPane;
@@ -125,7 +123,6 @@ public class ForgeUI : MonoBehaviour
         }
         _header = Part<TMP_Text>("Forge/Header");
         _gold = Part<TMP_Text>("Forge/Gold");
-        _hint = Part<TMP_Text>("Forge/Hint");
         _piecesTitle = Part<TMP_Text>("Forge/Pieces/Title");
         _empty = Part<TMP_Text>("Forge/Pieces/Empty");
         _pieceScroll = Part<ScrollRect>("Forge/Pieces/List");
@@ -223,7 +220,6 @@ public class ForgeUI : MonoBehaviour
         if (_costTitle != null) _costTitle.text = TCost.Current;
         if (_confirmLabel != null) _confirmLabel.text = TConfirm.Current;
         if (_backLabel != null) _backLabel.text = TBack.Current;
-        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         _sel = 0; _tab = 0; _focus = 0; _upgSel = 0; _flash = null;
         RebuildPieces(null);
     }

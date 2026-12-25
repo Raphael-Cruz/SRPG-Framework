@@ -35,8 +35,6 @@ namespace InGameMenu.UI
         static readonly LocalizedText TEmpty = new LocalizedText("Nothing here yet.", "Nada aqui ainda.");
         static readonly LocalizedText TEmptyDesc = new LocalizedText("Key items are kept here: things for quests, for people in the city, and curiosities found along the way. They cannot be used or equipped.",
                                                                      "Aqui ficam os itens-chave: coisas para missões, para pessoas da cidade e curiosidades achadas pelo caminho. Não podem ser usados nem equipados.");
-        static readonly LocalizedText THint = new LocalizedText("[W/S] Category   [E] Look   [W/A/S/D] Move   [Q] Back", "[W/S] Categoria   [E] Ver   [W/A/S/D] Mover   [Q] Voltar");
-        static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose / Move   [A] Look   [B] Back", "[D-Pad] Escolher / Mover   [A] Ver   [B] Voltar");
 
         readonly List<GameObject> _catRows = new List<GameObject>();
         readonly List<GameObject> _cells = new List<GameObject>();
@@ -44,7 +42,7 @@ namespace InGameMenu.UI
         readonly List<int> _qty = new List<int>();
         RectTransform _catList, _grid; ScrollRect _scroll;
         GameObject _catTpl, _cellTpl;
-        TMP_Text _leftTitle, _midTitle, _rightTitle, _name, _kind, _desc, _hint, _empty;
+        TMP_Text _leftTitle, _midTitle, _rightTitle, _name, _kind, _desc, _empty;
         Image _bigIcon;
         int _cat, _sel = -1;
         bool _inGrid, _bound;
@@ -57,7 +55,7 @@ namespace InGameMenu.UI
             _bound = true;
             _leftTitle = Part<TMP_Text>("Left/Title"); _midTitle = Part<TMP_Text>("Middle/Title"); _rightTitle = Part<TMP_Text>("Right/Title");
             _name = Part<TMP_Text>("Right/Name"); _kind = Part<TMP_Text>("Right/Kind"); _desc = Part<TMP_Text>("Right/Description");
-            _hint = Part<TMP_Text>("Right/Hint"); _empty = Part<TMP_Text>("Middle/Empty");
+            _empty = Part<TMP_Text>("Middle/Empty");
             _bigIcon = Part<Image>("Right/Icon");
             _catList = Part<RectTransform>("Left/Categories");
             _scroll = Part<ScrollRect>("Middle/Items");
@@ -88,7 +86,6 @@ namespace InGameMenu.UI
         {
             if (_leftTitle != null) _leftTitle.text = TBag.Current;
             if (_rightTitle != null) _rightTitle.text = TDetails.Current;
-            InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THint, THintPad));
             BuildCategories();
             BuildGrid();
             Paint();

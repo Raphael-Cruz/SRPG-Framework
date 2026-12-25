@@ -63,7 +63,8 @@ namespace InGameMenu.UI
                 if (tabs[i].tabButton != null)
                     tabs[i].tabButton.onClick.AddListener(() => SelectTab(index));
             }
-            SelectTab(lockedTabIndex >= 0 ? lockedTabIndex : defaultTabIndex);
+            // a tab chosen before this Start (the menu opened straight on the journal) stays
+            SelectTab(lockedTabIndex >= 0 ? lockedTabIndex : _currentIndex >= 0 ? _currentIndex : defaultTabIndex);
             ApplyTabLock();
         }
 

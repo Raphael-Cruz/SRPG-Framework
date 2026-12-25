@@ -5,7 +5,7 @@
 public static class DemoLock
 {
     /// <summary>DEPART on a train trip (QuestData.travelScene, e.g. Jernborough) only shows <see cref="TrainMessage"/>.</summary>
-    public const bool TrainLocked = true;
+    public const bool TrainLocked = false;
 
     public static readonly LocalizedText TrainMessage = new LocalizedText(
         "Quest not available yet.\nThank you for playing the demo!",

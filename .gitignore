@@ -117,6 +117,10 @@ Assets/TerrainTextures.meta
 Assets/3rdPerson+Fly.meta
 Assets/3rdPerson+Fly
 
+# third-party pack (CoastalBridge, converted from Unreal) - kept in the large-assets backup, not in git
+Assets/Art/CoastalBridge/
+Assets/Art/CoastalBridge.meta
+
 # third-party pack (Leartes Cyberpunk Megapack) - kept in the large-assets backup, not in git
 Assets/new scenes
 Assets/new scenes.meta

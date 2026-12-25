@@ -25,6 +25,8 @@ public static class ExpeditionTrip
     static ExplorationDistrict _home;
     static bool _loadedHere;
     static readonly List<GameObject> _cityLights = new List<GameObject>();
+    // the travel scene's companions (other areas of the same place, e.g. Jernborough's warehouse and office)
+    static readonly List<string> _tripScenes = new List<string>();
 
     public static bool Go(QuestData q)
     {
@@ -66,6 +68,15 @@ public static class ExpeditionTrip
         Scene scene = SceneManager.GetSceneByName(q.travelScene);
         yield return null;   // its Start() ran (its district registered)
 
+        // its companion scenes (the place's other areas) come too and count as part of the trip
+        _tripScenes.Clear();
+        _tripScenes.Add(q.travelScene);
+        foreach (GameObject root in scene.GetRootGameObjects())
+            foreach (CompanionScenes c in root.GetComponentsInChildren<CompanionScenes>(true))
+                foreach (string s in c.scenes) if (!string.IsNullOrEmpty(s) && !_tripScenes.Contains(s)) _tripScenes.Add(s);
+        yield return CompanionScenes.LoadCompanionsOfLoadedScenes();
+        yield return null;
+
         CityLightsOff(scene);
         ExplorationDistrict there = ExplorationDistrict.Of(scene);
         if (there != null) there.Enter();
@@ -100,9 +111,15 @@ public static class ExpeditionTrip
         CityLightsOn();
         if (_loadedHere && scene.isLoaded)
         {
-            AsyncOperation un = SceneManager.UnloadSceneAsync(scene);
-            while (un != null && !un.isDone) yield return null;
+            foreach (string name in _tripScenes)
+            {
+                Scene sc = SceneManager.GetSceneByName(name);
+                if (!sc.isLoaded) continue;
+                AsyncOperation un = SceneManager.UnloadSceneAsync(sc);
+                while (un != null && !un.isDone) yield return null;
+            }
         }
+        _tripScenes.Clear();
         if (_home != null && _home.gameObject.scene.isLoaded) SceneManager.SetActiveScene(_home.gameObject.scene);
         DialogueManager.Reclaim();
 
@@ -126,10 +143,12 @@ public static class ExpeditionTrip
     {
         _cityLights.Clear();
         foreach (Light l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
-            if (l.type == LightType.Directional && l.gameObject.scene != travel && l.gameObject.activeSelf) { l.gameObject.SetActive(false); _cityLights.Add(l.gameObject); }
+            if (l.type == LightType.Directional && !IsTrip(l.gameObject.scene, travel) && l.gameObject.activeSelf) { l.gameObject.SetActive(false); _cityLights.Add(l.gameObject); }
         foreach (UnityEngine.Rendering.Volume v in Object.FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsSortMode.None))
-            if (v.isGlobal && v.gameObject.scene != travel && v.gameObject.activeSelf) { v.gameObject.SetActive(false); _cityLights.Add(v.gameObject); }
+            if (v.isGlobal && !IsTrip(v.gameObject.scene, travel) && v.gameObject.activeSelf) { v.gameObject.SetActive(false); _cityLights.Add(v.gameObject); }
     }
+
+    static bool IsTrip(Scene s, Scene travel) => s == travel || _tripScenes.Contains(s.name);
 
     static void CityLightsOn()
     {
@@ -158,5 +177,5 @@ public static class ExpeditionTrip
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { Current = null; Busy = false; _home = null; _loadedHere = false; _cityLights.Clear(); }
+    static void ResetStatics() { Current = null; Busy = false; _home = null; _loadedHere = false; _cityLights.Clear(); _tripScenes.Clear(); }
 }

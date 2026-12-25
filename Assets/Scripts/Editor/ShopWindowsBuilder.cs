@@ -240,7 +240,6 @@ public static class ShopWindowsBuilder
         var hd = T("Header", forge, 46f, Gold, FontStyles.Bold | FontStyles.SmallCaps); P(hd.rectTransform, 515, 120, 865, 164); hd.text = "Forge";
         var gcoin = Img("GoldCoin", forge, _coin); P(gcoin.rectTransform, 972, 124, 1020, 160); gcoin.preserveAspect = true;
         var gold = T("Gold", forge, 36f, Cream, FontStyles.Bold); P(gold.rectTransform, 1024, 122, 1134, 162); gold.text = "950";
-        var hint = T("Hint", forge, 24f, Dim, FontStyles.Normal); P(hint.rectTransform, 300, 770, 1076, 800); hint.text = "[W/S] Choose   [A/D] Tab   [E] Confirm   [Q] Back";
 
         // left: the party's pieces
         var pieces = R("Pieces", forge); P(pieces, 250, 248, 680, 632);

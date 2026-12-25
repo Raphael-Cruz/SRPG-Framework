@@ -77,12 +77,21 @@ namespace InGameMenu.UI
                                           (altOpenKey != Key.None && kb[altOpenKey].wasPressedThisFrame)))
                           || (pad != null && pad.startButton.wasPressedThisFrame);
             if (toggle) { if (_open) Close(); else Open(); return; }
+            if (_open && Time.frameCount != _openFrame && JournalPanelUI.Available)
+            {
+                // J / Select inside the menu: to the journal, or out of it; F / Y in the journal: the analysis page, or back from it
+                bool journal = (kb != null && kb.jKey.wasPressedThisFrame) || (pad != null && pad.selectButton.wasPressedThisFrame);
+                if (journal && !_trading && (_popup == null || !_popup.IsOpen)) { if (JournalShown) Close(); else GoToTab(manager.FindTab(journalTab)); return; }
+                bool connect = (kb != null && kb.fKey.wasPressedThisFrame) || (pad != null && pad.buttonNorth.wasPressedThisFrame);
+                if (connect && JournalShown) { journalPanel.ToggleAnalysis(); return; }
+            }
             if (!_open || Time.frameCount == _openFrame || _rows.Count == 0) return;
 
             Vector2Int d = ReadDirection(kb, pad);
             bool confirm = (kb != null && kb.eKey.wasPressedThisFrame) || (pad != null && pad.buttonSouth.wasPressedThisFrame);
             if (SystemShown) { systemPanel.Tick(d, confirm); return; }      // the SYSTEM tab has the keys
             if (BagShown) { bagPanel.Tick(d, confirm); return; }            // the BAG tab has the keys
+            if (JournalShown) { journalPanel.Tick(d, confirm); return; }    // the JOURNAL tab has the keys
             if (_popup != null && _popup.IsOpen)
             {
                 if (d.y != 0) _popup.Move(-d.y);
@@ -268,6 +277,14 @@ namespace InGameMenu.UI
         public BagPanelUI bagPanel;
         bool BagShown => bagPanel != null && bagPanel.gameObject.activeInHierarchy;
 
+        [Header("JOURNAL tab (only while the player is Gunnar in Jernborough)")]
+        [Tooltip("Gunnar's investigation journal. Empty = found under the menu.")]
+        public JournalPanelUI journalPanel;
+        public string journalTab = "JOURNAL";
+        [Tooltip("Width of every tab button while the JOURNAL tab is there (one more tab in the same bar).")]
+        public float tabWidthWithJournal = 114f;
+        bool JournalShown => journalPanel != null && journalPanel.gameObject.activeInHierarchy;
+
         [Header("Item details (description field in the inventory frame)")]
         [Tooltip("The description field. Empty = found under the menu.")]
         public ItemDetailsUI itemDetails;
@@ -311,6 +328,7 @@ namespace InGameMenu.UI
             if (itemDetails == null) itemDetails = menuRoot.GetComponentInChildren<ItemDetailsUI>(true);
             if (systemPanel == null) systemPanel = menuRoot.GetComponentInChildren<SystemPanelUI>(true);
             if (bagPanel == null) bagPanel = menuRoot.GetComponentInChildren<BagPanelUI>(true);
+            if (journalPanel == null) journalPanel = menuRoot.GetComponentInChildren<JournalPanelUI>(true);
             _trading = false;
             UIFocus.Push(this);
             if (InputManager.Instance != null) { InputManager.Instance.CancelPressed -= OnCancel; InputManager.Instance.CancelPressed += OnCancel; }
@@ -340,6 +358,21 @@ namespace InGameMenu.UI
                 characterPanel.SlotClicked -= OnSlotClick; characterPanel.SlotClicked += OnSlotClick;
                 if (characterPanel.defaultItemIcon == null) characterPanel.defaultItemIcon = defaultItemIcon;
             }
+        }
+
+        /// <summary>Opens the menu straight on Gunnar's journal (J / Select), on this evidence if one is given.
+        /// False when it cannot open now (not Gunnar in Jernborough, a dialogue, a black screen...).</summary>
+        public static bool OpenJournal(ClueData on = null)
+        {
+            if (!JournalPanelUI.Available) return false;
+            var c = Object.FindAnyObjectByType<InGameMenuController>();
+            int tab = c != null && c.manager != null ? c.manager.FindTab(c.journalTab) : -1;
+            if (tab < 0) return false;
+            c.Open();
+            if (!c._open) return false;
+            c.GoToTab(tab);
+            if (on != null && c.journalPanel != null) c.journalPanel.Show(on);
+            return true;
         }
 
         /// <summary>The menu opens only while the player walks freely in an exploration district (the city's districts,
@@ -465,7 +498,7 @@ namespace InGameMenu.UI
             { "CLASS", new LocalizedText("CLASS", "CLASSE") }, { "SQUAD", new LocalizedText("SQUAD", "GRUPO") },
             { "INVENTORY", new LocalizedText("INVENTORY", "INVENTÁRIO") }, { "CODEX", new LocalizedText("CODEX", "CÓDICE") },
             { "SYSTEM", new LocalizedText("SYSTEM", "SISTEMA") }, { "MAP", new LocalizedText("MAP", "MAPA") },
-            { "BAG", new LocalizedText("BAG", "BOLSA") },
+            { "BAG", new LocalizedText("BAG", "BOLSA") }, { "JOURNAL", new LocalizedText("JOURNAL", "DIÁRIO") },
         };
 
         // the language was changed in the SYSTEM tab: the header and the tab names follow at once
@@ -648,7 +681,7 @@ namespace InGameMenu.UI
         static readonly LocalizedText HintStore = new LocalizedText("Send it to the War Room chest", "Enviar ao baú do War Room");
         static readonly LocalizedText HintUnequip = new LocalizedText("Back to {0}'s bag", "Volta para a bolsa de {0}");
         static readonly LocalizedText TradeTo = new LocalizedText("Give it to: {0}", "Dar para: {0}");
-        static readonly LocalizedText TradeHow = new LocalizedText("{UP_DOWN} choose who, {CONFIRM} give, {BACK} cancel", "{UP_DOWN} escolher, {CONFIRM} dar, {BACK} cancelar");
+        static readonly LocalizedText TradeHow = new LocalizedText("Choose who gets it.", "Escolha quem vai receber.");
         static readonly LocalizedText TradeSelf = new LocalizedText("(choose another character)", "(escolha outro personagem)");
         static readonly LocalizedText Traded = new LocalizedText("{0} given to {1}.", "{0} entregue a {1}.");
         static readonly LocalizedText TradeFull = new LocalizedText("{0}'s bag is full.", "A bolsa de {0} está cheia.");
@@ -683,17 +716,37 @@ namespace InGameMenu.UI
         static readonly LocalizedText CodexTitle = new LocalizedText("QUESTS", "MISSÕES");
         Button _codexButton;
 
-        bool Usable(int i) => manager != null && i >= 0 && i < manager.tabs.Count && usableTabs.Exists(n => string.Equals(n, manager.tabs[i].tabName, System.StringComparison.OrdinalIgnoreCase));
+        bool Usable(int i) => manager != null && i >= 0 && i < manager.tabs.Count && (i != manager.FindTab(journalTab) || JournalPanelUI.Available) && usableTabs.Exists(n => string.Equals(n, manager.tabs[i].tabName, System.StringComparison.OrdinalIgnoreCase));
 
         void ApplyUsableTabs()
         {
             for (int i = 0; i < manager.tabs.Count; i++)
                 if (manager.tabs[i].tabButton != null) manager.tabs[i].tabButton.interactable = Usable(i);
+            ShowJournalTab(JournalPanelUI.Available);
             int c = manager.FindTab(codexTab);
             if (c >= 0 && manager.tabs[c].tabButton != null && _codexButton != manager.tabs[c].tabButton)
             {
                 _codexButton = manager.tabs[c].tabButton;
                 _codexButton.onClick.AddListener(OpenCodex);
+            }
+        }
+
+        // The JOURNAL tab is there only while the player is Gunnar in Jernborough; the other buttons get narrower to
+        // make room for it, and their own width back when it goes.
+        readonly Dictionary<RectTransform, float> _tabWidths = new Dictionary<RectTransform, float>();
+        void ShowJournalTab(bool on)
+        {
+            int j = manager.FindTab(journalTab);
+            if (j < 0 || manager.tabs[j].tabButton == null) return;
+            GameObject button = manager.tabs[j].tabButton.gameObject;
+            if (button.activeSelf != on) button.SetActive(on);
+            foreach (var tab in manager.tabs)
+            {
+                if (tab.tabButton == null) continue;
+                var r = (RectTransform)tab.tabButton.transform;
+                if (!_tabWidths.TryGetValue(r, out float own)) _tabWidths[r] = own = r.sizeDelta.x;
+                float w = on ? Mathf.Min(own, tabWidthWithJournal) : own;
+                if (!Mathf.Approximately(r.sizeDelta.x, w)) r.sizeDelta = new Vector2(w, r.sizeDelta.y);
             }
         }
 
@@ -738,6 +791,7 @@ namespace InGameMenu.UI
             if (_trading) { UiSounds.Cancel(); EndTrade(); return; }
             if (SystemShown && systemPanel.Back()) return;                  // options -> categories
             if (BagShown && bagPanel.Back()) return;                        // grid -> categories
+            if (JournalShown && journalPanel.Back()) return;                // picture -> list
             Close();
         }
 
@@ -842,7 +896,7 @@ namespace InGameMenu.UI
             for (int k = 0; k < _rows.Count; k++) _rows[k].SetSelected(k == _tradeIndex);
             UnitData to = _tradeIndex < _rowUnits.Count ? _rowUnits[_tradeIndex] : null;
             string who = to == null ? "" : to == _tradeFrom ? TradeSelf.Current : to.UnitName;
-            if (itemDetails != null) { itemDetails.Show(_tradeItem, false, string.Format(TradeTo.Current, who)); itemDetails.Prompt(InputGlyphs.Resolve(TradeHow.Current)); }
+            if (itemDetails != null) { itemDetails.Show(_tradeItem, false, string.Format(TradeTo.Current, who)); itemDetails.Prompt(TradeHow.Current); }
         }
 
         void TradeInput(Vector2Int d, bool confirm)

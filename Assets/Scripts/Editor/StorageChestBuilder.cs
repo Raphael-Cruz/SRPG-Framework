@@ -40,8 +40,6 @@ public static class StorageChestBuilder
         Side(panel, "Carried", "COM O GRUPO", "O grupo não carrega nada.", 180, 482, font, idle);
         Side(panel, "Chest", "NO BAÚ", "O baú está vazio.", 712, 476, font, idle);
 
-        var hint = panel.Find("Hint")?.GetComponent<TMP_Text>();
-        if (hint != null) hint.text = "[W/S] Escolher   [A/D] Lado   [E] Mover 1   [X] Mover tudo   [Q] Voltar";
 
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);

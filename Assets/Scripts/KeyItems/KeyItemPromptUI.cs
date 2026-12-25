@@ -32,7 +32,10 @@ public class KeyItemPromptUI : MonoBehaviour
     float _alpha;
 
     /// <summary>Show the prompt over this world point this frame (call every frame it should stay).</summary>
-    public static void Track(Vector3 world)
+    public static void Track(Vector3 world) => Track(world, null);
+
+    /// <summary>Same, with another word on the prompt this frame (e.g. EXAMINE for a clue).</summary>
+    public static void Track(Vector3 world, LocalizedText? text)
     {
         if (_inst == null)
         {
@@ -44,6 +47,7 @@ public class KeyItemPromptUI : MonoBehaviour
         }
         _inst._world = world;
         _inst._trackedFrame = Time.frameCount;
+        _inst._text = text;
     }
 
     Transform Part(string n)
@@ -71,15 +75,23 @@ public class KeyItemPromptUI : MonoBehaviour
 
     void Refresh()
     {
-        if (_label != null) _label.text = label.Current;
+        if (_label != null) { _label.text = label.Current; _shown = null; }
         bool pad = InputGlyphs.UsingPad;
         Sprite s = !pad ? keyBadge : InputGlyphs.PadKind == InputGlyphs.Pad.PlayStation ? psAction : xboxAction;
         if (_button != null && s != null) _button.sprite = s;
         if (_key != null) { _key.gameObject.SetActive(!pad); _key.text = keyboardKey; }
     }
 
+    LocalizedText? _text;
+    string _shown;
+
     void LateUpdate()
     {
+        if (_label != null)
+        {
+            string words = _text.HasValue ? _text.Value.Current : label.Current;
+            if (words != _shown) { _label.text = words; _shown = words; }
+        }
         bool want = Time.frameCount - _trackedFrame <= 1;
         Camera cam = Camera.main;
         if (want && cam != null && _box != null)

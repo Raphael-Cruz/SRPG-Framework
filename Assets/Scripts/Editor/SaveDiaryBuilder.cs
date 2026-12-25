@@ -75,8 +75,6 @@ public static class SaveDiaryBuilder
             empty.gameObject.SetActive(false);
         }
 
-        var hint = panel.Find("Hint")?.GetComponent<TMP_Text>();
-        if (hint != null) hint.text = "[WASD] Escolher   [Z/C] Salvar / Carregar   [X] Apagar   [Q] Voltar";
 
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);
@@ -116,7 +114,7 @@ public static class SaveDiaryBuilder
             var bookRect = bt != null ? (RectTransform)bt : new GameObject("Book", typeof(RectTransform)).GetComponent<RectTransform>();
             bookRect.SetParent(panel, false);
             Box(bookRect, 158, 160, 1060, 500);
-            foreach (string front in new[] { "Hint", "Close" }) { var f = panel.Find(front); if (f != null) f.SetAsLastSibling(); }   // drawn over the book's edge
+            foreach (string front in new[] { "Close" }) { var f = panel.Find(front); if (f != null) f.SetAsLastSibling(); }   // drawn over the book's edge
             var bookImg = bookRect.GetComponent<Image>();
             if (bookImg == null) bookImg = bookRect.gameObject.AddComponent<Image>();
             bookImg.sprite = book; bookImg.raycastTarget = false; bookImg.color = Color.white;

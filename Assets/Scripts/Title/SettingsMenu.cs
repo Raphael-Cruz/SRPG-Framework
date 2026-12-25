@@ -87,7 +87,7 @@ namespace Title
         CanvasGroup _group;
         RectTransform _selector;
         Image _rowHighlight;
-        TMP_Text _desc, _title, _back, _hintSelect, _hintBack;
+        TMP_Text _desc, _title, _back;
         float _repeat, _axisCool;
         int _hDir;
 
@@ -308,15 +308,6 @@ namespace Title
             Place(_desc.rectTransform, new Vector2(rx, rh * rightDescY), new Vector2(rw * (rightRowWidth - 0.04f), 40f));
             _desc.enableAutoSizing = true; _desc.fontSizeMin = 14; _desc.fontSizeMax = 24;
             _desc.fontStyle = FontStyles.Italic;
-
-            // footer hints
-            _hintSelect = Text("HintSelect", root, font, 26, textColor, TextAlignmentOptions.Right);
-            _hintBack = Text("HintBack", root, font, 26, textColor, TextAlignmentOptions.Right);
-            foreach (var (t, x) in new[] { (_hintSelect, -230f), (_hintBack, -60f) })
-            {
-                var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f); rt.pivot = new Vector2(1f, 0f);
-                rt.anchoredPosition = new Vector2(x, 34f); rt.sizeDelta = new Vector2(190f, 44f);
-            }
         }
 
         void BuildRow(Row r, RectTransform rt, float w)
@@ -416,9 +407,6 @@ namespace Title
             if (_title == null) return;
             _title.text = T("SETTINGS", "CONFIGURAÇÕES").Current;
             _back.text = T("BACK", "VOLTAR").Current;
-            // keyboard or controller (kept up to date while the menu exists)
-            InputGlyphs.Bind(_hintSelect, () => "<b>[" + InputGlyphs.Name("CONFIRM") + "]</b>  " + T("Select", "Selecionar").Current);
-            InputGlyphs.Bind(_hintBack, () => "<b>[" + InputGlyphs.Name("BACK") + "]</b>  " + T("Back", "Voltar").Current);
             foreach (var tab in _tabs)
             {
                 tab.text.text = tab.name.Current;

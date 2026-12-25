@@ -30,6 +30,14 @@ public class QuestDialogue : MonoBehaviour
         public string objectiveId;
         [Tooltip("Optional: something Ivar learns when this talk ends (listed in the codex's MEMORIES tab).")]
         public MemoryEntry learn;
+        [Tooltip("Optional: a clue (testimony) the investigator gets when this talk ends.")]
+        public ClueData clue;
+        [Tooltip("Optional World Memory flag set when this talk ends.")]
+        public string setFlag = "";
+        [Tooltip("Optional: after this talk the player can ask this witness questions.")]
+        public InterviewData interview;
+        [Tooltip("Optional: after this talk the player chooses one of the open routes of this case.")]
+        public CaseData decideRouteOf;
     }
 
     public List<Entry> entries = new List<Entry>();
@@ -71,11 +79,23 @@ public class QuestDialogue : MonoBehaviour
         Ended?.Invoke(e);
         WorldMemory.Set(WorldMemory.KeyOf(this, "quest:" + entries.IndexOf(e)));
         if (e.learn != null) IvarMemory.Learn(e.learn);
+        if (!string.IsNullOrEmpty(e.setFlag)) WorldMemory.Set(e.setFlag);
+        if (e.clue != null && CaseLog.Find(e.clue)) ClueCardUI.Announce(e.clue, null);
+        if (e.interview != null) InterviewRunner.Begin(e.interview, Body());
+        if (e.decideRouteOf != null) RouteDecision.Begin(e.decideRouteOf);
         switch (e.action)
         {
             case Action.StartQuest: QuestLog.Start(e.when.quest); break;
             case Action.CompleteObjective: QuestLog.Complete(e.when.quest, e.objectiveId); break;
         }
+    }
+
+    // the character this talk belongs to: the nearest object up the hierarchy that holds the animated model
+    Transform Body()
+    {
+        Transform b = transform;
+        while (b.parent != null && b.GetComponentInChildren<Animator>() == null) b = b.parent;
+        return b;
     }
 
     /// <summary>The NPC has something to say for a quest right now (its "!" shows even without a normal dialogue).</summary>

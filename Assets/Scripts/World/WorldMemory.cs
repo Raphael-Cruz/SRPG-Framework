@@ -16,6 +16,9 @@ public static class WorldMemory
 
     public static void Set(string key) { if (!string.IsNullOrEmpty(key) && _flags.Add(key)) Changed?.Invoke(); }
 
+    /// <summary>No longer true (e.g. the player changed their mind about a conclusion).</summary>
+    public static void Forget(string key) { if (!string.IsNullOrEmpty(key) && _flags.Remove(key)) Changed?.Invoke(); }
+
     /// <summary>Something new was remembered (or a save was loaded): e.g. QuestPresence checks its flag again.</summary>
     public static event System.Action Changed;
 

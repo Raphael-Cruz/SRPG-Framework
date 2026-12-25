@@ -23,7 +23,7 @@ using UnityEngine.UI;
 /// Panel/DayBadge/Day, Panel/List (ScrollRect) / Content (+ RowTemplate: Diamond, Title, State), Panel/Divider/Handle,
 /// Panel/Empty, Panel/Detail/Title, Panel/Detail/StatusRibbon/Status, Panel/Detail/Description,
 /// Panel/Detail/ObjectivesHeader, Panel/Detail/Objectives (+ ObjectiveTemplate: Pin, Text), Panel/Detail/RewardsHeader,
-/// Panel/Detail/Rewards (+ RewardTemplate: Icon, Amount), Panel/Hint, Panel/Close/Label).
+/// Panel/Detail/Rewards (+ RewardTemplate: Icon, Amount), Panel/Close/Label).
 /// </summary>
 public class QuestCodexUI : MonoBehaviour
 {
@@ -65,8 +65,6 @@ public class QuestCodexUI : MonoBehaviour
     static readonly LocalizedText TLastDay = new LocalizedText("Last day!", "Último dia!");
     static readonly LocalizedText TObjectives = new LocalizedText("OBJECTIVES", "OBJETIVOS");
     static readonly LocalizedText TRewards = new LocalizedText("REWARDS", "RECOMPENSAS");
-    static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose   [LB/RB] Tabs   [B] Back", "[D-Pad] Escolher   [LB/RB] Abas   [B] Voltar");
-    static readonly LocalizedText THintKeys = new LocalizedText("[W/S] Choose   [Z/C] Tabs   [Q] Back", "[W/S] Escolher   [Z/C] Abas   [Q] Voltar");
     static readonly LocalizedText TClose = new LocalizedText("CLOSE", "FECHAR");
     static readonly LocalizedText TDoneTab = new LocalizedText("FINISHED", "ENCERRADAS");
     static readonly LocalizedText TMemTab = new LocalizedText("MEMORIES", "MEMÓRIAS");
@@ -80,8 +78,6 @@ public class QuestCodexUI : MonoBehaviour
     static readonly LocalizedText TDays = new LocalizedText("{0} days", "{0} dias");
     static readonly LocalizedText TDeployYes = new LocalizedText("Deploy", "Partir");
     static readonly LocalizedText TDeployNo = new LocalizedText("Not now", "Agora não");
-    static readonly LocalizedText THintMenuKeys = new LocalizedText("[W/S] Choose   [1-5] Tabs   [Z/C] Menu   [Q] Back", "[W/S] Escolher   [1-5] Abas   [Z/C] Menu   [Q] Voltar");
-    static readonly LocalizedText THintMenuPad = new LocalizedText("[D-Pad] Choose   [LT/RT] Tabs   [LB/RB] Menu   [B] Back", "[D-Pad] Escolher   [LT/RT] Abas   [LB/RB] Menu   [B] Voltar");
 
     static QuestCodexUI _inst;
     static int _closedFrame = -10;
@@ -89,7 +85,7 @@ public class QuestCodexUI : MonoBehaviour
     enum Focus { List, Close, Deploy }
 
     CanvasGroup _group;
-    TMP_Text _header, _day, _empty, _title, _status, _description, _objHeader, _rewardsHeader, _hint, _closeLabel, _deployLabel;
+    TMP_Text _header, _day, _empty, _title, _status, _description, _objHeader, _rewardsHeader, _closeLabel, _deployLabel;
     RectTransform _list, _objectives, _rewards, _handle, _divider;
     ScrollRect _scroll;
     Image _closeImage, _deployImage;
@@ -139,7 +135,6 @@ public class QuestCodexUI : MonoBehaviour
         Open(title, false);
         if (_inst == null) return;
         _inst._menuMode = true; _inst._onMenuTab = onMenuTab; _inst._onBack = onBack;
-        InputGlyphs.Bind(_inst._hint, () => InputGlyphs.Pick(THintMenuKeys, THintMenuPad));   // keyboard or controller, live
     }
 
     public static void Close() { if (_inst != null) _inst.Hide(); }
@@ -178,7 +173,6 @@ public class QuestCodexUI : MonoBehaviour
         _rewardsHeader = Part<TMP_Text>("Panel/Detail/RewardsHeader");
         _rewards = Part<RectTransform>("Panel/Detail/Rewards");
         _rewardTemplate = Template(_rewards, "RewardTemplate");
-        _hint = Part<TMP_Text>("Panel/Hint");
         _closeButton = Part<Button>("Panel/Close");
         if (_closeButton != null)
         {
@@ -212,7 +206,6 @@ public class QuestCodexUI : MonoBehaviour
         UIFocus.Push(this);
         if (_header != null) _header.text = title;
         if (_day != null) _day.text = GameCalendar.Label(GameCalendar.Day);
-        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         if (_closeLabel != null) _closeLabel.text = TClose.Current;
         if (_deployLabel != null) _deployLabel.text = TDeploy.Current;
         if (_deployButton != null) _deployButton.gameObject.SetActive(_allowDeploy);

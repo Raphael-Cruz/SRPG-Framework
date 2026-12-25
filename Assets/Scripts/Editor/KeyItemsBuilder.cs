@@ -353,8 +353,6 @@ public static class KeyItemsBuilder
             kind.alignment = TextAlignmentOptions.Top; kind.enableAutoSizing = false; kind.fontSize = 20; kind.fontStyle = FontStyles.Italic; kind.text = "Collectible";
             TopRect(descT.rectTransform, -494f, new Vector2(335f, 200f));
             descT.alignment = TextAlignmentOptions.TopLeft; descT.enableAutoSizing = true; descT.fontSizeMax = 22; descT.fontSizeMin = 14;
-            Transform hint = right.Find("Hint");
-            if (hint != null) { var hr = (RectTransform)hint; hr.anchorMin = hr.anchorMax = new Vector2(0.5f, 0f); hr.pivot = new Vector2(0.5f, 0f); hr.anchoredPosition = new Vector2(0f, 24f); hr.sizeDelta = new Vector2(339f, 70f); }
 
             PrefabUtility.SaveAsPrefabAsset(root, BagPath);
         }

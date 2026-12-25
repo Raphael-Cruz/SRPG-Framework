@@ -32,9 +32,7 @@ namespace InGameMenu.UI
         static readonly LocalizedText TQuitDesc = new LocalizedText("Close the game and return to the desktop. Progress since your last save is lost.", "Fecha o jogo e volta para a área de trabalho. O progresso desde o último salvamento é perdido.");
         static readonly LocalizedText TAskMainMenu = new LocalizedText("Return to the main menu?\nProgress since your last save will be lost.", "Voltar ao menu principal?\nO progresso desde o último salvamento será perdido.");
         static readonly LocalizedText TAskQuit = new LocalizedText("Quit to the desktop?\nProgress since your last save will be lost.", "Sair para a área de trabalho?\nO progresso desde o último salvamento será perdido.");
-        static readonly LocalizedText TCategoryDesc = new LocalizedText("Choose an option with {UP_DOWN}, then {CONFIRM} to change it.", "Escolha uma opção com {UP_DOWN} e aperte {CONFIRM} para alterá-la.");
-        static readonly LocalizedText THint = new LocalizedText("[W/S] Choose   [A/D] Change   [E] Select   [Q] Back", "[W/S] Escolher   [A/D] Alterar   [E] Selecionar   [Q] Voltar");
-        static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose / Change   [A] Select   [B] Back", "[D-Pad] Escolher / Alterar   [A] Selecionar   [B] Voltar");
+        static readonly LocalizedText TCategoryDesc = new LocalizedText("Adjust the game the way you like it.", "Ajuste o jogo do seu jeito.");
         static readonly LocalizedText TOn = new LocalizedText("On", "Sim");
         static readonly LocalizedText TOff = new LocalizedText("Off", "Não");
         const string TitleScene = "PressStartScene";
@@ -45,7 +43,7 @@ namespace InGameMenu.UI
         readonly List<SettingsOptions.Option> _opts = new List<SettingsOptions.Option>();
         RectTransform _catList, _optList; ScrollRect _optScroll;
         GameObject _catTpl, _optTpl, _headTpl;
-        TMP_Text _leftTitle, _midTitle, _rightTitle, _desc, _hint;
+        TMP_Text _leftTitle, _midTitle, _rightTitle, _desc;
         int _cat, _opt = -1;
         bool _inOptions, _bound;
 
@@ -61,7 +59,7 @@ namespace InGameMenu.UI
             _bound = true;
             TextFit.All(gameObject);
             _leftTitle = Part<TMP_Text>("Left/Title"); _midTitle = Part<TMP_Text>("Middle/Title"); _rightTitle = Part<TMP_Text>("Right/Title");
-            _desc = Part<TMP_Text>("Right/Description"); _hint = Part<TMP_Text>("Right/Hint");
+            _desc = Part<TMP_Text>("Right/Description");
             _catList = Part<RectTransform>("Left/Categories");
             _optScroll = Part<ScrollRect>("Middle/Options");
             _optList = Part<RectTransform>("Middle/Options/Viewport/Content");
@@ -79,7 +77,6 @@ namespace InGameMenu.UI
         {
             if (_leftTitle != null) _leftTitle.text = TSystem.Current;
             if (_rightTitle != null) _rightTitle.text = TAbout.Current;
-            InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THint, THintPad));   // keyboard or controller, live
         }
 
         void OnEnable() { Show(); }
@@ -230,7 +227,7 @@ namespace InGameMenu.UI
             if (_inOptions && _opt >= 0 && _opt < _opts.Count) return _opts[_opt].desc.Current;
             if (IsMainMenu(_cat)) return TMainMenuDesc.Current;
             if (IsQuit(_cat)) return TQuitDesc.Current;
-            return InputGlyphs.Resolve(TCategoryDesc.Current);
+            return TCategoryDesc.Current;
         }
 
         void KeepVisible()

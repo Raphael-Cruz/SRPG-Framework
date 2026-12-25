@@ -88,6 +88,9 @@ public class ExplorationDistrict : MonoBehaviour
         // a district left awake because it shares space with the one we came from goes to sleep now, unless it
         // shares space with this one too
         foreach (ExplorationDistrict d in _all) if (d != null && d != this && d._away && !d._asleep && !d.SharesSpace(this)) d.Sleep();
+        // a district of the same map that went to sleep earlier (it was loaded while the player was somewhere else,
+        // e.g. Jernborough_Lane loaded with Jernborough from Kirkestrand) wakes up as this one's background
+        foreach (ExplorationDistrict d in _all) if (d != null && d != this && d._away && d.SharesSpace(this)) d.BackgroundOf();
         Current = this;
         Arrive();
     }
@@ -116,13 +119,31 @@ public class ExplorationDistrict : MonoBehaviour
         _away = true;
         foreach (GameObject go in onlyWhenHere) if (go != null) go.SetActive(false);
         if (!SharesSpace(next)) { Sleep(); return; }
-        // the same map: its objects stay in view, except the far parts never seen from there
+        HideWhileSharing();
+    }
+
+    // the same map: its objects stay in view, except the parts listed in Off While Sharing (far parts, or the
+    // interactive bits - NPC talks, clues, doors, invisible walls - of a district that is only a backdrop)
+    void HideWhileSharing()
+    {
         foreach (GameObject go in offWhileSharing)
         {
             if (go == null || !go.activeSelf) continue;
             go.SetActive(false);
             _switchedOff.Add(go);
         }
+    }
+
+    // away, but the district the player is in now shares its space: awake again (if it slept) as a backdrop
+    void BackgroundOf()
+    {
+        if (_asleep)
+        {
+            foreach (GameObject go in _switchedOff) if (go != null) go.SetActive(true);
+            _switchedOff.Clear();
+            _asleep = false;
+        }
+        HideWhileSharing();
     }
 
     void Sleep()

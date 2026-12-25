@@ -96,8 +96,6 @@ public static class SystemPanelBuilder
         // ---- right: what the selected thing does, and the keys
         var desc = T("Description", right, 26f, Cream, FontStyles.Italic); Box(desc.rectTransform, 22f, 130f, 22f, 160f);
         desc.textWrappingMode = TextWrappingModes.Normal; desc.alignment = TextAlignmentOptions.TopLeft; desc.text = "Adjust the overall volume of the game.";
-        var hint = T("Hint", right, 19f, Dim, FontStyles.Normal); hint.rectTransform.anchorMin = new Vector2(0f, 0f); hint.rectTransform.anchorMax = new Vector2(1f, 0f); hint.rectTransform.pivot = new Vector2(0.5f, 0f);
-        hint.rectTransform.anchoredPosition = new Vector2(0f, 30f); hint.rectTransform.sizeDelta = new Vector2(-40f, 110f); hint.textWrappingMode = TextWrappingModes.Normal; hint.text = "[W/S] Choose   [A/D] Change   [E] Select   [Q] Back";
 
         root.gameObject.SetActive(false);
         if (!AssetDatabase.IsValidFolder("Assets/Resources/UI/Menu")) AssetDatabase.CreateFolder("Assets/Resources/UI", "Menu");

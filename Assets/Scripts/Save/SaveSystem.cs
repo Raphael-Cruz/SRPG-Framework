@@ -105,8 +105,16 @@ public static class SaveSystem
 
     public static bool Save(int slot) => Save(slot, false);
 
+    /// <summary>No slot is written while true (set only by ScenePlayTest, the Editor's scene test: the real saves stay
+    /// as they were). Off again at every Play.</summary>
+    public static bool Disabled { get; set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetDisabled() { Disabled = false; }
+
     public static bool Save(int slot, bool auto)
     {
+        if (Disabled) { Debug.Log("[SaveSystem] scene test running: save to slot " + (slot + 1) + " skipped"); return false; }
         if (slot < 0 || slot >= SlotCount) return false;
         var d = new Data
         {

@@ -14,7 +14,7 @@ using UnityEngine.UI;
 ///
 /// The look is the prefab Resources/UI/Codex/SaveDiary (made by Tools > SRPG > UI > Build Save Diary; edit it freely
 /// - parts are found by name: Panel/Header, Panel/Tabs/Save|Load (+Label), Panel/DayBadge/Day, Panel/Slots/Slot01..12
-/// (each: Number, Picture/Art, Title, Info, Date, Empty), Panel/Hint, Panel/Close/Label). The slots sit on the open
+/// (each: Number, Picture/Art, Title, Info, Date, Empty), Panel/Close/Label). The slots sit on the open
 /// book (Panel/Book): a filled slot is ink on the page, an empty one a dark plate, the chosen one the lit plate.
 /// </summary>
 public class SaveDiaryUI : MonoBehaviour
@@ -57,14 +57,12 @@ public class SaveDiaryUI : MonoBehaviour
     static readonly LocalizedText TSlot = new LocalizedText("Slot {0}", "Espaço {0}");
     static readonly LocalizedText TYes = new LocalizedText("Yes", "Sim");
     static readonly LocalizedText TNo = new LocalizedText("No", "Não");
-    static readonly LocalizedText THintKeys = new LocalizedText("[WASD] Choose   [Z/C] Save / Load   [X] Delete   [Q] Back", "[WASD] Escolher   [Z/C] Salvar / Carregar   [X] Apagar   [Q] Voltar");
-    static readonly LocalizedText THintPad = new LocalizedText("[D-Pad] Choose   [LB/RB] Save / Load   [Y] Delete   [B] Back", "[D-Pad] Escolher   [LB/RB] Salvar / Carregar   [Y] Apagar   [B] Voltar");
 
     static SaveDiaryUI _inst;
     static int _closedFrame = -10;
 
     CanvasGroup _group;
-    TMP_Text _header, _day, _hint, _closeLabel;
+    TMP_Text _header, _day, _closeLabel;
     Image _closeImage;
     Button _closeButton;
     readonly List<Transform> _slots = new List<Transform>();
@@ -101,7 +99,6 @@ public class SaveDiaryUI : MonoBehaviour
         _group = GetComponent<CanvasGroup>();
         _header = Part<TMP_Text>("Panel/Header");
         _day = Part<TMP_Text>("Panel/DayBadge/Day");
-        _hint = Part<TMP_Text>("Panel/Hint");
         _closeButton = Part<Button>("Panel/Close");
         if (_closeButton != null)
         {
@@ -134,7 +131,6 @@ public class SaveDiaryUI : MonoBehaviour
         UIFocus.Push(this);
         if (_header != null) _header.text = THeader.Current;
         if (_day != null) { _day.text = GameCalendar.Label(GameCalendar.Day); _day.transform.parent.gameObject.SetActive(allowSave); }
-        InputGlyphs.Bind(_hint, () => InputGlyphs.Pick(THintKeys, THintPad));   // keyboard or controller, live
         if (_closeLabel != null) _closeLabel.text = TClose.Current;
         var ls = Part<TMP_Text>("Panel/Tabs/Save/Label"); if (ls != null) ls.text = TSave.Current;
         var ll = Part<TMP_Text>("Panel/Tabs/Load/Label"); if (ll != null) ll.text = TLoad.Current;

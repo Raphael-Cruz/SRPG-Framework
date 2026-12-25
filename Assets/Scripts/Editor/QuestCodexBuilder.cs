@@ -196,8 +196,6 @@ public static class QuestCodexBuilder
         amount.rectTransform.anchorMin = Vector2.zero; amount.rectTransform.anchorMax = Vector2.one; amount.rectTransform.offsetMin = new Vector2(2f, 1f); amount.rectTransform.offsetMax = new Vector2(-3f, 0f);
         amount.outlineWidth = 0.25f; amount.outlineColor = new Color32(0, 0, 0, 255); amount.text = "";
 
-        // inside the frame, between the bottom corners (clear of their ornaments)
-        var hint = Text("Hint", panel, 17f, Muted, FontStyles.Normal, TextAlignmentOptions.Left); Box(hint.rectTransform, 300, 656, 520, 28); hint.text = "[W/S] Escolher   [Z/C] Abas   [Q] Voltar";
 
         var close = Rect("Close", panel); Box(close, 940, 640, 250, 62);
         var cImg = close.gameObject.AddComponent<Image>(); cImg.sprite = Art("button_desactived"); cImg.type = Image.Type.Sliced; cImg.pixelsPerUnitMultiplier = 3.4f;

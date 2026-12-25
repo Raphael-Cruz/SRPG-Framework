@@ -37,7 +37,6 @@ public static partial class JernboroughBuilder
     const float PlatformH = 0.3f;         // passenger / island platforms (a step)
     const float DockH = 0.3f;             // the loading dock: same level as the platforms (the crossings land on it)
 
-    [MenuItem("Tools/SRPG/Jernborough/Build Scene")]
     public static void BuildScene()
     {
         Scene scene = SceneManager.GetSceneByPath(ScenePath);

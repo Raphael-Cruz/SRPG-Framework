@@ -22,6 +22,13 @@ public class DialogueFacing : MonoBehaviour
     /// <summary>The NPC object that starts the next talk (set by NPCDialogueTrigger).</summary>
     public static Transform Initiator;
 
+    /// <summary>ON during an interview (several short talks in a row): nobody turns back between two questions.</summary>
+    public static bool Hold;
+    bool _held;
+
+    /// <summary>The interview is over: everyone turns back to where they were facing.</summary>
+    public static void Release() { if (!Hold) return; Hold = false; if (_runner != null) _runner.DoEnd(); }
+
     static DialogueFacing _runner;
     readonly Dictionary<string, Transform> _who = new Dictionary<string, Transform>();
     readonly Dictionary<Transform, Quaternion> _start = new Dictionary<Transform, Quaternion>();
@@ -42,7 +49,7 @@ public class DialogueFacing : MonoBehaviour
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() { _runner = null; Initiator = null; }
+    static void ResetStatics() { _runner = null; Initiator = null; Hold = false; }
 
     // ------------------------------------------------------------------ called by the DialogueManager
 
@@ -55,7 +62,8 @@ public class DialogueFacing : MonoBehaviour
 
     void DoBegin(List<DialogueLine> lines)
     {
-        _who.Clear(); _start.Clear(); _lastSpeaker = null;
+        _who.Clear(); _lastSpeaker = null;
+        if (!_held) _start.Clear();
         _player = FindAnyObjectByType<PlayerController>();
         if (lines == null) return;
         Transform initiator = Initiator; Initiator = null;
@@ -105,6 +113,8 @@ public class DialogueFacing : MonoBehaviour
 
     void DoEnd()
     {
+        if (Hold) { _held = true; return; }
+        _held = false;
         foreach (var kv in _start)
             if (kv.Key != null && (_player == null || kv.Key != _player.transform)) Turn(kv.Key, kv.Value);
         _who.Clear(); _start.Clear(); _lastSpeaker = null;
